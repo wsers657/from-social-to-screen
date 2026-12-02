@@ -1081,3 +1081,18 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   aucune clé fournie. Google Trends reçoit des exports officiels déclarés, sans faux
   endpoint alpha. Le chiffrement utilise un dérivé du secret serveur ; une rotation
   de ce secret peut nécessiter la ressaisie des clés. Aucune clé stockée sur Git.
+
+### 03/12/2026 — Interface de travail et parcours reliés
+
+- **Fichiers :** `frontend/index.html`, `styles.css`, `app.js`, `account.js`, `radar.js`,
+  `ui.js`, `charts.js`, `details.js`, `connections.js`, ressources du serveur local et
+  `scripts/build_pages.py`.
+- **Raison :** reprendre la palette du ZIP, les recherches, les deux listes de mots-clés,
+  les courbes et le modèle ; compléter fiches, décisions, notes, étiquettes, propositions
+  de rapprochement, import CSV et accès API. Trois vues métier, Compte en haut à droite.
+- **Vérification :** syntaxe JS et tests du modèle réussis ; contrôles navigateur et
+  persistance réelle à suivre. L’export partage exactement le modèle avec le serveur.
+- **Limites :** clés à renseigner par Wael ; API supplémentaires citées mais absentes
+  du ZIP indiquées non actives. Les messages ne prétendent jamais qu’une clé enregistrée
+  est un accès validé. Les copies de collecte peuvent être exportées puis retirées
+  explicitement pour gérer la limite de stockage, sans effacer les analyses.

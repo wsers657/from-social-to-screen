@@ -112,13 +112,14 @@ export function evaluateHistory(series,window=4) {
   const peaks=[],alerts=[];let lastPeak=-99;
   const median=a=>{const s=[...a].sort((x,y)=>x-y);return (s[3]+s[4])/2;};
   for(let i=8;i<points.length;i++) {
+    if(!consecutive(points.slice(i-8,i+1),7))continue;
     const value=points[i][1],local=points.slice(Math.max(0,i-2),Math.min(points.length,i+3));
     if(i-lastPeak<6 || value<20 || value<2*median(points.slice(i-8,i).map(p=>p[1])) || value!==Math.max(...local.map(p=>p[1])))continue;
     lastPeak=i;
     const before=points.slice(i-8,i).map(p=>p[1]);const start=i-8+before.indexOf(Math.min(...before));
     let first=null;
     for(let j=start;j<=i;j++)if(models[j]?.alert){first=j;break;}
-    peaks.push({date:points[i][0],value,alert_date:first===null?null:points[first][0],lead_weeks:first===null?null:i-first});
+    peaks.push({date:points[i][0],value,alert_date:first===null?null:points[first][0],lead_weeks:first===null?null:(timestamp(points[i][0])-timestamp(points[first][0]))/(7*DAY)});
   }
   for(let i=window-1;i<models.length;i++)if(models[i]?.alert&&!models[i-1]?.alert){
     const day=points[i][0],matched=peaks.some(p=>timestamp(p.date)>=timestamp(day)&&timestamp(p.date)-timestamp(day)<=28*DAY);

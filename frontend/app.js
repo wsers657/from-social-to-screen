@@ -1,6 +1,7 @@
 // Navigation ; l’authentification est isolée dans account.js.
 import { initializeAccount } from "./account.js";
-const labels = { home: 'Accueil', saved: 'Ma veille', connections: 'Connexions', account: 'Compte' };
+import { initializeRadar } from "./radar.js";
+const labels = { home: 'Radar', saved: 'Ma veille', connections: 'Connexions', account: 'Compte' };
 const aliases = { radar: 'home', sources: 'connections' };
 const sidebar = document.getElementById('sidebar');
 const menu = document.getElementById('menu-button');
@@ -45,10 +46,12 @@ document.addEventListener('keydown', event => {
   if (!sidebar.classList.contains('is-open')) return;
   if (event.key === 'Escape') { event.preventDefault(); setMenu(false, true); }
   if (event.key !== 'Tab') return;
-  const links = [...sidebar.querySelectorAll('a')];
+  const links = [...sidebar.querySelectorAll('a,button:not([disabled])')];
   if (event.shiftKey && document.activeElement === links[0]) { event.preventDefault(); links.at(-1).focus(); }
   else if (!event.shiftKey && document.activeElement === links.at(-1)) { event.preventDefault(); links[0].focus(); }
 });
 navigate();
 
 initializeAccount();
+
+initializeRadar();

@@ -4,6 +4,7 @@ const storageKey = 'fsts-account-session';
 const $ = id => document.getElementById(id);
 let mode = 'login';
 let session = null;
+export let currentUser = null;
 let refreshTimer;
 let renewing;
 
@@ -33,15 +34,15 @@ function setMode(value) {
   message();
 }
 
-async function call(action, body, token) {
+async function call(action, body, token, endpoint = base) {
   let response;
   try {
-    response = await fetch(`${base}/${action}`, {
+    response = await fetch(`${endpoint}/${action}`, {
       method: body === undefined ? 'GET' : 'POST',
       credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
       headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(endpoint === base ? 20000 : 45000),
     });
   } catch { throw new Error('Le service de compte est injoignable. Réessayez.'); }
   const result = await response.json().catch(() => ({}));
@@ -64,11 +65,14 @@ function remember(value) {
 }
 
 function showUser(user) {
+  const changed = currentUser?.id !== user?.id;
+  currentUser = user || null;
   $('account-member').hidden = !user;
   $('account-guest').hidden = Boolean(user);
   $('member-name').textContent = user ? `Bonjour ${user.name}.` : '';
   $('member-email').textContent = user?.email || '';
   $('header-account').setAttribute('aria-label', user ? `Compte de ${user.name}` : 'Compte');
+  if (changed) document.dispatchEvent(new CustomEvent('accountchange', { detail: { user: currentUser } }));
 }
 
 function accept(result) {
@@ -154,4 +158,20 @@ export function initializeAccount() {
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && session && session.expires_at * 1000 < Date.now() + 60000) restore();
   });
+}
+
+// Le jeton reste dans ce module ; les écrans métier passent par cette fonction.
+export async function radarRequest(action, body) {
+  if (!session || !currentUser) { location.hash = 'account'; throw new Error('Connectez-vous pour enregistrer votre veille et vos collectes.'); }
+  const owner = currentUser.id;
+  if (session.expires_at * 1000 < Date.now() + 60000) await renew();
+  const endpoint = document.querySelector('meta[name="radar-api"]').content;
+  try {
+    const result = await call(action, body, session.access_token, endpoint);
+    if (currentUser?.id !== owner) throw new Error('Le compte actif a changé. Rechargez votre veille.');
+    return result;
+  } catch (error) {
+    if (error.status === 401) { remember(null); showUser(null); }
+    throw error;
+  }
 }

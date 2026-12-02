@@ -1,0 +1,186 @@
+// État et coordination des trois vues métier. Aucun stockage privé dans le navigateur.
+import {currentUser,radarRequest} from './account.js';
+import {$,esc,fmt,pct,dayLabel,table,csv,download,notify,action} from './ui.js';
+import {buildRadar,date,clean,SOURCES,evaluateHistory} from './model.js';
+import {discover} from './discovery.js';
+import {initializeDetails} from './details.js';
+import {initializeConnections} from './connections.js';
+const blank=()=>({state:{saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}},revision:0,updated_at:null});
+export function initializeRadar() {
+  const state={seed:null,workspace:blank(),connections:{},subjects:[],series:{},items:[],discovery:[],asOf:date(Date.now()),tab:'tracked',filtered:[],loading:true,privateLoaded:false,bulk:false,stop:false};
+  let connectionUI,privateSequence=0;
+  const context={state,applyWorkspace,loadWorkspace,loadConnections,refreshSubject,refreshDiscovery};
+  const detailUI=initializeDetails(context);connectionUI=initializeConnections(context);
+  function mergeData() {
+    if(!state.seed)return;
+    state.asOf=date(Date.now());
+    state.subjects=[...state.seed.subjects,...Object.values(state.workspace.state.tracked)];
+    state.series={...state.seed.series};
+    for(const [key,value] of Object.entries(state.workspace.state.series)) {
+      const previous=state.series[key];
+      if(previous&&value.source!=='google_trends')state.series[key]={...previous,...value,points:[...new Map([...previous.points,...value.points])].sort((a,b)=>a[0].localeCompare(b[0]))};
+      else state.series[key]=value;
+    }
+    state.items=buildRadar(state.subjects,state.series,state.asOf,Number($('model-window').value));
+    const collections=new Map();
+    const imported=state.seed.discovery;
+    collections.set('youtube:'+imported.date,{...imported,pages:[]});collections.set('wikipedia:'+imported.date,{...imported,videos:[]});
+    for(const [key,value] of Object.entries(state.workspace.state.discovery))if(['youtube','wikipedia'].includes(value.source))collections.set(key,value);
+    state.discovery=discover([...collections.values()],state.subjects);
+  }
+  function applyWorkspace(result) {
+    if(!result?.state||!Number.isInteger(result.revision))throw Error('État de veille non vérifiable.');
+    if(result.revision<state.workspace.revision)return;
+    state.workspace={...result,state:{...blank().state,...result.state}};state.privateLoaded=true;mergeData();render();
+  }
+  async function loadConnections() {state.connections=await radarRequest('connections');connectionUI.render();}
+  async function loadWorkspace() {
+    if(!currentUser)return;
+    const owner=currentUser.id,sequence=++privateSequence;
+    $('cloud-state').textContent='Synchronisation de votre espace…';
+    const [workspace,connections]=await Promise.allSettled([radarRequest('workspace'),radarRequest('connections')]);
+    if(currentUser?.id!==owner||sequence!==privateSequence)return;
+    if(workspace.status==='fulfilled')applyWorkspace(workspace.value);
+    else {$('cloud-state').textContent='Votre veille ne peut pas être chargée : '+workspace.reason.message;notify(workspace.reason.message);}
+    if(connections.status==='fulfilled'){state.connections=connections.value;connectionUI.render();}
+    else notify(connections.reason.message);
+  }
+  async function refreshSubject(id,source) {
+    const result=await radarRequest('refresh',{source,subject:id});applyWorkspace(result);
+    if(source==='youtube')await loadConnections();
+    return result;
+  }
+  async function refreshDiscovery(source) {
+    const result=await radarRequest('refresh',{source,discovery:true});applyWorkspace(result);
+    if(source==='youtube')await loadConnections();
+    return result;
+  }
+  function resetFilters() {
+    $('radar-query').value='';$('radar-category').value='';$('radar-source').value='';$('radar-level').value='';
+    $('discovery-status').value='';$('discovery-domain').value='';render();
+  }
+  function filteredSubjects() {
+    const query=clean($('radar-query').value),category=$('radar-category').value,source=$('radar-source').value,level=$('radar-level').value;
+    return state.items.filter(s=>(!query||clean([s.name,s.category,...(s.aliases||[])].join(' ')).includes(query))&&(!category||s.category===category)&&(!source||s.models.some(m=>m.source===source))&&(!level||level==='alert'&&s.alert||level==='reinforced'&&s.confidence.sources.length>=2||level==='missing'&&!s.models.some(m=>m.valid)));
+  }
+  const chips=sources=>`<div class="source-chips">${sources.map(source=>`<span class="source-chip ${esc(source)}">${esc(SOURCES[source])}</span>`).join('')}</div>`;
+  function renderSubjects() {
+    const subjects=filteredSubjects(),selectedSource=$('radar-source').value;
+    if(state.tab==='tracked')state.filtered=subjects;
+    $('radar-results-caption').textContent=`${subjects.length} sujet(s) sur ${state.items.length}. Classement descriptif : alertes, recoupement, indice du modèle.`;
+    $('radar-results').setAttribute('aria-busy','false');
+    $('radar-results').innerHTML=subjects.length?table(['Sujet','Mesure du modèle','Croissance / semaine','R²','Recoupement','Veille'],subjects.map(subject=>{
+      const eligible=subject.models.filter(m=>m.valid&&(!selectedSource||m.source===selectedSource));
+      const model=eligible.sort((a,b)=>Number(b.alert)-Number(a.alert)||b.rate*b.r2-a.rate*a.r2)[0];
+      const pending=subject.models.find(m=>!m.valid&&(!selectedSource||m.source===selectedSource));
+      const saved=Boolean(state.workspace.state.saved[subject.id]);
+      return `<tr><td class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button><span class="cell-meta">${esc(subject.category)}</span></td><td>${model?`<span class="source-chip ${esc(model.source)}">${esc(SOURCES[model.source])}</span><span class="cell-meta">au ${dayLabel(model.date)}${model.stale?' · ancien':''}</span>`:`<span class="muted">${esc(pending?.reason||'À collecter')}</span>`}</td><td class="numeric">${model?`<strong class="${model.rate>=0?'positive':'negative'}">${pct(model.rate)}</strong><span class="cell-meta">${model.alert?'Alerte · ':''}${esc(model.strength==='aucune'?'sans montée régulière':model.strength.replaceAll('_',' '))}</span>`:'Non calculable'}</td><td class="numeric">${model?fmt(model.r2):'—'}</td><td><span class="pill ${subject.alert?'alert':'neutral'}">${esc(subject.confidence.label)}</span>${subject.confidence.sources.length?`<span class="cell-meta">${subject.confidence.sources.map(s=>esc(SOURCES[s])).join(' + ')}</span>`:''}</td><td><button class="save-button" type="button" data-save-subject="${esc(subject.id)}" aria-label="${saved?'Retirer de':'Ajouter à'} ma veille : ${esc(subject.name)}" aria-pressed="${saved}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button></td></tr>`;
+    }),'Sujets suivis, mesures exponentielles par source et recoupement'):empty('Aucun sujet pour ces filtres.','Essayez un autre mot-clé ou une catégorie plus large.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
+  }
+  function renderDiscovery() {
+    const query=clean($('radar-query').value),source=$('radar-source').value,known=$('discovery-known').value==='known';
+    let rows=state.discovery.filter(k=>Boolean(k.known)===known&&(!query||clean(k.name).includes(query))&&(!source||k.sources.includes(source))&&(!$('discovery-status').value||k.status===$('discovery-status').value)&&(!$('discovery-domain').value||k.domain===$('discovery-domain').value));
+    if(known) {
+      const grouped=new Map();
+      for(const row of rows){const g=grouped.get(row.known)||{...row,key:row.known,name:state.subjects.find(s=>s.id===row.known)?.name||row.name,sources:[],days:0};g.sources=[...new Set([...g.sources,...row.sources])];g.days=Math.max(g.days,row.days);grouped.set(row.known,g);}rows=[...grouped.values()];
+    }
+    if(state.tab==='discovery')state.filtered=rows;
+    $('discovery-caption').textContent=`${rows.length} ${known?'contenu(s) reconnu(s)':'mot(s)-clé(s) inconnu(s)'}. Le domaine est un filtre lexical indicatif, pas une classification vérifiée.`;
+    $('discovery-results').innerHTML=rows.length?table(['Mot-clé','Statut','Sources','Première vue','Jours','Preuves'],rows.map(row=>`<tr><td class="subject-name"><button type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">${esc(row.name)}</button><span class="cell-meta">${esc(row.domain)}</span></td><td><span class="pill ${row.status==='candidat'?'candidate':'neutral'}">${known?'Déjà suivi':esc(row.status)}</span></td><td>${chips(row.sources)}</td><td>${dayLabel(row.first)}</td><td class="numeric">${row.days}</td><td><button class="text-button" type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">Examiner</button></td></tr>`),'Mots-clés observés dans les classements'):empty('Aucune piste pour ces filtres.','Élargissez la recherche ou collectez de nouveaux classements.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
+  }
+  function empty(title,message,buttons='') {return `<div class="empty"><h3>${esc(title)}</h3><p>${esc(message)}</p>${buttons}</div>`;}
+  function renderSaved() {
+    const entries=Object.entries(state.workspace.state.saved);
+    $('watch-count').hidden=!currentUser;$('watch-count').textContent=entries.length;
+    $('export-watch').disabled=!currentUser||!entries.length;
+    $('sync-workspace').disabled=!currentUser;
+    if(!currentUser){$('saved-results').innerHTML=empty('Votre veille personnelle.','Connectez-vous pour conserver vos sujets, vos étiquettes et vos analyses.','<a class="primary-button" href="#account">Ouvrir Compte</a>');$('cloud-state').textContent='Les observations publiques restent consultables sans compte.';return;}
+    if(!state.privateLoaded){$('saved-results').innerHTML=empty('Chargement de votre veille…','Aucune sauvegarde locale de substitution n’est utilisée.');return;}
+    $('cloud-state').textContent='Veille privée synchronisée'+(state.workspace.updated_at?' · dernière modification '+dayLabel(state.workspace.updated_at):'')+'.';
+    $('saved-results').innerHTML=entries.length?entries.map(([id,saved])=>{
+      const subject=state.items.find(s=>s.id===id);
+      return `<article class="watch-card"><span class="pill ${subject?.alert?'alert':'neutral'}">${esc(saved.decision)}</span><h2>${esc(saved.name)}</h2><p class="muted small">${esc(saved.category)} · ${dayLabel(saved.saved_at)}</p>${saved.linked?.length?`<p class="muted small">Associé à ${saved.linked.map(other=>esc(state.subjects.find(s=>s.id===other)?.name||other)).join(', ')}</p>`:''}<p class="watch-note">${esc(saved.note? saved.note.slice(0,420)+(saved.note.length>420?'…':''):'Aucune analyse renseignée.')}</p><div class="button-row"><button class="secondary-button" type="button" data-open-subject="${esc(id)}">Ouvrir la fiche</button><button class="text-button danger" type="button" data-save-subject="${esc(id)}">Retirer de ma veille</button></div></article>`;
+    }).join(''):empty('Aucun sujet enregistré.','Ouvrez une fiche pour examiner ses preuves, puis ajoutez-la à votre veille.','<a class="primary-button" href="#home">Explorer le radar</a>');
+  }
+  function render() {
+    if(!state.seed)return;
+    const category=$('radar-category').value;
+    $('radar-category').innerHTML='<option value="">Toutes</option>'+[...new Set(state.subjects.map(s=>s.category))].sort().map(c=>`<option>${esc(c)}</option>`).join('');
+    $('radar-category').value=category;
+    $('metric-subjects').textContent=fmt(state.subjects.length);
+    $('metric-alerts').textContent=fmt(state.items.filter(s=>s.alert).length);
+    $('metric-candidates').textContent=fmt(state.discovery.filter(k=>!k.known&&k.status==='candidat').length);
+    $('metric-measures').textContent=fmt(Object.values(state.series).reduce((sum,s)=>sum+s.points.filter(p=>Number.isFinite(p[1])).length,0));
+    const dates=[state.seed.collected_at,...Object.values(state.series).map(s=>s.collected_at)].filter(Boolean).sort();
+    if(!state.bulk)$('data-caption').textContent='Dernière collecte disponible : '+dayLabel(dates.at(-1))+'. Les consultations et vues ne mesurent pas une audience audiovisuelle.';
+    renderSubjects();renderDiscovery();renderSaved();connectionUI.render();
+    $('export-radar').disabled=!state.filtered.length;
+    $('radar-category').disabled=state.tab==='discovery';$('model-window').disabled=state.tab==='discovery';
+  }
+  async function loadData() {
+    $('data-error').hidden=true;$('reload-data').disabled=true;
+    try {
+      const response=await fetch('./radar.json',{cache:'no-store'});if(!response.ok)throw Error('Le jeu d’observations est indisponible.');
+      const data=await response.json();if(data.schema!==1||data.simulated!==false||!Array.isArray(data.subjects))throw Error('Format d’observations non vérifiable.');
+      state.seed=data;state.loading=false;mergeData();render();
+    } catch(error){$('data-error').textContent=error.message+' Utilisez « Recharger les données » pour réessayer.';$('data-error').hidden=false;$('data-caption').textContent='Observations non chargées.';}
+    finally {$('reload-data').disabled=false;}
+  }
+  async function toggleSave(id) {
+    const saved=state.workspace.state.saved[id],subject=state.subjects.find(s=>s.id===id);
+    applyWorkspace(await radarRequest('patch',{section:'saved',key:id,revision:state.workspace.revision,value:saved?null:{name:subject.name,note:'',decision:'À explorer',linked:[]}}));
+    notify(saved?'Sujet retiré de votre veille.':'Sujet enregistré dans votre veille en ligne.');
+  }
+  for(const id of ['radar-query','radar-category','radar-source','radar-level','discovery-known','discovery-status','discovery-domain'])$(id).addEventListener('input',render);
+  $('model-window').addEventListener('change',()=>{mergeData();render();});
+  for(const tab of ['tracked','discovery'])$('tab-'+tab).addEventListener('click',()=>{
+    state.tab=tab;$('tracked-panel').hidden=tab!=='tracked';$('discovery-panel').hidden=tab!=='discovery';
+    $('tab-tracked').setAttribute('aria-pressed',String(tab==='tracked'));$('tab-discovery').setAttribute('aria-pressed',String(tab==='discovery'));render();
+  });
+  $('reload-data').addEventListener('click',async()=>{await loadData();if(currentUser)await loadWorkspace();});
+  $('sync-workspace').addEventListener('click',event=>action(event.currentTarget,loadWorkspace));
+  $('refresh-wiki').addEventListener('click',async()=>{
+    if(state.bulk){state.stop=true;$('refresh-wiki').textContent='Arrêt après ce sujet…';return;}
+    if(!currentUser){location.hash='account';notify('Connectez-vous pour actualiser et conserver les mesures.');return;}
+    const subjects=filteredSubjects();if(!subjects.length){notify('Aucun sujet à actualiser dans cette sélection.');return;}
+    state.bulk=true;state.stop=false;$('refresh-wiki').textContent='Arrêter après ce sujet';let success=0,failed=0,lastError='';
+    try {for(const [i,subject]of subjects.entries()){
+      if(state.stop||!currentUser)break;$('data-caption').textContent=`Actualisation Wikipédia ${i+1}/${subjects.length} : ${subject.name}…`;
+      try{await refreshSubject(subject.id,'wikipedia');success++;}catch(error){failed++;lastError=error.message;if(error.status===429||error.status===401)break;}
+    }}finally{state.bulk=false;$('refresh-wiki').textContent='Actualiser Wikipédia';render();notify(`${success} sujet(s) actualisé(s), ${failed} échec(s). ${failed?lastError:state.stop?'Actualisation arrêtée.':''}`);}
+  });
+  $('refresh-discovery').addEventListener('click',event=>action(event.currentTarget,async()=>{
+    await refreshDiscovery('wikipedia');if(state.connections.youtube?.present)await refreshDiscovery('youtube');
+  },'Classements actualisés et conservés dans votre compte.'));
+  $('export-radar').addEventListener('click',()=>{
+    const rows=state.tab==='tracked'?[['Sujet','Catégorie','Source','Date du modèle','Croissance hebdomadaire (%)','R²','Force','Alerte','Recoupement'],...state.filtered.flatMap(s=>s.models.map(m=>[s.name,s.category,SOURCES[m.source],m.date,m.valid?m.rate*100:null,m.valid?m.r2:null,m.strength||m.reason,m.alert?'oui':'non',s.confidence.label]))]:[['Mot-clé','Statut','Sources','Première vue','Dernière vue','Jours'],...state.filtered.map(k=>[k.name,k.status,k.sources.join('+'),k.first,k.last,k.days])];
+    download('radar-'+state.asOf+'.csv',csv(rows),'text/csv;charset=utf-8');
+  });
+  $('export-watch').addEventListener('click',()=>download('ma-veille-'+state.asOf+'.json',{as_of:state.asOf,saved:state.workspace.state.saved,tags:state.workspace.state.tags,subjects:state.subjects.filter(s=>state.workspace.state.saved[s.id])}));
+  $('open-method').addEventListener('click',()=>{if($('menu-button').getAttribute('aria-expanded')==='true')$('menu-button').click();$('method-dialog').showModal();});
+  $('evaluate-model').addEventListener('click',event=>action(event.currentTarget,async()=>{
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const available=Object.values(state.series).filter(s=>s.source==='wikipedia'||s.source==='google_trends'&&s.cadence==='weekly');
+    const summaries=[4,6,8].map(window=>{const results=available.map(s=>evaluateHistory(s,window));const peaks=results.flatMap(r=>r.peaks),alerts=results.flatMap(r=>r.alerts),seen=peaks.filter(p=>p.alert_date!==null);return {window,series:results.filter(r=>r.weeks>=window).length,peaks:peaks.length,seen:seen.length,lead:seen.length?seen.reduce((sum,p)=>sum+p.lead_weeks,0)/seen.length:null,unmatched:alerts.filter(a=>a.status==='Sans pic dans les 4 semaines').length,pending:alerts.filter(a=>a.status==='Recul insuffisant').length};});
+    $('evaluation-results').innerHTML=table(['Fenêtre','Séries','Pics repérés','Pics signalés','Avance moyenne','Alertes sans pic','Recul insuffisant'],summaries.map(s=>`<tr><td>${s.window} semaines</td><td class="numeric">${s.series}</td><td class="numeric">${s.peaks}</td><td class="numeric">${s.seen}</td><td class="numeric">${s.lead===null?'Non calculable':fmt(s.lead)+' sem.'}</td><td class="numeric">${s.unmatched}</td><td class="numeric">${s.pending}</td></tr>`));
+  }));
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('button');if(!button)return;
+    if(button.dataset.openSubject)detailUI.open(button.dataset.openSubject);
+    if(button.dataset.openKeyword)detailUI.openKeyword(button.dataset.openKeyword);
+    if(button.dataset.saveSubject)action(button,()=>toggleSave(button.dataset.saveSubject));
+    if(button.hasAttribute('data-reset-filters'))resetFilters();
+    if(button.dataset.closeDialog)$(button.dataset.closeDialog).close();
+  });
+  document.addEventListener('accountchange',()=>{
+    privateSequence++;detailUI.close();connectionUI.reset();state.workspace=blank();state.connections={};state.privateLoaded=false;mergeData();render();if(currentUser)loadWorkspace();
+  });
+  $('theme-button').addEventListener('click',()=>{
+    const dark=document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+    const next=dark?'light':'dark';document.documentElement.dataset.theme=next;
+    try{localStorage.setItem('fsts-theme',next);}catch{/* Préférence visuelle facultative. */}
+    $('theme-button').setAttribute('aria-label',next==='dark'?'Activer le thème clair':'Activer le thème sombre');
+  });
+  try{const theme=localStorage.getItem('fsts-theme');if(['light','dark'].includes(theme))document.documentElement.dataset.theme=theme;}catch{/* Sans stockage persistant. */}
+  loadData();if(currentUser)loadWorkspace();
+}

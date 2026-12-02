@@ -80,7 +80,8 @@ function subjectFor(state,id) {
 }
 const text=(value,max=100)=>typeof value==='string'?value.trim().slice(0,max):'';
 function validateUserPatch(data,state) {
-  if(!['saved','tags','tracked'].includes(data.section)||typeof data.key!=='string'||!/^[a-zA-Z0-9_-]{1,60}$/.test(data.key))throw new RadarError('Modification invalide.');
+  if(!['saved','tags','tracked','discovery'].includes(data.section)||typeof data.key!=='string'||!/^[a-zA-Z0-9_:.-]{1,100}$/.test(data.key))throw new RadarError('Modification invalide.');
+  if(data.section==='discovery'&&data.value!==null)throw new RadarError('Une collecte doit provenir d’un appel de source.');
   if(data.value===null)return null;
   if(data.section==='tracked') {
     const value=data.value;
@@ -90,7 +91,9 @@ function validateUserPatch(data,state) {
   const subject=subjectFor(state,data.key);
   if(data.section==='saved') {
     if(typeof data.value.note!=='string'||data.value.note.length>8000||!['À explorer','À surveiller','Développer un format','Étudier une acquisition','Étudier un talent','À écarter'].includes(data.value.decision))throw new RadarError('Analyse invalide.');
-    return {name:subject.name,category:subject.category,note:data.value.note,decision:data.value.decision,saved_at:new Date().toISOString()};
+    const linked=Array.isArray(data.value.linked)?[...new Set(data.value.linked)].filter(id=>id!==subject.id).slice(0,10):[];
+    linked.forEach(id=>subjectFor(state,id));
+    return {name:subject.name,category:subject.category,note:data.value.note,decision:data.value.decision,linked,saved_at:new Date().toISOString()};
   }
   if(!Array.isArray(data.value)||data.value.length>36)throw new RadarError('Liste d’étiquettes invalide.');
   return data.value.map(tag=>{

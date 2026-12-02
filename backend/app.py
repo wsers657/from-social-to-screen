@@ -32,10 +32,19 @@ def available_collections(user_id=None):
 
 
 ASSETS = {
-    "/": ("index.html", "text/html; charset=utf-8"),
-    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-    "/account.js": ("account.js", "text/javascript; charset=utf-8"),
-    "/styles.css": ("styles.css", "text/css; charset=utf-8"),
+    '/': ('frontend/index.html', 'text/html; charset=utf-8'),
+    '/app.js': ('frontend/app.js', 'text/javascript; charset=utf-8'),
+    '/account.js': ('frontend/account.js', 'text/javascript; charset=utf-8'),
+    '/radar.js': ('frontend/radar.js', 'text/javascript; charset=utf-8'),
+    '/ui.js': ('frontend/ui.js', 'text/javascript; charset=utf-8'),
+    '/charts.js': ('frontend/charts.js', 'text/javascript; charset=utf-8'),
+    '/details.js': ('frontend/details.js', 'text/javascript; charset=utf-8'),
+    '/connections.js': ('frontend/connections.js', 'text/javascript; charset=utf-8'),
+    '/styles.css': ('frontend/styles.css', 'text/css; charset=utf-8'),
+    '/model.js': ('backend/edge/model.js', "text/javascript; charset=utf-8"),
+    '/discovery.js': ('backend/edge/discovery.js', "text/javascript; charset=utf-8"),
+    '/csv.js': ('backend/edge/csv.js', "text/javascript; charset=utf-8"),
+    "/radar.json": ("data/public/radar.json", "application/json; charset=utf-8"),
 }
 
 
@@ -166,7 +175,7 @@ class Handler(BaseHTTPRequestHandler):
         request = urlsplit(self.path)
         if request.path in ASSETS:
             name, content_type = ASSETS[request.path]
-            self.respond(200, (ROOT / "frontend" / name).read_bytes(), content_type, head)
+            self.respond(200, (ROOT / name).read_bytes(), content_type, head)
             return
         try:
             if request.path == "/api/health":

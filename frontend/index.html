@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
   <meta name="account-api" content="https://xlknwceaigsmhzsthldv.supabase.co/functions/v1/accounts">
-  <meta name="description" content="From Social to Screen — espace de travail.">
-  <title>From Social to Screen</title>
+  <meta name="radar-api" content="https://xlknwceaigsmhzsthldv.supabase.co/functions/v1/radar">
+  <meta name="description" content="Radar de veille culturelle : repérer les montées, examiner les sources et conserver ses analyses.">
+  <title>Radar · From Social to Screen</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
@@ -15,45 +16,60 @@
   <a class="skip-link" href="#main-content">Aller au contenu</a>
   <button class="nav-backdrop" id="nav-backdrop" aria-label="Fermer la navigation" hidden></button>
   <aside class="sidebar" id="sidebar" aria-label="Navigation principale">
-    <a class="brand" href="#home" aria-label="SIGNAL — accueil">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span>SIGNAL<small>FROM SOCIAL TO SCREEN</small></span>
+    <a class="brand" href="#home" aria-label="Radar — accueil">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"/><circle cx="20" cy="20" r="9"/><path d="M20 20 33 7"/><circle cx="20" cy="20" r="2"/></svg>
+      <span>RADAR<small>FROM SOCIAL TO SCREEN</small></span>
     </a>
+    <p class="workspace-name">Mediawan</p>
     <nav>
-      <a href="#home" data-view="home" aria-current="page">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-7v-7h-4v7H3z"/></svg>
-        Accueil
-      </a>
-      <a href="#saved" data-view="saved">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
-        Ma veille
-      </a>
-      <a href="#connections" data-view="connections">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 6-10 6L2 9zM3 13l9 5 9-5M3 17l9 5 9-5"/></svg>
-        Connexions
-      </a>
+      <a href="#home" data-view="home" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m12 12 7-7"/><circle cx="12" cy="12" r="4"/></svg>Radar</a>
+      <a href="#saved" data-view="saved"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>Ma veille<span id="watch-count" class="nav-count" hidden></span></a>
+      <a href="#connections" data-view="connections"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 6-10 6L2 9zM3 13l9 5 9-5M3 17l9 5 9-5"/></svg>Connexions</a>
     </nav>
+    <button class="method-link" id="open-method" type="button">Comprendre les mesures</button>
   </aside>
   <div class="app-shell">
     <header class="topbar">
-      <div class="page-location">
-        <button class="icon-button mobile-menu" id="menu-button" aria-label="Ouvrir la navigation" aria-controls="sidebar" aria-expanded="false">
-          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-        </button>
-        <span id="current-view">Accueil</span>
-      </div>
-      <a class="account-link" id="header-account" href="#account" data-view="account">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
-        Compte
-      </a>
+      <div class="page-location"><button class="icon-button mobile-menu" id="menu-button" aria-label="Ouvrir la navigation" aria-controls="sidebar" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><span>Veille culturelle</span><span class="crumb-separator">/</span><strong id="current-view">Radar</strong></div>
+      <div class="header-actions"><button class="icon-button" id="theme-button" type="button" aria-label="Changer le thème" title="Changer le thème"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z"/></svg></button><a class="account-link" id="header-account" href="#account" data-view="account"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>Compte</a></div>
     </header>
     <main id="main-content" tabindex="-1">
-      <section id="view-home" class="view" aria-label="Accueil"></section>
+      <section id="view-home" class="view" aria-labelledby="radar-heading">
+        <div class="page-heading"><div><p class="eyebrow">RADAR DES SIGNAUX</p><h1 id="radar-heading">Où l’attention commence à monter.</h1><p class="page-description">Des évolutions mesurées, leurs sources et les sujets à examiner.</p></div><div class="heading-actions"><button class="secondary-button" id="reload-data" type="button">Recharger les données</button><button class="primary-button" id="refresh-wiki" type="button">Actualiser Wikipédia</button></div></div>
+        <p class="data-caption" id="data-caption" role="status">Chargement des observations…</p>
+        <div id="data-error" class="notice error" role="alert" hidden></div>
+        <div class="metrics" aria-label="État du radar">
+          <article><span>Sujets suivis</span><strong id="metric-subjects">—</strong><small>Catalogue et ajouts personnels</small></article>
+          <article><span>Alertes à examiner</span><strong id="metric-alerts">—</strong><small>Hausse ≥ 25 %/sem. et R² ≥ 0,5</small></article>
+          <article><span>Candidats découverts</span><strong id="metric-candidates">—</strong><small>Récurrence ou présence multisource</small></article>
+          <article><span>Mesures disponibles</span><strong id="metric-measures">—</strong><small>Unités séparées par source</small></article>
+        </div>
+        <div class="radar-toolbar">
+          <label class="search-label"><span class="sr-only">Rechercher dans le radar</span><input id="radar-query" type="search" placeholder="Rechercher un sujet ou un mot-clé…" autocomplete="off"></label>
+          <label>Catégorie<select id="radar-category"><option value="">Toutes</option></select></label>
+          <label>Source<select id="radar-source"><option value="">Toutes</option><option value="wikipedia">Wikipédia</option><option value="youtube">YouTube</option><option value="google_trends">Google Trends</option></select></label>
+          <label>Fenêtre du modèle<select id="model-window"><option value="4">4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option></select></label>
+        </div>
+        <div class="tabs-and-export"><div class="view-tabs" aria-label="Vue du radar"><button id="tab-tracked" type="button" aria-pressed="true">Sujets suivis</button><button id="tab-discovery" type="button" aria-pressed="false">Découverte</button></div><button class="text-button" id="export-radar" type="button" disabled>Exporter les résultats</button></div>
+        <section class="panel" id="tracked-panel" aria-labelledby="tracked-title"><div class="panel-heading"><div><h2 id="tracked-title">Montées observées</h2><p id="radar-results-caption" class="muted">Chargement…</p></div><label class="compact-control">Niveau<select id="radar-level"><option value="">Tous les sujets</option><option value="alert">Alertes</option><option value="reinforced">Signaux renforcés</option><option value="missing">Historique insuffisant</option></select></label></div><div class="table-scroll" id="radar-results" aria-busy="true"><p class="empty">Chargement des sujets et de leurs mesures…</p></div></section>
+        <section class="panel" id="discovery-panel" aria-labelledby="discovery-title" hidden><div class="panel-heading"><div><h2 id="discovery-title">Mots-clés repérés dans les classements</h2><p class="muted">Un candidat est une piste à vérifier, pas une tendance confirmée.</p></div></div><div class="discovery-filters"><label>Liste<select id="discovery-known"><option value="unknown">Sujets inconnus</option><option value="known">Sujets déjà suivis</option></select></label><label>Statut<select id="discovery-status"><option value="">Tous</option><option value="candidat">Candidats</option><option value="à observer">À observer</option></select></label><label>Domaine indicatif<select id="discovery-domain"><option value="">Tous</option><option value="culture">Culture</option><option value="non classé">Non classé</option><option value="autre">Autre actualité</option></select></label><button class="secondary-button" type="button" id="refresh-discovery">Actualiser la découverte</button></div><p class="muted small" id="discovery-caption"></p><div class="table-scroll" id="discovery-results"></div></section>
+      </section>
       <section id="view-saved" class="view" aria-labelledby="saved-heading" hidden>
-        <h1 id="saved-heading">Ma veille</h1>
+        <div class="page-heading"><div><p class="eyebrow">ESPACE PERSONNEL</p><h1 id="saved-heading">Ma veille</h1><p class="page-description">Les sujets retenus, vos étiquettes et vos décisions.</p></div><div class="heading-actions"><button class="secondary-button" id="sync-workspace" type="button">Synchroniser</button><button class="primary-button" id="export-watch" type="button" disabled>Exporter ma veille</button></div></div>
+        <p class="data-caption" id="cloud-state" role="status">Connectez-vous pour retrouver votre veille.</p><div id="saved-results" class="watch-grid"></div>
       </section>
       <section id="view-connections" class="view" aria-labelledby="connections-heading" hidden>
-        <h1 id="connections-heading">Connexions</h1>
+        <div class="page-heading"><div><p class="eyebrow">SOURCES ET COLLECTES</p><h1 id="connections-heading">Connexions</h1><p class="page-description">Choisissez vos accès, collectez les observations et vérifiez leur provenance.</p></div></div>
+        <div class="notice" id="connections-guest">Connectez-vous pour configurer vos accès et enregistrer les collectes. <a href="#account">Ouvrir Compte</a></div>
+        <div class="connector-grid">
+          <article class="panel connector"><div class="source-name"><span class="source-mark wiki">W</span><div><h2>Wikipédia</h2><span class="source-mode">API publique · sans clé</span></div></div><p>Consultations quotidiennes des pages en français et classement des pages les plus consultées.</p><p class="muted small">La langue des pages ne permet pas de déduire le pays ou l’âge des lecteurs.</p><button class="secondary-button" id="collect-wiki-discovery" type="button">Collecter le classement</button><a class="source-doc" href="https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/" target="_blank" rel="noopener noreferrer">Documentation de la source</a></article>
+          <article class="panel connector"><div class="source-name"><span class="source-mark youtube">Y</span><div><h2>YouTube</h2><span class="source-mode" id="youtube-state">Clé à renseigner</span></div></div><p>Vidéos populaires en France, mots-clés partagés entre chaînes et relevés des contenus suivis.</p><form id="youtube-config" method="post"><label>Clé API YouTube<input id="youtube-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" placeholder="Saisir une nouvelle clé"></label><div class="button-row"><button class="primary-button" type="submit">Enregistrer la clé</button><button class="secondary-button" type="button" data-test-provider="youtube">Tester l’accès</button></div></form><div class="button-row"><button class="secondary-button" id="collect-youtube-discovery" type="button">Collecter les vidéos populaires</button><button class="text-button danger" type="button" data-remove-provider="youtube">Retirer la clé</button></div><p class="muted small">Le test et les collectes utilisent votre quota YouTube. Une pente demande dix relevés quotidiens complets.</p><a class="source-doc" href="https://developers.google.com/youtube/v3" target="_blank" rel="noopener noreferrer">Documentation de la source</a></article>
+          <article class="panel connector"><div class="source-name"><span class="source-mark trends">G</span><div><h2>Google Trends</h2><span class="source-mode">Import de l’export officiel</span></div></div><p>Intérêt dans le temps. Les indices restent comparables dans le même export, sans addition aux vues des autres sources.</p><form id="trends-import" method="post"><label>Sujet<select id="trends-subject" required></select></label><label>Export « Intérêt dans le temps »<input id="trends-file" type="file" accept=".csv,text/csv" required></label><label>Série à importer<select id="trends-column" required disabled><option value="">Choisir d’abord un fichier</option></select></label><label>Lien de l’exploration<input id="trends-url" type="url" placeholder="https://trends.google.com/trends/explore…" required></label><label class="check-label"><input id="trends-authentic" type="checkbox" required>Cet export réel provient de Google Trends, sans données simulées.</label><button type="submit" class="primary-button">Importer et enregistrer</button></form><p class="muted small">Origine déclarée par l’importateur. Les valeurs &lt;1 restent inconnues. L’accès à l’API officielle alpha est distinct de cet import.</p><a class="source-doc" href="https://developers.google.com/search/apis/trends" target="_blank" rel="noopener noreferrer">Accès officiel Google Trends</a></article>
+          <article class="panel connector"><div class="source-name"><span class="source-mark oriane">O</span><div><h2>Oriane</h2><span class="source-mode" id="oriane-state">Clé à renseigner</span></div></div><p>Publications sociales documentant un sujet. Ces résultats complètent ses preuves ; ils ne deviennent pas un historique de croissance.</p><form id="oriane-config" method="post"><label>Clé API Oriane<input id="oriane-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" placeholder="Saisir une nouvelle clé"></label><div class="button-row"><button class="primary-button" type="submit">Enregistrer la clé</button><button class="secondary-button" type="button" data-test-provider="oriane">Tester l’accès</button></div></form><form id="oriane-collect" method="post"><label>Sujet<select id="oriane-subject" required></select></label><button class="secondary-button" type="submit">Collecter et conserver les publications</button></form><p class="muted small">Recherche explicite, jusqu’à 30 publications par page. Cet appel peut consommer vos crédits Oriane.</p><button class="text-button danger" type="button" data-remove-provider="oriane">Retirer la clé</button><a class="source-doc" href="https://connect.oriane.xyz/rest/docs" target="_blank" rel="noopener noreferrer">Documentation de la source</a></article>
+        </div>
+        <details class="panel"><summary>Copies de collecte conservées</summary><p class="muted small">Jusqu’à 30 copies privées. Exportez ou retirez les anciennes copies si la limite est atteinte. Les observations communes de l’import initial restent disponibles.</p><div id="stored-collections" class="table-scroll"></div></details>
+        <details class="panel"><summary>Sources supplémentaires non actives</summary><p>TMDB, Twitch, Spotify et Reddit ne fournissent aucune donnée à ce radar. Leurs accès doivent être définis avant une activation.</p></details>
+        <section class="panel" aria-labelledby="journal-heading"><div class="panel-heading"><div><h2 id="journal-heading">Journal des collectes</h2><p class="muted">Dernier état réel de chaque source pour votre compte.</p></div></div><div id="collection-journal" class="table-scroll"></div></section>
       </section>
       <section id="view-account" class="view" aria-labelledby="account-heading" hidden>
         <h1 id="account-heading">Compte</h1>
@@ -88,5 +104,8 @@
       </section>
     </main>
   </div>
+  <dialog id="detail-dialog" aria-labelledby="detail-title"><div class="dialog-bar"><span id="detail-kind" class="eyebrow">FICHE DU SIGNAL</span><button class="icon-button" type="button" data-close-dialog="detail-dialog" aria-label="Fermer la fiche">✕</button></div><div id="detail-content"></div></dialog>
+  <dialog id="method-dialog" aria-labelledby="method-title"><div class="dialog-bar"><h2 id="method-title">Comprendre les mesures</h2><button class="icon-button" type="button" data-close-dialog="method-dialog" aria-label="Fermer la méthode">✕</button></div><div class="method-content"><h3>La pente, pas une prédiction</h3><p>Le modèle ajuste <code>log(valeur + 1) = a + b × t</code>, avec le temps en jours. La croissance hebdomadaire vaut <code>exp(7b) − 1</code>. L’ajustement est affiché en pointillés, distinct des mesures.</p><h3>Quand une alerte est retenue</h3><p>Seuils de hausse : 10 % faible, 25 % moyenne, 50 % forte. Une alerte nécessite au moins 25 % par semaine et R² ≥ 0,5. Si R² est plus faible, la force est déclassée et aucune alerte n’est retenue. R² décrit l’ajustement sur les observations, pas la fiabilité d’une prédiction.</p><h3>Des fenêtres complètes</h3><p>Wikipédia est agrégé en semaines complètes du dimanche au samedi. Le modèle examine 4, 6 ou 8 semaines ; YouTube demande dix jours consécutifs. Google Trends suit la cadence du CSV. Un jour manquant ou une valeur &lt;1 reste inconnu. Le seuil de volume 5 s’applique seulement aux indices Google Trends.</p><h3>Recouper sans confondre</h3><p>Deux sources renforcent un signal si elles montent régulièrement dans les sept mêmes jours. YouTube et Google Trends comptent ensemble pour 1,5 source, car ils appartiennent au même groupe. Ni les vues, ni les consultations, ni les indices ne sont additionnés. L’indice du modèle combine la pente positive et R² pour trier les sujets, sans valeur probabiliste.</p><h3>Découverte et rapprochements</h3><p>Un candidat est un mot-clé repéré sur deux sources, ou au moins trois jours, avec garde-fous contre les mots génériques et l’actualité non culturelle. Les étiquettes sont renseignées par vous dans le référentiel commun. Le Jaccard pondéré donne plus de poids aux étiquettes rares ; au-delà de 0,5, il propose un rapprochement à valider.</p><h3>Limites utiles à la décision</h3><p>Les mesures décrivent l’attention documentaire et les contenus visibles dans une sélection. Elles ne mesurent ni la consommation audiovisuelle, ni le public 16–25 ans, ni des droits disponibles. Les vidéos YouTube de la sélection peuvent changer d’un jour à l’autre. Les seuils restent à calibrer sur des données séparées. Toute décision éditoriale demande un examen humain.</p><div class="method-evaluation"><h3>Évaluer l’historique disponible</h3><p>Comparer les fenêtres de 4, 6 et 8 semaines sur les séries réellement chargées. Le résultat est descriptif et ne constitue pas un test hors échantillon.</p><button class="secondary-button" id="evaluate-model" type="button">Calculer l’évaluation rétrospective</button><div class="table-scroll" id="evaluation-results"></div></div></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>
