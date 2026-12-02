@@ -40,7 +40,9 @@ export function extractKeywords(collection) {
       domain:CULTURE.test(description)?'culture':'autre',
       evidence:[{url:'https://fr.wikipedia.org/wiki/'+encodeURIComponent(page.title.replaceAll(' ','_')),title:page.title,description:page.description,date:page.date,views:page.views,source_url:page.source_url}]});
   }
-  return observations.filter(o=>o.key.length>2);
+  const unique=new Map();
+  for(const item of observations.filter(o=>o.key.length>2)) { const key=[item.key,item.date,item.source].join('|');if(!unique.has(key))unique.set(key,item); }
+  return [...unique.values()];
 }
 export function discover(collections,subjects) {
   const knownAliases=subjects.flatMap(s=>[s.name,...(s.aliases||[])].map(alias=>[clean(alias),s.id])).sort((a,b)=>b[0].length-a[0].length);
@@ -50,6 +52,7 @@ export function discover(collections,subjects) {
   for(const item of observations.values()) {
     const match=knownAliases.find(([alias])=>(' '+item.key+' ').includes(' '+alias+' '));
     const current=groups.get(item.key)||{key:item.key,name:item.name,domain:item.domain,known:match?.[1]||null,days:new Set(),sources:new Set(),observations:[]};
+    if(item.source==='wikipedia')current.name=item.name;
     current.days.add(item.date);current.sources.add(item.source);current.observations.push(item);groups.set(item.key,current);
     if(item.domain==='culture')current.domain='culture';
   }

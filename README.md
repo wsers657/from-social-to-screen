@@ -1063,3 +1063,21 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   Les rapprochements pondèrent les étiquettes de contenu ; aucun LLM ou résultat inventé.
 - **Limites :** provenance « import API des camarades », vérification externe d’un
   échantillon seulement. Une journée YouTube ne donne aucune pente sur dix jours.
+
+### 03/12/2026 — Persistance et connecteurs serveur déployés
+
+- **Fichiers :** `database/20261202230215_radar_workspace.sql`, `backend/edge/radar.js`,
+  `collectors.js`, `csv.js`, tests `test_radar.js` et `test_radar_storage.js`.
+- **Raison :** veille par compte sous RLS, mises à jour avec révision, clés chiffrées
+  AES-GCM et fonctions privées réservées au serveur ; API de collecte bornée.
+- **Vérification :** vrai PostgreSQL en mémoire : comptes isolés, collision détectée,
+  clés et quotas privés, cascade limitée au compte supprimé. Tests API : identité,
+  CORS, absence de clé dans les réponses et chiffrement. Sur les données réelles :
+  26 sujets, une alerte, 293 observations lexicales, 283 inconnus, un candidat,
+  parité avec le ZIP ; dates manquantes, R², recoupement et CSV <1 testés.
+- **Déploiement :** migration appliquée (version serveur 20261202230215, nom local aligné),
+  fonction `radar` version 1 ACTIVE. Fonction `accounts` conservée sans modification.
+- **Limites :** appels authentifiés YouTube/Oriane à tester avec les clés de Wael ;
+  aucune clé fournie. Google Trends reçoit des exports officiels déclarés, sans faux
+  endpoint alpha. Le chiffrement utilise un dérivé du secret serveur ; une rotation
+  de ce secret peut nécessiter la ressaisie des clés. Aucune clé stockée sur Git.
