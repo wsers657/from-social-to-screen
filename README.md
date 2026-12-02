@@ -1048,3 +1048,18 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   contrôlés ; mesure Wikimedia vérifiée par appel réel. Constats détaillés dans l’état courant.
 - **Limites :** clés absentes, historique YouTube insuffisant pour une pente, aucune série
   Google Trends ni étiquette, autres API non écrites. Aucun résultat de backtest supposé.
+
+### 02/12/2026 — Observations importées et calculs partagés
+
+- **Fichiers :** `scripts/import_colleague.py`, `data/public/radar.json`,
+  `backend/edge/model.js`, `backend/edge/discovery.js`.
+- **Raison :** reprendre toutes les observations utiles et les fonctions de détection
+  dans des modules JS partagés entre serveur et navigateur, sans doubler les formules.
+  Importateur Python standard reproductible, archive vérifiée par empreinte.
+- **Vérification :** import réel : 26 sujets, 9 327 mesures, 190 vidéos, 150 pages,
+  référentiel de 11 catégories. Syntaxe JS vérifiée ; tests numériques et parité à suivre.
+- **Corrections :** semaines complètes, dates manquantes inconnues, alerte conditionnée
+  par R² et croissance, croisement dans sept jours, seuil de petit volume propre à Trends.
+  Les rapprochements pondèrent les étiquettes de contenu ; aucun LLM ou résultat inventé.
+- **Limites :** provenance « import API des camarades », vérification externe d’un
+  échantillon seulement. Une journée YouTube ne donne aucune pente sur dix jours.
