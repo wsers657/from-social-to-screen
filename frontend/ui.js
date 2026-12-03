@@ -1,8 +1,24 @@
-// Contrôles de présentation partagés ; aucune donnée de compte ou clé ici.
 export const $=id=>document.getElementById(id);
 export const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
 export const fmt=value=>Number.isFinite(value)?number.format(value):'Non disponible';
+export const plural=(n,singular,multiple)=>`${fmt(n)} ${n===1?singular:multiple}`;
+export function trendLabel(model) {
+  if(model.strength==='forte')return 'En forte hausse';
+  if(model.strength==='moyenne')return 'En hausse';
+  if(model.strength==='faible')return 'Légère hausse';
+  if(model.strength==='trop_faible')return 'Volume faible';
+  if(model.rate<0)return 'En baisse';
+  return model.rate<.1?'Stable':'Hausse irrégulière';
+}
+export function sourceLabel(confidence) {
+  const count=confidence.sources.length;
+  return count===1?'Une seule source':count>1?plural(count,'source en hausse','sources en hausse'):'—';
+}
+export function measureLabel(model,fallback='À collecter') {
+  if(Number.isFinite(model?.available)&&model.available<model.count)return `${plural(model.available,'relevé','relevés')} sur ${model.count}`;
+  return model?.reason||fallback;
+}
 const qualityNumber=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
 export const quality=value=>Number.isFinite(value)?qualityNumber.format(value):'Non calculable';
 export const pct=value=>Number.isFinite(value)?(value>0?'+':'')+fmt(value*100)+' %':'Non calculable';

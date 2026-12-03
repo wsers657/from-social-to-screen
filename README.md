@@ -89,6 +89,21 @@ Les fiches ouvrent sur les mesures brutes. Le choix « Comparaison » calcule un
 indice base 100 et « Afficher l’ajustement calculé » superpose le modèle. Les
 pentes, le R², les alertes et les candidats sont des résultats d’analyse dérivés.
 
+### Méthode en cinq points
+
+1. Le radar rassemble les consultations Wikipédia et les relevés YouTube par sujet.
+2. Il ajuste `log(valeur + 1)` sur les périodes disponibles et estime la variation
+   sur sept jours avec `exp(7b) − 1`.
+3. L’alerte demande une hausse estimée de 25 % par semaine et un R² d’au moins 0,5.
+4. Les sources qui montent sur la même période renforcent le signal du sujet.
+5. Les mots-clés des classements font ressortir des pistes. La veille conserve
+   les choix éditoriaux du membre.
+
+La méthode mesure l’attention autour des sujets dans les sources suivies. La
+fiche « Comprendre les mesures » précise les limites de population, de sources
+et de validation de la méthode. Les vues YouTube et les consultations Wikipédia
+restent dans leurs unités respectives.
+
 ### Ce qui fonctionne et ce qui reste à configurer
 
 - **Radar** : recherche, filtres, fenêtres 4/6/8 semaines, modèle partagé, courbes
@@ -186,16 +201,19 @@ contient les 16 fichiers de l’export et le logo s’il a été fourni.
 
 ## Lancer et démontrer
 
-Python et un navigateur suffisent à lancer l’interface, sans installation de dépendance :
+Python et un navigateur suffisent. Pour servir le même export statique que
+GitHub Pages sur une origine autorisée par Supabase :
 
 ```powershell
-python backend/app.py
+python scripts/build_pages.py
+python -m http.server 8765 --bind 127.0.0.1 --directory output/pages
 ```
 
-Ouvrir http://127.0.0.1:8765 ; port alternatif autorisé :
-`python backend/app.py --port 8766`. Les comptes et écritures demandent Internet,
-car ils utilisent le même Supabase que le site public. `waitress` concerne l’ancien
-hébergement Python et n’est pas nécessaire à cet aperçu.
+Ouvrir http://127.0.0.1:8765. `python backend/app.py` permet aussi un aperçu
+local direct. Utiliser `8766` si le premier port est pris. Les comptes et
+collectes utilisent le projet Supabase existant et demandent Internet. Les
+polices Space Grotesk et DM Sans sont chargées depuis Google Fonts. Arial sert
+à la lecture lorsque les polices web sont indisponibles.
 
 Parcours de démonstration :
 
@@ -1515,3 +1533,11 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Usage** le favicon représente un radar. Déposer le SVG officiel dans
   `frontend/assets/logo-mediawan.svg` puis relancer l’export. Le crédit texte
   « Mediawan × Albert School » s’affiche tant que le fichier est absent.
+
+### 03/12/2026 — Réécriture éditoriale et méthode
+
+- **Fichiers** textes des vues, des fiches, de Connexions et du compte, utilitaire
+  de pluriels, styles et README.
+- **Usage** la méthode regroupe les limites. Les vues de travail privilégient le sujet,
+  les chiffres, la date et l’action suivante. La une et les libellés lisent les
+  résultats des calculs existants. Les routes et règles métier sont inchangées.

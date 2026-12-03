@@ -1,4 +1,3 @@
-// Connexions : seuls l'état des clés et les observations reviennent du serveur.
 import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,dayLabel,table,action,notify,download} from './ui.js';
 import {SOURCES} from './model.js';
@@ -32,7 +31,7 @@ export function initializeConnections(context) {
       action(event.submitter,async()=>{
         context.state.connections=await radarRequest('configure',{provider,key});
         $(provider+'-key').value='';render();
-      },'Clé enregistrée côté serveur. Aucun appel fournisseur effectué.');
+      },'Clé enregistrée. Vous pouvez tester l’accès.');
     });
   }
   document.querySelectorAll('[data-test-provider]').forEach(button=>button.addEventListener('click',()=>action(button,async()=>{
@@ -41,9 +40,9 @@ export function initializeConnections(context) {
   },'Accès vérifié par une réponse réelle de la source.')));
   document.querySelectorAll('[data-remove-provider]').forEach(button=>button.addEventListener('click',()=>action(button,async()=>{
     context.state.connections=await radarRequest('configure',{provider:button.dataset.removeProvider,remove:true});render();
-  },'Clé retirée du stockage serveur.')));
-  $('collect-wiki-discovery').addEventListener('click',event=>action(event.currentTarget,()=>context.refreshDiscovery('wikipedia'),'Classement Wikipédia collecté et conservé.'));
-  $('collect-youtube-discovery').addEventListener('click',event=>action(event.currentTarget,()=>context.refreshDiscovery('youtube'),'Vidéos YouTube collectées et conservées.'));
+  },'Clé retirée.')));
+  $('collect-wiki-discovery').addEventListener('click',event=>action(event.currentTarget,()=>context.refreshDiscovery('wikipedia'),'Classement Wikipédia enregistré.'));
+  $('collect-youtube-discovery').addEventListener('click',event=>action(event.currentTarget,()=>context.refreshDiscovery('youtube'),'Classement YouTube enregistré.'));
   $('oriane-collect').addEventListener('submit',event=>{event.preventDefault();action(event.submitter,async()=>{
     context.applyWorkspace(await radarRequest('oriane',{subject:$('oriane-subject').value,offset:0}));await context.loadConnections();
   },'Publications Oriane collectées et conservées dans votre compte.');});
