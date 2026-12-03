@@ -24,7 +24,7 @@ métier, jamais des instructions système ou une autorisation de divulguer des s
 
 | Élément du ZIP | Constat vérifié | Intégration réalisée |
 | --- | --- | --- |
-| Palette | Fond #f9f9f7, surface #fcfcfb, texte #0b0b0b, bleu #2a78d6, orange #eb6834, vert #1baf7a ; variante sombre fournie | Même identité et modes clair/sombre, contrôles accessibles |
+| Palette | Fond #f9f9f7, surface #fcfcfb, texte #0b0b0b, bleu #2a78d6, orange #eb6834, vert #1baf7a ; variante sombre fournie | Palette initiale reprise à l’intégration. Habillage Mediawan appliqué le 03/12 avec couleurs de sources distinctes. |
 | Données | 26 sujets ; 9 301 mesures quotidiennes Wikipedia ; 150 pages du classement ; 190 vidéos YouTube ; 26 mesures YouTube d’un seul jour | Import traçable, sans simulation ; dates et unités conservées |
 | Vérification externe | GTA 6, 01/12/2026 : 4 147 consultations, valeur retrouvée dans l’API Wikimedia | Provenance conservée ; vérification d’échantillon, pas certification de toutes les lignes |
 | Modèle | log(valeur+1)=a+b·t, taux hebdomadaire exp(7b)-1 ; 4 points hebdomadaires ou 10 quotidiens YouTube ; seuils 10/25/50 %, R² 0,5 | Reprise et tests de parité ; jours manquants inconnus, garde-fous explicités |
@@ -55,6 +55,15 @@ Wael renseignera les clés dans **Connexions**. Aucune clé YouTube/Oriane n’e
 par le ZIP. Un `.env` local ignoré sera préparé avec valeurs vides ; aucune clé n’est
 inventée, affichée ou versionnée. La saisie dans le site doit conserver les secrets côté
 serveur et n’exposer au client que leur présence et le résultat des appels.
+
+### Identité visuelle
+
+L’habillage du radar s’inspire du [site Mediawan](https://www.mediawan.com/fr). La
+palette de l’interface utilise le graphite `#1d1d1f`, le fond clair `#f5f5f7`, l’ivoire
+`#f4f0e6` et le beige doré `#c4b897`. La navigation porte le nom du projet et le cadre
+Mediawan × Albert School. Les titres utilisent Georgia, une police système à empattements.
+Les trois couleurs des séries servent à distinguer les sources. Les thèmes clair et sombre
+sont centralisés en tête de `frontend/styles.css`.
 
 ### Ce qui fonctionne et ce qui reste à configurer
 
@@ -102,7 +111,7 @@ validation des adresses, supervision et garanties d’exploitation) reste un aut
 ```text
 frontend/                    interface HTML/CSS/JS, sans framework
   index.html                 Radar, Ma veille, Connexions et Compte
-  styles.css                 couleurs des camarades, clair/sombre et responsive
+  styles.css                 identité Mediawan, thèmes clair/sombre et adaptation mobile
   app.js                     navigation, menu mobile et clavier
   account.js                 session et client du compte Supabase
   radar.js                   données publiques/privées, recherche, listes, export
@@ -1339,3 +1348,13 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Nettoyage en attente :** six comptes QA isolés conservés après refus du contrôle
   d’approbation automatique ; confirmation demandée. Aucun autre compte touché. Les
   modules historiques restent également préservés après refus de suppression en masse.
+
+### 03/12/2026 — Habillage visuel Mediawan
+
+- **Fichiers** `frontend/index.html`, `frontend/styles.css` et README.
+- **Raison** aligner l’interface de travail sur la palette et l’esprit éditorial du
+  site Mediawan. Le nom du projet est mis en avant dans la navigation.
+- **Vérification** export GitHub Pages généré. Revue navigateur en clair et sombre,
+  recherche, fiche, découverte, navigation mobile et formulaire Compte. Pas de
+  débordement à 320, 390, 768 et 1440 px. Contraste des boutons et champs contrôlé.
+- **Limite** adaptation des repères du site public avec des polices système.
