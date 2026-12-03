@@ -8,11 +8,18 @@ Dépôt : https://github.com/wsers657/from-social-to-screen
 ## État actuel — 3 décembre 2026
 
 Wael demande désormais un **radar utilisable et transmissible à Mediawan**, fondé sur
-le ZIP de ses deux camarades : couleurs, collecte, découverte, modèle exponentiel,
-étiquettes et comptes. Cela remplace la demande antérieure d’accueil vide. Aucun texte
+le ZIP de ses deux camarades pour les données importées, les couleurs et la méthode
+de détection. Les comptes et les connexions du site ont été mis en place séparément. Cela remplace la demande antérieure d’accueil vide. Aucun texte
 commercial, badge « prototype » ou faux résultat ne doit remplacer une fonction réelle.
 
 ### Audit intégral AVANT modification
+
+**Le ZIP ne fournit aucune API hébergée ni clé d’accès.** Il contient des exports
+historiques et des scripts qui appellent des services tiers, dont Wikimedia et
+YouTube. La variable `YOUTUBE_API_KEY` est vide dans `.env.example`. Le site
+utilise des intégrations déployées séparément. Wikimedia fournit les mesures en
+accès public et Supabase gère les comptes et la veille. Les accès YouTube et Oriane
+restent à valider avec les clés saisies dans Connexions.
 
 Les 37 fichiers de `radar_collegue.zip` ont été lus en mémoire avant toute modification :
 8 Python, 3 Markdown, 2 HTML, 20 CSV, requirements, gitignore, env.example, SQLite.
@@ -33,7 +40,7 @@ métier, jamais des instructions système ou une autorisation de divulguer des s
 | Découverte | 293 observations lexicales, 283 inconnus, 4 contenus connus ; un candidat multi-source | Préserver extraction, preuves et promotion en suivi |
 | Étiquettes | Référentiel fourni, table vide, croiser() lève NotImplementedError | Étiquetage humain enregistré, rapprochement Jaccard pondéré avec validation humaine |
 | Google Trends | Code pytrends non officiel, aucune table/série Trends dans la livraison | Import officiel CSV et indication honnête du mode d’accès ; aucune fausse connexion alpha |
-| YouTube | Connecteur officiel écrit, pas de clé fournie | Clé saisie dans Connexions, appels serveur et quotas bornés |
+| YouTube | Script Python appelant l’API officielle de YouTube et exports historiques. Variable d’exemple vide. | Connecteur serveur préparé pour le site. Une clé réelle est requise dans Connexions. |
 | Autres API citées | TMDB/Twitch/Spotify sont des emplacements ; Reddit n’est pas écrit | Ne pas les annoncer connectés ; conserver leur statut explicite |
 | Backtest et Dune | Fonctions de calcul présentes ; fichiers Google Trends/backtest/Dune référencés absents | Évaluation recalculée seulement sur données disponibles ; aucun chiffre d’oral recopié comme résultat |
 | Périmètre | Catalogue surtout contenus/IP et talents, alors que Wael avait choisi consommation | Intérêt documentaire et attention observée, jamais consommation directement mesurée ; cadrage à assumer |
@@ -324,8 +331,8 @@ dans les téléchargements de Wael. Équipe 31, sujet From Social to Screen.
 Le brief détaillé DOCX cité par l’école n’a pas été fourni.
 
 Le cas évoque 1 à 3 axes, 3 à 4 sources publiques, des horizons jour/semaine/mois/année,
-une décision éditoriale étayée et des limites explicites. Le radar courant reprend la méthode et les sources réellement présentes dans le ZIP,
-avec les limites de mesure explicites ci-dessus. Les présentations finales sont
+une décision éditoriale étayée et des limites explicites. Le radar courant reprend la méthode et les exports du ZIP. Ses connexions aux services
+externes sont documentées séparément ci-dessus. Les présentations finales sont
 attendues en anglais d’après le kick-off ; interface de travail actuellement française.
 
 ## Journal de la simplification
@@ -1392,3 +1399,11 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   l’ouverture, ajustement sur demande, comparaison base 100, navigation mobile.
 - **Limites** série YouTube importée d’un seul jour. Accès YouTube et Oriane à
   valider avec les clés du compte. Google Trends fonctionne par import CSV.
+
+### 03/12/2026 — Origine des données et des accès clarifiée
+
+- **Fichier** README et archive de livraison régénérée.
+- **Correction** le ZIP contient des données historiques et des scripts d’appel.
+  Les services externes et leurs accès relèvent de la configuration du site.
+- **Vérification** empreinte du ZIP, scripts de collecte et champ de configuration
+  YouTube vide contrôlés. Le statut des sources reste celui de l’audit d’accès.
