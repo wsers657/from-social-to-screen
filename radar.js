@@ -5,12 +5,14 @@ import {buildRadar,date,clean,SOURCES,evaluateHistory} from './model.js';
 import {discover} from './discovery.js';
 import {initializeDetails} from './details.js';
 import {initializeConnections} from './connections.js';
+import {initializeYouTubeSearch} from './youtube-search.js';
 const blank=()=>({state:{saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}},revision:0,updated_at:null});
 export function initializeRadar() {
   const state={seed:null,workspace:blank(),connections:{},subjects:[],series:{},items:[],discovery:[],asOf:date(Date.now()),tab:'tracked',filtered:[],loading:true,privateLoaded:false,bulk:false,stop:false};
   let connectionUI,privateSequence=0;
   const context={state,applyWorkspace,loadWorkspace,loadConnections,refreshSubject,refreshDiscovery};
   const detailUI=initializeDetails(context);connectionUI=initializeConnections(context);
+  const searchUI=initializeYouTubeSearch();
   function mergeData() {
     if(!state.seed)return;
     state.asOf=date(Date.now());
@@ -115,6 +117,7 @@ export function initializeRadar() {
     const dates=[state.seed.collected_at,...Object.values(state.series).map(s=>s.collected_at)].filter(Boolean).sort();
     if(!state.bulk)$('data-caption').textContent='Import initial du '+dayLabel(state.seed.collected_at)+'. Dernière collecte disponible : '+dayLabel(dates.at(-1))+'.';
     renderSubjects();renderDiscovery();renderSaved();connectionUI.render();
+    $('export-radar').hidden=state.tab==='search';
     $('export-radar').disabled=!state.filtered.length;
     $('radar-category').disabled=state.tab==='discovery';$('model-window').disabled=state.tab==='discovery';
   }
@@ -134,9 +137,16 @@ export function initializeRadar() {
   }
   for(const id of ['radar-query','radar-category','radar-source','radar-level','discovery-known','discovery-status','discovery-domain'])$(id).addEventListener('input',render);
   $('model-window').addEventListener('change',()=>{mergeData();render();});
-  for(const tab of ['tracked','discovery'])$('tab-'+tab).addEventListener('click',()=>{
-    state.tab=tab;$('tracked-panel').hidden=tab!=='tracked';$('discovery-panel').hidden=tab!=='discovery';
-    $('tab-tracked').setAttribute('aria-pressed',String(tab==='tracked'));$('tab-discovery').setAttribute('aria-pressed',String(tab==='discovery'));render();
+  const tabs=['tracked','discovery','search'];
+  for(const tab of tabs)$('tab-'+tab).addEventListener('click',()=>{
+    state.tab=tab;
+    for(const name of tabs) {
+      $(name+'-panel').hidden=name!==tab;
+      $('tab-'+name).setAttribute('aria-pressed',String(name===tab));
+    }
+    $('radar-query').closest('.radar-toolbar').hidden=tab==='search';
+    if(tab==='search')searchUI.open();
+    render();
   });
   $('reload-data').addEventListener('click',async()=>{await loadData();if(currentUser)await loadWorkspace();});
   $('sync-workspace').addEventListener('click',event=>action(event.currentTarget,loadWorkspace));
