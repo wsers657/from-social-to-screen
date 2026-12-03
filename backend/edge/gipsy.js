@@ -118,7 +118,7 @@ async function findStoryArticle(work) {
   const params=new URLSearchParams({action:'query',prop:'extracts',exintro:'1',explaintext:'1',exlimit:'max',
     titles:titleOptions.join('|'),format:'json',formatversion:'2'});
   const response=await fetch('https://en.wikipedia.org/w/api.php?'+params,{headers:{'User-Agent':agent},redirect:'error',signal:AbortSignal.timeout(6000)});
-  if(!response.ok)return null;
+  if(!response.ok)throw new ProviderError('Recherche de l’article Wikipédia indisponible.');
   const {query}=await response.json();
   const page=(query?.pages||[]).find(page=>{
     const opening=clip(page.extract,320);
@@ -139,6 +139,13 @@ async function storyHistory(article,asOf,days=70) {
   const points=payload.items.filter(item=>item.article===article&&/^\d{10}$/.test(item.timestamp)&&Number.isSafeInteger(item.views)&&item.views>=0)
     .map(item=>[item.timestamp.replace(/^(\d{4})(\d{2})(\d{2})\d{2}$/,'$1-$2-$3'),item.views]);
   return {source:'wikipedia',unit:'consultations de la page Wikipédia de l’œuvre',url,points};
+}
+
+export async function collectWorkHistory(work,asOf,days=182) {
+  const article=work.article||await findStoryArticle(work);
+  if(!article)return {status:'not-found'};
+  const series=await storyHistory(article,asOf,days);
+  return {status:series.points.length?'collected':'not-found',article,series};
 }
 
 export async function collectStoryHistories(works,asOf,prior,refresh=true,days=70) {

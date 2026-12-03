@@ -5,7 +5,7 @@
 Site : https://wsers657.github.io/from-social-to-screen/  
 Dépôt : https://github.com/wsers657/from-social-to-screen
 
-## État actuel — 3 décembre 2026
+## État actuel — 4 décembre 2026
 
 Wael demande désormais un **radar utilisable et transmissible à Mediawan**, fondé sur
 le ZIP de ses deux camarades pour les données importées, les couleurs et la méthode
@@ -118,10 +118,12 @@ restent dans leurs unités respectives.
   Les autres sources affichent leurs observations et leur provenance à côté.
 - **Tendances** (`#tendances`) : accueil commun par types. Jeux vidéo,
   Animation jeunesse, Animé, Émission, Série et Talent ouvrent les catégories
-  existantes du Radar. **Fiction** (`#fictions`) est le périmètre d’étude
+  existantes du Radar. **Récits en ligne** (`#fictions`) est le périmètre d’étude
   approfondi. Ses 62 sous-genres sont visibles par genre. Chaque sous-genre
   ouvre d’abord son ajustement exponentiel et sa couverture, puis les œuvres.
-  72 œuvres, 40 historiques d’attention et 6 744 relevés quotidiens Wikimedia.
+  Le catalogue public conserve les œuvres sans score et affiche les pentes faibles ou en baisse.
+  L’édition actuelle contient 100 œuvres, 68 historiques et 11 806 relevés quotidiens dans l’archive.
+  Le bandeau indique les mesures effectivement chargées, y compris les ajouts quotidiens.
   20 fiches avec compteurs publics, dont 12 WEBTOON et 8 Royal Road.
 - **Radar** (`#radar`) : À la une, 26 sujets de départ, ajouts privés et export.
   **Ma veille** (`#saved`) conserve les analyses du compte. Le menu Compte
@@ -166,7 +168,8 @@ restent dans leurs unités respectives.
 Les employés peuvent rechercher, examiner des signaux d’attention et conserver une
 analyse personnelle. Ce périmètre permet une veille pilote ; il ne valide pas un modèle
 prédictif, les droits d’une œuvre ou une consommation par âge/pays. L’instantané n’est
-pas un flux temps réel et les actualisations restent explicites, sans automatisation cachée.
+pas un flux temps réel. Les historiques Wikimedia du catalogue Récits en ligne ont une
+collecte quotidienne planifiée. Les autres collectes dépendent de la fiche et des quotas.
 Un fonctionnement d’entreprise (SSO, équipes partagées, réinitialisation e-mail,
 validation des adresses, supervision et garanties d’exploitation) reste un autre lot.
 
@@ -217,6 +220,7 @@ scripts/
   build_pages.py             liste fermée des fichiers publics, logo inclus
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
+  discover_gipsy.py          inventaire Wikimedia et contrôle des métadonnées avant notation
   update_gipsy_history.js    collecte Wikipédia par œuvre, jusqu’à 26 semaines
   update_gipsy_audience.py   récupère et valide un flux autorisé de mesures natives
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
@@ -2078,3 +2082,20 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   avec ses preuves. Le test Gipsy vérifie la somme par semaine, les séries
   distinctes et l’absence de courbe sans mesures. Aucun changement de schéma
   ni déploiement Supabase pour ce lot.
+
+### 04/12/2026 — Récits en ligne et compréhension des scores
+
+- `frontend/index.html`, `frontend/app.js`, `frontend/radar.js` et `frontend/gipsy.js` : libellé Récits en ligne, route historique conservée ; tri par score et scores négatifs visibles dans les cartes.
+- `backend/edge/gipsy-model.js` : score signé en points, variation hebdomadaire multipliée par le R² et par 100. Les seuils de détection conservent leurs contrôles de volume, de cohérence et de récence. Pas de note sans série suffisante.
+- `scripts/discover_gipsy.py` : inventaire sur plusieurs catégories Wikimedia avant filtrage des crédits et classification, sans critère d’audience. Le périmètre retient les œuvres publiées sur le Web dont le crédit est recoupable dans la fiche Wikimedia. Les sous-genres ajoutés sont des regroupements éditoriaux à partir des catégories et métadonnées publiques, et les droits restent à vérifier.
+
+### 04/12/2026 — Historique par jour et croisement dans la fiche
+
+- Sources archivées séparément. Wikimedia fournit les consultations quotidiennes des articles identifiés. Le modèle garde les semaines complètes. YouTube fournit les compteurs des vidéos correspondantes au moment de la recherche. Twitch fournit un instantané des directs. Le flux Google Trends France ne décrit que les tendances du moment ; le graphique embarqué d’une œuvre reste fourni séparément par Google.
+- `frontend/fiction-charts.js` et `backend/edge/radar.js` : graphique hebdomadaire ajusté, relevés quotidiens consultables, diagnostic par série et lancement groupé des sources à l’ouverture pour les membres. Les visiteurs ont accès aux historiques publics. Le cache YouTube du compte et les quotas existants restent en place. Actualiser permet de relancer les sources.
+- `database/20261204100100_gipsy_wikimedia_daily.sql` : recours à Supabase Cron et à un jeton dédié conservé dans Vault. Une seule tâche répartit les articles connus sur dix lots le matin de 08 h 25 à 08 h 43 UTC. Le service fusionne les nouvelles journées avec les jours déjà collectés. Le site conserve l’instantané statique de secours. La collecte n’utilise aucun crédit YouTube ou IA.
+- Google propose jusqu’à cinq ans d’historique quotidien via son API alpha sur candidature : https://developers.google.com/search/apis/trends. Le site demande automatiquement le graphique embarqué en ouvrant une œuvre. Ce graphique dépend des réponses de Google ; aucun indice chiffré n’est estimé à partir du RSS ou de Wikipédia.
+
+- Vérifications de livraison : 229 entrées Wikimedia candidates, 29 ajouts au fichier catalogue avant déduplication, 100 œuvres distinctes affichées, 68 séries et 11 806 points quotidiens dans l’instantané public. Le premier cycle Supabase déclenché manuellement a obtenu dix réponses HTTP 200 et 1 411 observations récentes dans les 68 séries. Elles recouvrent des journées de l’archive et ne s’additionnent pas au total affiché. La tâche est active. Une exécution à l’heure prévue reste à observer.
+- Les fiches interrogent les vidéos YouTube de l’œuvre sur 26 semaines, sans restriction France. Le Radar général garde sa recherche de 7 jours. Seules les références correspondant au titre et à un crédit ou au contexte d’une publication en ligne sont affichées. Ce sont des compteurs de vidéos au moment du relevé. DeepSeek reste séparé sur demande pour l’avis d’adaptation. Les seules clés configurées sur le projet au contrôle sont YouTube et DeepSeek.
+- À 1 440 px et 390 px, test réel sur Cursed Princess Club : 182 relevés Wikipédia, quatre vidéos liées affichées après connexion, pente −2,6 % par semaine, score −0,2 point et R² 0,10 sur quatre semaines. Changement de période, observation par jour, navigation et déconnexion vérifiés. Google a répondu HTTP 429 au graphique embarqué, y compris avec l’origine du site en requête directe. Le flux des recherches du moment répond séparément. Version Edge vérifiée : 23.

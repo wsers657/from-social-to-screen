@@ -479,3 +479,9 @@ details[open] > summary::before { content:"−"; }
   .fiction-subgenre-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .fiction-subgenre-card .fiction-card-heading { gap:3px; }
 }
+
+.fiction-providers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr)); gap:10px; margin-block:10px; }
+.fiction-providers > div { background:var(--surface-2); border-radius:var(--radius-card); padding:12px; overflow-wrap:anywhere; }
+.fiction-providers p,.fiction-providers ul,.fiction-providers h4 { margin:0; }
+.fiction-providers ul { padding-inline-start:18px; margin-top:5px; font-size:13px; }
+.fiction-providers h4 { margin-block-end:5px; font-size:15px; }

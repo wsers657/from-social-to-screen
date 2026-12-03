@@ -33,17 +33,17 @@
     </header>
     <main id="main-content" tabindex="-1">
       <section id="view-tendances" class="view" aria-labelledby="trends-home-title">
-        <div class="page-heading"><div><h1 id="trends-home-title">Tendances</h1><p class="page-description">Parcourez les types de sujets suivis. L’étude des sous-genres et des œuvres se trouve dans Fiction.</p></div></div>
+        <div class="page-heading"><div><h1 id="trends-home-title">Tendances</h1><p class="page-description">Parcourez les types de sujets suivis. L’étude des sous-genres et des œuvres se trouve dans Récits en ligne.</p></div></div>
         <div class="fiction-grid" id="trend-types" aria-label="Types de sujets">
-          <a class="fiction-card type-card type-card--fiction" href="#fictions"><span class="fiction-card-heading"><strong>Fiction</strong></span><span class="muted small">Sous-genres, courbes et œuvres étudiées</span></a>
+          <a class="fiction-card type-card type-card--fiction" href="#fictions"><span class="fiction-card-heading"><strong>Récits en ligne</strong></span><span class="muted small">Sous-genres, courbes et œuvres étudiées</span></a>
         </div>
       </section>
       <section id="view-fictions" class="view" aria-labelledby="gipsy-title" hidden>
-        <div class="page-heading trends-heading"><div><h1 id="gipsy-title">Fiction</h1><p class="page-description">Choisissez un sous-genre pour consulter sa courbe de tendance, puis les œuvres qui le composent.</p></div></div>
+        <div class="page-heading trends-heading"><div><h1 id="gipsy-title">Récits en ligne</h1><p class="page-description">Choisissez un sous-genre pour consulter sa courbe de tendance, puis les œuvres qui le composent.</p></div></div>
         <div id="gipsy-coverage" class="fiction-coverage" aria-label="Données disponibles"></div>
         <form id="gipsy-form" class="fiction-toolbar" role="search">
           <label><span class="sr-only">Rechercher une œuvre, un auteur ou un genre</span><input id="gipsy-query" type="search" placeholder="Rechercher une œuvre, un auteur ou un genre" maxlength="100" autocomplete="off"></label>
-          <label><span class="sr-only">Trier les œuvres</span><select id="gipsy-sort"><option value="views">Les plus vues</option><option value="rising">En progression</option><option value="rank">Classement</option></select></label>
+          <label><span class="sr-only">Trier les œuvres</span><select id="gipsy-sort"><option value="views">Les plus vues</option><option value="rising">Score exponentiel</option><option value="rank">Classement</option></select></label>
           <button type="button" class="secondary-button" id="gipsy-filter-toggle" aria-expanded="false" aria-controls="gipsy-catalogue-filters">Plus de filtres</button>
         </form>
         <div id="gipsy-catalogue-filters" class="panel fiction-filter-panel" hidden>
