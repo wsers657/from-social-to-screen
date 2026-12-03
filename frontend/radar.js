@@ -130,10 +130,17 @@ export function initializeRadar() {
     const category=$('radar-category').value;
     $('radar-category').innerHTML='<option value="">Toutes</option>'+[...new Set(state.subjects.map(s=>s.category))].sort().map(c=>`<option>${esc(c)}</option>`).join('');
     $('radar-category').value=category;
-    $('metric-subjects').textContent=fmt(state.subjects.length);
-    $('metric-alerts').textContent=fmt(state.items.filter(s=>s.alert).length);
-    $('metric-candidates').textContent=fmt(state.discovery.filter(k=>!k.known&&k.status==='candidat').length);
-    $('metric-measures').textContent=fmt(Object.values(state.series).reduce((sum,s)=>sum+s.points.filter(p=>Number.isFinite(p[1])).length,0));
+    const counts=[
+      ['metric-subjects',state.subjects.length,'sujet suivi','sujets suivis'],
+      ['metric-alerts',state.items.filter(s=>s.alert).length,'sujet en alerte','sujets en alerte'],
+      ['metric-candidates',state.discovery.filter(k=>!k.known&&k.status==='candidat').length,'piste à creuser','pistes à creuser'],
+      ['metric-measures',Object.values(state.series).reduce((sum,s)=>sum+s.points.filter(p=>Number.isFinite(p[1])).length,0),'relevé disponible','relevés disponibles'],
+    ];
+    for(const [id,count,singular,multiple] of counts) {
+      const metric=$(id);
+      metric.textContent=fmt(count);
+      metric.previousElementSibling.textContent=count===1?singular:multiple;
+    }
     const dates=[state.seed.collected_at,...Object.values(state.series).map(s=>s.collected_at)].filter(Boolean).sort();
     if(!state.bulk)$('data-caption').textContent='Dernière collecte disponible le '+dayLabel(dates.at(-1))+'.';
     renderLead();renderSubjects();renderDiscovery();renderSaved();connectionUI.render();

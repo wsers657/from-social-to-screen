@@ -1541,3 +1541,19 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Usage** la méthode regroupe les limites. Les vues de travail privilégient le sujet,
   les chiffres, la date et l’action suivante. La une et les libellés lisent les
   résultats des calculs existants. Les routes et règles métier sont inchangées.
+
+### 03/12/2026 — Contrôle de la refonte éditoriale
+
+- **Vérification** Edge a chargé les deux polices. Parcours Radar, Découverte,
+  Recherche YouTube, Ma veille, Connexions, Compte, fiche et méthode parcourus.
+  Le clavier active les vues, la fiche et le menu mobile. Échap ferme les fenêtres.
+  Les filtres, le CSV et le bilan rétrospectif répondent. Les deux thèmes et la
+  préférence de mouvement réduit passent, sans erreur de console. Largeurs
+  contrôlées : 320, 390, 760, 761 et 1 440 px.
+- **Contrastes** les couples principaux de texte mesurés dépassent 5,93:1 en clair
+  et 6,31:1 en sombre, aux arrondis près. Les bordures de champs et indicateurs de
+  focus mesurés dépassent 3:1. [Critères WCAG](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+- **Captures** `output/radar-avant-desktop.png`, `output/radar-avant-mobile.png`,
+  `output/radar-apres-desktop.png` et `output/radar-apres-mobile.png`.
+- **Limites** la navigation avec des comptes a été testée avec des réponses de
+  contrôle. Aucun appel fournisseur n’a consommé de quota pendant la vérification.
