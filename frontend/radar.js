@@ -105,6 +105,27 @@ export function initializeRadar() {
       return `<article class="watch-card"><span class="pill ${subject?.alert?'alert':'neutral'}">${esc(saved.decision)}</span><h2>${esc(saved.name)}</h2><p class="muted small">${esc(saved.category)} · ${dayLabel(saved.saved_at)}</p>${saved.linked?.length?`<p class="muted small">Associé à ${saved.linked.map(other=>esc(state.subjects.find(s=>s.id===other)?.name||other)).join(', ')}</p>`:''}<p class="watch-note">${esc(saved.note? saved.note.slice(0,420)+(saved.note.length>420?'…':''):'Aucune analyse renseignée.')}</p><div class="button-row"><button class="secondary-button" type="button" data-open-subject="${esc(id)}">Ouvrir la fiche</button><button class="text-button danger" type="button" data-save-subject="${esc(id)}">Retirer de ma veille</button></div></article>`;
     }).join(''):empty('Aucun sujet enregistré.','Ouvrez une fiche pour examiner ses preuves, puis ajoutez-la à votre veille.','<a class="primary-button" href="#home">Explorer le radar</a>');
   }
+  function renderLead() {
+    const subject=state.items.find(item=>item.alert);
+    const panel=$('lead-story');
+    panel.hidden=!subject;
+    if(!subject)return;
+    const model=subject.models.filter(measure=>measure.alert).sort((a,b)=>b.rate*b.r2-a.rate*a.r2)[0];
+    $('lead-title').textContent=subject.name;
+    $('lead-growth').textContent=pct(model.rate);
+    $('lead-meta').textContent=`${subject.category} · ${SOURCES[model.source]} · au ${dayLabel(model.date)}`;
+    $('open-lead').dataset.openSubject=subject.id;
+    const values=model.window.map(([,value])=>value);
+    const min=Math.min(...values),span=Math.max(...values)-min||1;
+    const dots=values.map((value,i)=>[12+i*296/(values.length-1),105-(value-min)/span*85]);
+    const path=dots.map(point=>point.join(',')).join(' ');
+    const unit=model.source==='wikipedia'?'Consultations hebdomadaires':'Vues quotidiennes';
+    $('lead-figure').innerHTML=`<svg viewBox="0 0 320 118" role="img" aria-label="${esc(unit)} : ${esc(values.map(fmt).join(', '))}">
+      <path class="lead-guide" d="M12 20H308 M12 63H308 M12 105H308"/>
+      <polyline class="lead-line" points="${path}"/>
+      ${dots.map(([x,y])=>`<circle class="lead-point" cx="${x}" cy="${y}" r="3.5"/>`).join('')}
+    </svg><figcaption>${unit} · du ${dayLabel(model.window[0][0])} au ${dayLabel(model.date)}</figcaption>`;
+  }
   function render() {
     if(!state.seed)return;
     const category=$('radar-category').value;
@@ -116,7 +137,7 @@ export function initializeRadar() {
     $('metric-measures').textContent=fmt(Object.values(state.series).reduce((sum,s)=>sum+s.points.filter(p=>Number.isFinite(p[1])).length,0));
     const dates=[state.seed.collected_at,...Object.values(state.series).map(s=>s.collected_at)].filter(Boolean).sort();
     if(!state.bulk)$('data-caption').textContent='Import initial du '+dayLabel(state.seed.collected_at)+'. Dernière collecte disponible : '+dayLabel(dates.at(-1))+'.';
-    renderSubjects();renderDiscovery();renderSaved();connectionUI.render();
+    renderLead();renderSubjects();renderDiscovery();renderSaved();connectionUI.render();
     $('export-radar').hidden=state.tab==='search';
     $('export-radar').disabled=!state.filtered.length;
     $('radar-category').disabled=state.tab==='discovery';$('model-window').disabled=state.tab==='discovery';

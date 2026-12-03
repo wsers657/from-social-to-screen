@@ -1500,3 +1500,11 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Fichiers** styles, chargement des polices et autorisations statiques.
 - **Choix** Space Grotesk pour les titres, DM Sans pour les textes, bleu cathodique
   et neutres teintés. Une seule palette adaptative, transitions selon la préférence.
+
+### 03/12/2026 — Une et bandeau de chiffres
+
+- **Fichiers** structure du Radar, rendu de la une et styles.
+- **Usage** la première alerte du classement ouvre la page avec une mini-courbe
+  des observations utilisées par le modèle, sa date et un accès à la fiche.
+  Le bandeau conserve les quatre indicateurs avec une présentation compacte.
+- **À compléter** promotion et noms de l’équipe, balisés dans le pied de page.
