@@ -1490,4 +1490,7 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Vérification** tests PostgreSQL et API sur le cache, les variantes, les requêtes
   simultanées et les droits. Le navigateur mobile retrouve les résultats après
   rechargement et conserve l’ancienne réponse après erreur dans le scénario de test.
-  Radar v8 est actif. Les vrais appels de recherche consomment le quota partagé.
+  Radar v8 est actif, la purge est planifiée et les routes refusent les visiteurs.
+  Les fichiers publics `7e49098` correspondent à l’export. Le scénario mobile a
+  été rejoué sur l’URL publique avec un fournisseur de test pour préserver le
+  quota. Les vrais appels de recherche consomment le quota partagé.
