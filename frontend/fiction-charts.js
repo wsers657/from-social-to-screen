@@ -5,7 +5,6 @@ import {dayLabel,esc,fmt,link,pct} from './ui.js';
 import {currentUser,radarRequest} from './account.js';
 
 export const windows=[4,6,8,12,24];
-export const movements={up:'En hausse',down:'En baisse',stable:'Stable ou irrégulier',missing:'Données insuffisantes'};
 const colors=['var(--c2)','var(--c3)','var(--c1)','var(--accent)'];
 
 export function trendsURLs(terms,asOf,weeks,{geo='',property=''}={}) {
@@ -23,14 +22,14 @@ export function trendsURLs(terms,asOf,weeks,{geo='',property=''}={}) {
 export function paintFictionChart(panel,work,asOf,defaultWeeks) {
   panel.dataset.storyTitle=work.title;
   panel.innerHTML=`
-    <h5>Courbe exponentielle et observations</h5>
+    <h3>Courbe exponentielle et observations</h3>
     <div class="gipsy-chart-controls">
       <label>Période<select data-chart-weeks>${windows.map(weeks=>`<option value="${weeks}" ${weeks===defaultWeeks?'selected':''}>${weeks} semaines</option>`).join('')}</select></label>
       <label>Valeurs<select data-chart-series></select></label>
     </div>
     <div data-chart-graphic></div>
     <section class="gipsy-trends">
-      <h5>Google Trends</h5>
+      <h3>Google Trends</h3>
       <div class="gipsy-chart-controls">
         <label>Recherches<select data-trends-property><option value="">Sur le Web</option><option value="youtube">Sur YouTube</option></select></label>
         <label>Zone<select data-trends-geo><option value="">Monde</option><option value="FR">France</option><option value="US">États-Unis</option></select></label>
@@ -41,7 +40,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
       <p class="muted small">Indice Google de 0 à 100 sur cette période. Ouvrez l’analyse si le graphique intégré est indisponible.</p>
       <div data-trends-widget></div>
     </section>
-    <div class="gipsy-proof"><h5>Vidéos YouTube</h5>
+    <div class="gipsy-proof"><h3>Vidéos YouTube</h3>
       ${currentUser?'<button type="button" class="text-button" data-fiction-youtube>Chercher des vidéos</button>':''}
       ${link('https://www.youtube.com/results?'+new URLSearchParams({search_query:work.title+' '+work.author}),'Voir la recherche YouTube')}
       <div aria-live="polite" data-youtube-results></div>
@@ -54,11 +53,18 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     const weeks=Number(weeksControl.value),curves=fictionCurves(work,asOf,weeks);
     const previous=source.value,defaultValue=curves.length>1?'compare':curves[0]?.series.source;
     source.innerHTML=(curves.length>1?'<option value="compare">Comparer · indice base 100</option>':'')+curves.map(({series})=>`<option value="${esc(series.source)}">${esc(series.label)}</option>`).join('');
-    source.disabled=curves.length===0;
+    source.closest('label').hidden=curves.length<2;
     source.value=curves.some(({series})=>series.source===previous)||previous==='compare'&&curves.length>1?previous:defaultValue||'';
     const chosen=curves.filter(({series})=>source.value==='compare'||source.value===series.source);
     const observations=chosen.map(({series},index)=>({...series,color:colors[index%colors.length]}));
     const fits=chosen.map(item=>item.model).filter(Boolean);
+    const earliest=date(timestamp(asOf)-(weeks*7-1)*DAY);
+    if(!observations.some(series=>series.points.some(([day])=>day>=earliest&&day<=asOf))) {
+      graphic.innerHTML=`<p class="fiction-no-chart">${work.counters||work.audience?
+        'La source fournit des totaux cumulés. Il manque des relevés datés sur plusieurs semaines pour mesurer la progression.' :
+        'Aucun historique de l’œuvre n’a été trouvé pour cette période.'}</p>`;
+      return;
+    }
     const summary=signalFor(work,asOf,weeks);
     graphic.innerHTML=(summary.model?`<p class="muted small">${esc(summary.basis==='audience'?'Audience de la plateforme':'Attention Wikipédia')} · ${esc(pct(summary.model.rate))} par semaine · R² ${fmt(summary.model.r2)}</p>`:'')
       +chartMarkup(observations,fits,{asOf,days:weeks*7,normalized:source.value==='compare',displayBaseline:true,showFit:true})

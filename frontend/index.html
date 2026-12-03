@@ -7,9 +7,9 @@
   <meta name="account-api" content="https://xlknwceaigsmhzsthldv.supabase.co/functions/v1/accounts">
   <meta name="radar-api" content="https://xlknwceaigsmhzsthldv.supabase.co/functions/v1/radar">
   <meta name="description" content="Gipsy suit les fictions en ligne créditées et les pistes d’adaptation pour la télévision, le cinéma et l’animation.">
-  <title>Fictions en ligne · From Social to Screen</title>
+  <title>Tendances · From Social to Screen</title>
   <link rel="icon" type="image/svg+xml" href="./assets/logo-mediawan.svg">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&amp;family=DM+Sans:opsz,wght@9..40,400..600&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&amp;family=DM+Sans:opsz,wght@9..40,400..600&amp;display=swap">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
@@ -17,8 +17,10 @@
   <a class="skip-link" href="#main-content">Aller au contenu</a>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#home" data-view="home" aria-current="page" aria-label="From Social to Screen, accueil du radar"><img class="brand-logo" src="./assets/logo-mediawan.svg" alt="" width="38" height="38"><span class="brand-name">From Social to Screen</span></a>
+      <a class="brand" href="#fictions" aria-label="From Social to Screen, accueil du radar"><img class="brand-logo" src="./assets/logo-mediawan.svg" alt="" width="38" height="38"><span class="brand-name">From Social to Screen</span></a>
       <nav class="top-navigation" aria-label="Navigation principale">
+        <a href="#fictions" data-view="fictions">Tendances</a>
+        <a href="#radar" data-view="radar">Radar</a>
         <a href="#saved" data-view="saved"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>Ma veille<span id="watch-count" class="nav-count" hidden></span></a>
       </nav>
       <div class="header-actions">
@@ -30,43 +32,33 @@
       </div>
     </header>
     <main id="main-content" tabindex="-1">
-      <section id="view-home" class="view" aria-labelledby="gipsy-title">
-        <div class="page-heading"><div><h1 id="gipsy-title">Fictions en ligne</h1><p class="page-description">Webtoons, romans web et récits originaux publiés en ligne. Explorez les histoires, comparez les signaux et repérez des pistes pour un film, une série ou une animation.</p></div><button id="gipsy-demo-link" class="text-button" type="button">Voir le corpus de démonstration</button></div>
-        <section class="panel" id="gipsy-panel" aria-labelledby="gipsy-title">
-          <p class="muted small">Filtrez les œuvres, puis ouvrez une fiche pour consulter ses courbes, ses sources et son statut d’adaptation.</p>
-          <form id="gipsy-form" class="youtube-search-form" method="post">
-            <label>Rechercher un genre, un sous-genre ou une œuvre<input id="gipsy-query" type="search" placeholder="Ex. romance, boucle temporelle, Reborn Rich" maxlength="100"></label>
-            <button type="submit" id="gipsy-submit" class="primary-button">Chercher</button>
-          </form>
+      <section id="view-fictions" class="view" aria-labelledby="gipsy-title">
+        <div class="page-heading trends-heading"><div><h1 id="gipsy-title">Tendances</h1><p class="page-description">Explorez les genres et les œuvres dont les signaux peuvent éclairer une adaptation audiovisuelle.</p></div></div>
+        <div id="gipsy-coverage" class="fiction-coverage" aria-label="Données disponibles"></div>
+        <form id="gipsy-form" class="fiction-toolbar" role="search">
+          <label><span class="sr-only">Rechercher une œuvre, un auteur ou un genre</span><input id="gipsy-query" type="search" placeholder="Rechercher une œuvre, un auteur ou un genre" maxlength="100" autocomplete="off"></label>
+          <label><span class="sr-only">Trier les œuvres</span><select id="gipsy-sort"><option value="views">Les plus vues</option><option value="rising">En progression</option><option value="rank">Classement</option></select></label>
+          <button type="button" class="secondary-button" id="gipsy-filter-toggle" aria-expanded="false" aria-controls="gipsy-catalogue-filters">Plus de filtres</button>
+        </form>
+        <div id="gipsy-catalogue-filters" class="panel fiction-filter-panel" hidden>
+          <div class="fiction-filter-pills"><p>Genre</p><div id="gipsy-genre-chips" class="fiction-chips" role="group" aria-label="Genre"></div></div>
+          <div class="fiction-filter-pills"><p>Plateforme ou source</p><div id="gipsy-platform-chips" class="fiction-chips" role="group" aria-label="Plateforme ou source"></div></div>
           <div class="gipsy-filters">
-            <label>Sélection<select id="gipsy-mode"><option value="catalogue">Tous les résultats</option><option value="trending">Hausses et repérages</option><option value="fanfiction">Références de récits remaniés</option><option value="references">Références adaptées ou optionnées</option></select></label>
+            <label>Sélection<select id="gipsy-mode"><option value="catalogue">Tous les résultats</option><option value="trending">Hausses et repérages</option><option value="fanfiction">Réécritures documentées</option><option value="references">Adaptations et options</option></select></label>
             <label>Fenêtre du modèle<select id="gipsy-window"><option value="4" selected>4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option><option value="12">12 semaines</option><option value="24">24 semaines</option></select></label>
-            <button type="button" id="gipsy-refresh" class="text-button" hidden>Vérifier les références en ligne</button>
-          </div>
-          <div class="gipsy-filters" id="gipsy-catalogue-filters">
-            <label>Genre<select id="gipsy-genre"></select></label>
             <label>Sous-genre<select id="gipsy-subgenre"></select></label>
-            <label>Source de l’œuvre<select id="gipsy-platform"></select></label>
             <label>Signal<select id="gipsy-movement"><option value="">Tous les signaux</option><option value="up">En hausse</option><option value="down">En baisse</option><option value="stable">Stables ou irréguliers</option><option value="missing">Données insuffisantes</option></select></label>
             <label>Mesure du signal<select id="gipsy-basis"><option value="any">Audience puis attention Wikipédia</option><option value="audience">Audience de lecture</option><option value="wikipedia">Attention Wikipédia</option></select></label>
             <label id="gipsy-tag-filter" hidden>Mon étiquette<select id="gipsy-tag"></select></label>
+            <button type="button" id="gipsy-refresh" class="text-button" hidden>Vérifier les références en ligne</button>
+            <label id="gipsy-history-label" hidden>Recherches enregistrées<select id="gipsy-history"></select></label>
           </div>
-          <datalist id="gipsy-tag-suggestions"></datalist>
-          <label id="gipsy-history-label" class="cross-history" hidden>Recherches enregistrées<select id="gipsy-history"></select></label>
-          <p class="muted small" id="gipsy-status" role="status">Chargement du catalogue…</p>
-          <div class="gipsy-results" id="gipsy-results"></div>
-          <details class="gipsy-measures"><summary>Sources et méthode</summary>
-            <p>Chaque fiche cite l’auteur et sa source, parmi WEBTOON, Wattpad, Royal Road, Tapas, des éditeurs et des ayants droit. Le modèle ajuste les séries hebdomadaires mesurées. L’audience de lecture et les consultations Wikipédia sont identifiées sur chaque courbe. Pour les groupes, le radar utilise les mêmes œuvres, dates et unités.</p>
-            <p>La connexion permet d’actualiser les relevés. Perplexity et DeepSeek élargissent la recherche quand leurs accès sont configurés. Les compteurs et les mentions YouTube restent des indices à part. Les droits de chaque piste restent à vérifier.</p>
-          </details>
-        </section>
-        <details class="panel gipsy-demo" id="gipsy-demo">
-          <summary>Démonstration du modèle · les 26 sujets de départ</summary>
-          <p class="muted small">Relevés du corpus initial, regroupés par catégorie. Les nouvelles collectes portent sur les fictions en ligne.</p>
-          <div id="gipsy-demo-results" aria-live="polite"></div>
-        </details>
+        </div>
+        <datalist id="gipsy-tag-suggestions"></datalist>
+        <p class="muted small" id="gipsy-status" role="status">Chargement du catalogue…</p>
+        <div id="gipsy-results"></div>
       </section>
-      <div id="radar-legacy" hidden>
+      <section id="view-radar" class="view" aria-labelledby="radar-heading" hidden>
         <div class="page-heading"><div><h1 id="radar-heading">Ce qui monte cette semaine</h1><p class="page-description">Les sujets qui font parler d’eux et ceux à garder à l’œil.</p></div><div class="heading-actions"><button class="primary-button" id="add-subject" type="button">Ajouter un sujet</button><button class="icon-button" id="reload-data" type="button" aria-label="Recharger le radar"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 11-2l3 4M4 14l3 4a7 7 0 0 0 11-2"/></svg><span class="sr-only">Recharger le radar</span></button><button class="icon-button" id="refresh-wiki" type="button" aria-label="Actualiser Wikipédia"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 4 12 5-10 5 10 4-12M1.5 6h4m13 0h4"/></svg><span class="sr-only">Actualiser Wikipédia</span></button></div></div>
         <p class="data-caption" id="data-caption" role="status">Le radar s’ouvre…</p>
         <div id="data-error" class="notice error" role="alert" hidden></div>
@@ -150,7 +142,7 @@
             <details class="panel" open><summary>Recherches enregistrées</summary><div id="youtube-search-history" class="table-scroll"></div></details>
           </div>
         </section>
-      </div>
+      </section>
       <section id="view-saved" class="view" aria-labelledby="saved-heading" hidden>
         <div class="page-heading"><div><h1 id="saved-heading">Ma veille</h1><p class="page-description">Les sujets que vous gardez à l’œil.</p></div><div class="heading-actions"><button class="secondary-button" id="sync-workspace" type="button">Synchroniser</button><button class="primary-button" id="export-watch" type="button" disabled>Exporter ma veille</button></div></div>
         <p class="data-caption" id="cloud-state" role="status">Connectez-vous pour retrouver votre veille.</p><div id="saved-results" class="watch-grid"></div>
@@ -254,6 +246,7 @@
       </footer>
     </main>
   </div>
+  <dialog id="fiction-dialog" aria-labelledby="fiction-detail-title"><div class="dialog-bar"><span id="fiction-detail-source" class="dialog-kind"></span><button class="icon-button" type="button" data-close-dialog="fiction-dialog" aria-label="Fermer la fiche">✕</button></div><div id="fiction-detail-content"></div></dialog>
   <dialog id="detail-dialog" aria-labelledby="detail-title"><div class="dialog-bar"><span id="detail-kind" class="dialog-kind"></span><button class="icon-button" type="button" data-close-dialog="detail-dialog" aria-label="Fermer la fiche">✕</button></div><div id="detail-content"></div></dialog>
   <dialog id="method-dialog" aria-labelledby="method-title">
     <div class="dialog-bar"><h2 id="method-title">Comprendre les mesures</h2><button class="icon-button" type="button" data-close-dialog="method-dialog" aria-label="Fermer la méthode">✕</button></div>

@@ -18,11 +18,6 @@ export function initializeRadar() {
   const trendsUI=initializeGoogleTrends();
   const crossUI=initializeCrossSearch({onStored:loadWorkspace,canEvaluate:()=>state.connections.can_manage===true&&state.connections.deepseek?.present===true});
   initializeGipsy();
-  $('gipsy-demo-link').addEventListener('click',()=>{
-    const demo=$('gipsy-demo');
-    demo.open=true;
-    demo.querySelector('summary').focus();
-  });
   const toolbar=$('radar-query').closest('.radar-toolbar');
   const filterControls=[...toolbar.querySelectorAll('[data-filter-for]')];
   const filterMenus=filterControls.filter(control=>control.matches('details'));
@@ -168,22 +163,7 @@ export function initializeRadar() {
     $('saved-results').innerHTML=entries.length?entries.map(([id,saved])=>{
       const subject=state.items.find(s=>s.id===id);
       return `<article class="watch-card"><span class="pill ${subject?.alert?'alert':'neutral'}">${esc(saved.decision)}</span><h2>${esc(saved.name)}</h2><p class="muted small">${esc(saved.category)} · ${dayLabel(saved.saved_at)}</p>${saved.linked?.length?`<p class="muted small">Associé à ${saved.linked.map(other=>esc(state.subjects.find(s=>s.id===other)?.name||other)).join(', ')}</p>`:''}<p class="watch-note">${esc(saved.note? saved.note.slice(0,420)+(saved.note.length>420?'…':''):'Aucune analyse renseignée.')}</p><div class="button-row"><button class="secondary-button" type="button" data-open-subject="${esc(id)}">Ouvrir la fiche</button><button class="text-button danger" type="button" data-save-subject="${esc(id)}">Retirer de ma veille</button></div></article>`;
-    }).join(''):empty('Aucun sujet enregistré.','Ajoutez à votre veille les sujets que vous voulez retrouver.','<a class="secondary-button" href="#home">Explorer le radar</a>');
-  }
-  function renderDemo() {
-    const seed=state.seed;
-    const asOf=date(seed.collected_at);
-    const windows=[4,6,8];
-    const models=windows.map(weeks=>new Map(buildRadar(seed.subjects,seed.series,asOf,weeks)
-      .map(subject=>[subject.id,subject.models.find(item=>item.source==='wikipedia'&&item.valid)])));
-    const categories=[...new Set(seed.subjects.map(subject=>subject.category))];
-    $('gipsy-demo-results').innerHTML=categories.map(category=>{
-      const members=seed.subjects.filter(subject=>subject.category===category);
-      return `<details class="gipsy-demo-group"><summary>${esc(category)} · ${fmt(members.length)}</summary>${table(['Sujet',...windows.map(weeks=>`${weeks} sem.`)],members.map(subject=>{
-        const cells=models.map(byId=>byId.get(subject.id)).map(model=>`<td>${model?`${pct(model.rate)} / sem.<span class="cell-meta">R² ${quality(model.r2)}</span>`:'Non calculable'}</td>`).join('');
-        return `<tr><td class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button></td>${cells}</tr>`;
-      }),'Démonstration · '+category)}</details>`;
-    }).join('');
+    }).join(''):empty('Aucun sujet enregistré.','Ajoutez à votre veille les sujets que vous voulez retrouver.','<a class="secondary-button" href="#radar">Explorer le radar</a>');
   }
   function renderLead() {
     const subject=state.items.find(item=>item.alert);
@@ -239,7 +219,7 @@ export function initializeRadar() {
     try {
       const response=await fetch('./radar.json',{cache:'no-store'});if(!response.ok)throw Error('Le jeu d’observations est indisponible.');
       const data=await response.json();if(data.schema!==1||data.simulated!==false||!Array.isArray(data.subjects))throw Error('Le format des relevés est incompatible.');
-      state.seed=data;state.loading=false;mergeData();render();renderDemo();
+      state.seed=data;state.loading=false;mergeData();render();
     } catch(error){$('data-error').textContent=error.message+' Utilisez « Recharger les données » pour réessayer.';$('data-error').hidden=false;$('data-caption').textContent='Observations non chargées.';}
     finally {$('reload-data').disabled=false;}
   }

@@ -423,5 +423,44 @@
       "synopsis": "Adrian se réveille en louveteau dans un univers régi par des règles de progression. Menacé par une meute voisine, il cherche comment survivre et évoluer."
     }
   ],
-  "series": {}
+  "series": {},
+  "catalog": [
+    {
+      "title": "Purple Hyacinth",
+      "source": "https://usw-m.webtoons.com/en/mystery/purple-hyacinth/list?title_no=1621",
+      "counters": {
+        "date": "2026-12-03",
+        "url": "https://usw-m.webtoons.com/en/mystery/purple-hyacinth/list?title_no=1621",
+        "views": "161,9 M",
+        "subscribers": "2 M"
+      },
+      "publicationStatus": "En pause",
+      "editorial": {
+        "format": "Mini-série policière en prises de vues réelles",
+        "audienceOpinion": "Avis DeepSeek du 3 décembre : piste à approfondir pour les 13–17 ans.",
+        "reason": "Le duo formé par une enquêtrice capable de déceler le mensonge et un assassin donne un moteur récurrent au récit. Le pouvoir de l’héroïne peut d’abord se traduire par le jeu, le montage et le son.",
+        "next": "Vérifier l’état de publication, les droits audiovisuels et la disponibilité d’un arc narratif complet avant de solliciter une lecture.",
+        "sources": [
+          {
+            "title": "Synopsis et statut WEBTOON",
+            "url": "https://usw-m.webtoons.com/en/mystery/purple-hyacinth/list?title_no=1621"
+          },
+          {
+            "title": "Fiction et thrillers chez Mediawan",
+            "url": "https://www.mediawan.com/fr/fiction"
+          }
+        ]
+      },
+      "references": [
+        {
+          "title": "Entretien officiel avec Sophism",
+          "url": "https://www.youtube.com/watch?v=exlq0b6kAUI"
+        },
+        {
+          "title": "Bande-annonce du webtoon",
+          "url": "https://www.youtube.com/watch?v=Sky6FzQpxI0"
+        }
+      ]
+    }
+  ]
 }

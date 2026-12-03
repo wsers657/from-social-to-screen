@@ -116,17 +116,14 @@ restent dans leurs unités respectives.
   YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
   Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
   Les autres sources affichent leurs observations et leur provenance à côté.
-- **Fictions en ligne (Gipsy)** : 72 œuvres, 9 genres et 62 sous-genres. La
-  sélection complète comprend les hausses, les baisses, les évolutions stables
-  ou irrégulières et les titres sans série suffisante. Filtrage par genre,
-  sous-genre, source, signal, mesure et étiquette. 40 œuvres disposent d’un
-  historique documentaire Wikimedia. Le volume de lecture reste une série séparée.
-  Les indices Google Trends sont affichés dans un graphique hébergé par Google,
-  dont la disponibilité dépend de Google. La recherche de vidéos réutilise
-  le cache YouTube du compte.
-- **Corpus de démonstration** : les 26 sujets de départ gardent leurs fiches et
-  leurs historiques, regroupés par catégorie dans un volet. Les futures collectes
-  de l’accueil sont réservées aux fictions en ligne.
+- **Tendances** (`#fictions`) : accueil par cartes de genres, puis grille
+  d’œuvres et fiche dédiée. 72 œuvres, 9 genres, 62 sous-genres, 40 historiques
+  d’attention et 6 744 relevés quotidiens Wikimedia. 20 fiches avec compteurs
+  publics, dont 12 WEBTOON et 8 Royal Road. Les courbes et liens Google Trends
+  sont dans les fiches. Le graphique tiers a renvoyé HTTP 429 au dernier test.
+- **Radar** (`#radar`) : À la une, 26 sujets de départ, ajouts privés et export.
+  **Ma veille** (`#saved`) conserve les analyses du compte. Le menu Compte
+  contient Connexions et Comment lire ces chiffres ?.
 - **Potentiel d’adaptation** : dans chaque fiche, un membre connecté peut
   lancer un avis DeepSeek sur le potentiel, le genre, le public conseillé et
   le format, dont animation, prises de vues réelles et hybride. La note
@@ -2014,3 +2011,39 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   utilisé le cache existant. Accès anonyme aux étiquettes refusé. Session
   révoquée et compte de test supprimé. Les 56 tests Python et tous les
   tests JavaScript du dépôt passent.
+
+
+### 03/12/2026 — Tendances par genre et fiche Purple Hyacinth
+
+- **Fichiers** accueil, navigation, Radar, interface des fiches Gipsy, graphiques,
+  CSS et relevé public Gipsy. L’accueil « Tendances » ouvre une vue consacrée
+  aux genres sur `#fictions`. Les cartes ouvrent les sous-genres, puis les
+  œuvres. La recherche est immédiate. La barre propose Recherche, Tri et
+  Plus de filtres. Le catalogue est paginé par 12 œuvres.
+- **Navigation et couleurs** `#radar` contient À la une et le tableau des
+  sujets suivis. `#saved` ouvre Ma veille. `#home` redirige vers Tendances.
+  La nouvelle palette ardoise et cyan est appliquée aux vues et aux dialogues
+  en clair et sombre. Types de texte de 13, 15, 18 et 24 px, H1 adaptatif
+  et graisses 400, 600 et 800. Les marqueurs d’ouverture sont dessinés par le CSS.
+- **Données** 72 œuvres, 40 historiques Wikimedia, 6 744 relevés quotidiens
+  et 20 fiches avec compteurs, dont 12 WEBTOON et 8 Royal Road. Purple Hyacinth
+  rapporte 161,9 M de vues cumulées et 2 M d’abonnements affichés sur WEBTOON,
+  ainsi que le statut « En pause ». La fiche expose les liens du titre, de
+  l’entretien des créateurs et de la bande-annonce. La proposition de
+  mini-série s’appuie sur le synopsis de WEBTOON et sur l’activité fiction
+  de Mediawan. Les valeurs sont des compteurs publics arrondis.
+- **Analyse** la fiche explique qu’une série datée est requise pour ajuster
+  la courbe de Purple Hyacinth. DeepSeek a réellement recommandé une série
+  en prises de vues réelles pour les 13–17 ans, avec l’avis « À approfondir ».
+  Le second appel a retrouvé l’avis conservé. Le compte éphémère a été
+  déconnecté puis retiré. La fonction Supabase et le schéma restent en v21.
+- **Vérification** dans Edge à 1 440 et 390 px, visibilité séparée du Radar,
+  des 26 sujets et de l’accueil, export CSV, navigation Ma veille/Compte,
+  filtre en direct, ouverture et fermeture de la fiche, et courbe sur 4 puis
+  12 semaines pour Cursed Princess Club. En hauteur, l’accueil passe de
+  8 479 à 971 px sur ordinateur et de 10 680 à 2 101 px sur mobile. Trois
+  contrôles sont visibles dans la barre et zéro `details` dans l’accueil.
+  Aucune exception JavaScript ni débordement horizontal constatés.
+  Captures locales `output/tendances-avant-1440.png`,
+  `output/tendances-apres-1440.png`, `output/tendances-avant-390.png` et
+  `output/tendances-apres-390.png`.
