@@ -1,6 +1,6 @@
 # From Social to Screen · Mediawan × Albert School
 
-**Radar intégré · comptes et veille privés sur Supabase · publication finale en vérification.**
+**Radar publié et vérifié · comptes et veille privés sur Supabase · livraison disponible.**
 
 Site : https://wsers657.github.io/from-social-to-screen/  
 Dépôt : https://github.com/wsers657/from-social-to-screen
@@ -253,7 +253,8 @@ commit public et commit effectivement construit. Un ancien build ne vaut pas val
 La livraison se trouve dans `output/signal-mediawan-livraison.zip` après package.py.
 Elle contient la source, les tests, les SQL et cette passation. Exclusions : `.env`,
 comptes, corpus privés, dépendances locales et documents originaux. Les captures
-actuelles sont `output/radar-desktop.png` et `output/radar-mobile.png` ; les anciennes
+actuelles sont `output/radar-desktop.png`, `output/radar-mobile.png` et
+`output/radar-proof.png` ; les anciennes
 captures de base vide restent historiques.
 
 ## Comptes : fonctionnement et limites réelles
@@ -1315,3 +1316,26 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   L’export normalise aussi les fins de ligne LF : les 15 fichiers du premier déploiement
   ont été comparés par SHA-256, puis le parcours public a passé sans erreur JS.
 - **Limites :** la courbe représente un ajustement calculé, pas une mesure ni une prévision.
+
+### 03/12/2026 — Livraison publique finale vérifiée
+
+- **Fichiers :** README, reçu Pages local et archive de livraison générée.
+- **Site :** https://wsers657.github.io/from-social-to-screen/ ; Pages gh-pages,
+  commit 243e618634e95a1b2a2a6ba16250bd6d54c0ac5b, source a2b4af5.
+  Le build est built et son commit correspond exactement au commit publié.
+- **Vérification :** les 15 fichiers publics correspondent par SHA-256 à l’export.
+  Parcours exécuté sur la vraie URL : recherche GTA, fiches, horizons, découverte,
+  candidat, évaluation rétrospective, mobile 320/390/768/1440, thèmes clair/sombre et
+  appel réel à l’API de compte ; aucune exception JS. Revue du graphique corrigé faite.
+  Comptes, persistance, clés et isolation avaient été vérifiés en ligne et dans le
+  navigateur avec les identités QA. Exports JSON/CSV téléchargés. 56 tests Python et
+  suites JS comptes/modèle/SQL/API passent ; le test d’unités du graphique passe aussi.
+- **Passation :** source complète transmise par Git, branche main mise à jour en avance
+  simple après contrôle du site. Archive signal-mediawan-livraison.zip générée localement,
+  incluant modèle partagé, connecteurs, données publiques importées, SQL et tests.
+- **Réel restant :** Wael doit saisir ses clés YouTube/Oriane puis tester les accès ;
+  un vrai export Google Trends reste à fournir. Aucun résultat de ces appels annoncé
+  vérifié. Le radar mesure l’attention publique, pas une audience ou un succès futur.
+- **Nettoyage en attente :** six comptes QA isolés conservés après refus du contrôle
+  d’approbation automatique ; confirmation demandée. Aucun autre compte touché. Les
+  modules historiques restent également préservés après refus de suppression en masse.
