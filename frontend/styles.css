@@ -208,6 +208,13 @@ tbody tr:hover,tbody tr:focus-within { background:var(--surface-2); }
 .gipsy-genre { padding:16px; border-radius:var(--radius-card); background:var(--surface-2); }
 .gipsy-genre .panel-heading > span { color:var(--accent-text); font-variant-numeric:tabular-nums; }
 .gipsy-subgenre { margin-top:16px; }
+.gipsy-subgenre-heading,.gipsy-filters { display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 16px; }
+.gipsy-subgenre-heading h4 { margin:0; }
+.gipsy-subgenre-heading span { color:var(--accent-text); }
+.gipsy-filters { margin-block:12px; align-items:end; }
+.gipsy-filters label { flex:0 1 270px; }
+.gipsy-demo { margin-top:16px; }
+.gipsy-demo-group { margin-top:8px; }
 .gipsy-work { padding:8px 0; }
 .gipsy-work p,.gipsy-measures { margin-top:6px; }
 .cross-results article { padding:16px; border-radius:var(--radius-card); background:var(--surface-2); }

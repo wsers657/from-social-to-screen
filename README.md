@@ -116,12 +116,16 @@ restent dans leurs unités respectives.
   YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
   Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
   Les autres sources affichent leurs observations et leur provenance à côté.
-- **Gipsy** : recherche de récits originaux avec auteur crédité, classement par
-  genre, classement lexical des sous-genres et fiches d’œuvres. Le catalogue
-  initial contient 16 œuvres issues de sources publiques et 7 adaptations confirmées.
-  Les projets annoncés et les œuvres déjà adaptées sont visibles dans la sélection
-  correspondante. **Connexions → Perplexity** active la découverte sur les
-  plateformes indexées et le contrôle des nouvelles fiches par DeepSeek.
+- **Fictions en ligne (Gipsy)** : accueil et recherche publique centrés sur les
+  webtoons, webromans et fanfictions remaniées en œuvres indépendantes. Le
+  catalogue compte 20 œuvres créditées. Les scores se calculent sur les séries
+  des œuvres, puis sur le sous-genre et le genre, en indiquant la couverture.
+  Les adaptations confirmées, annoncées et optionnées ont leur propre sélection.
+  **Connexions → Perplexity** élargit la recherche et active le contrôle DeepSeek
+  des nouvelles fiches. Le catalogue et ses relevés sont utilisables dès l’accueil.
+- **Corpus de démonstration** : les 26 sujets de départ gardent leurs fiches et
+  leurs historiques, regroupés par catégorie dans un volet. Les futures collectes
+  de l’accueil sont réservées aux fictions en ligne.
 - **Pertinence Mediawan** : DeepSeek est configurable dans **Connexions** pour
   les administrateurs. Une fois la clé renseignée, cochez le filtre dans **Recherche
   croisée** puis lancez une recherche. Le filtre affiche uniquement les contenus
@@ -197,6 +201,7 @@ backend/
   edge/collectors.js         vrais appels Wikimedia / YouTube / Oriane
   edge/editorial.js          règles Mediawan et analyse des preuves par DeepSeek
   edge/gipsy.js              recherche Perplexity, contrôle et historiques par genre
+  edge/gipsy-model.js        calcul partagé au niveau des œuvres, sous-genres et genres
   edge/model.js              formule unique : navigateur ET serveur
   edge/discovery.js          mots-clés, candidats et garde-fous
   autres modules Python      HISTORIQUES, conservés, non utilisés par le site actuel
@@ -206,10 +211,12 @@ scripts/
   build_pages.py             export fermé de 18 fichiers publics, logo inclus
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
+  update_gipsy_history.js    actualisation du relevé public Wikimedia des œuvres
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
 
 data/public/radar.json       observations et référentiel importés, zéro simulation
 data/public/gipsy.json       œuvres créditées, sources et adaptations documentées
+data/public/gipsy-history.json séries publiques des œuvres disposant d’une page identifiée
   autres JSON                HISTORIQUES, pas chargés par le radar actuel
 database/
   20261127105943_*.sql        garde-fou des inscriptions, appliqué
@@ -287,7 +294,7 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
 - Appliquer uniquement les migrations datées dans un nouveau projet,
   dans l’ordre ; **elles sont déjà appliquées au projet actuel**, ne pas les rejouer.
 - Déployer accounts.js seul ; pour radar.js inclure ses imports model.js,
-  collectors.js, editorial.js, gipsy.js et les catalogues `data/public/radar.json`
+  collectors.js, editorial.js, gipsy.js, gipsy-model.js et les catalogues `data/public/radar.json`
   et `data/public/gipsy.json` en conservant les chemins relatifs.
 - Changer de projet impose les deux URL meta de frontend/index.html, la CSP de
   backend/app.py et scripts/build_pages.py, les origines des deux Edge Functions,
@@ -1811,3 +1818,27 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Vérification** dans Edge à 1 440 et 390 px en clair et sombre, sans
   débordement horizontal ni exception JavaScript. Le texte d’accent sur la
   surface de l’encadré atteint un contraste de 6,39:1 en clair et 9,78:1 en sombre.
+
+### 03/12/2026 — Accueil spécialisé et corpus de démonstration
+
+- **Fichiers** accueil, modèle et recherche Gipsy, catalogue public et mise à jour
+  de ses historiques, regroupement du corpus initial et tests.
+- **Usage** la recherche publique filtre immédiatement des fictions en ligne
+  documentées. Une session permet d’enrichir le relevé à la demande. Les
+  fanfictions remaniées renvoient à leur première version documentée et à
+  l’œuvre indépendante ; les reprises non documentées restent exclues.
+- **Mesures** sept pages Wikipédia identifiées, 476 observations quotidiennes.
+  Le modèle exponentiel s’applique aux œuvres, puis à la somme des consultations
+  des mêmes œuvres sur les mêmes dates dans le sous-genre et le genre. La
+  couverture, le R² et les données manquantes sont visibles. Il s’agit d’un
+  indicateur d’attention pour l’œuvre et non d’un volume de lectures sur WEBTOON.
+  Sur les nouvelles fiches, la recherche ne rattache une page Wikipédia que
+  lorsque son titre et le crédit de l’auteur concordent avec l’œuvre de départ.
+- **Démonstration** les 26 sujets existants sont regroupés selon leurs catégories.
+  Au dernier relevé du corpus livré, les 366 observations Wikipédia de GTA 6
+  donnent une hausse ajustée de 95,6 % par semaine sur la fenêtre de quatre
+  semaines. Ce cas est conservé comme contrôle historique du modèle.
+- **Vérification** recherche publique testée dans Edge à 1 440 et 390 px,
+  avec identification de Reborn Rich, du filtre fanfiction et historique GTA 6
+  dans la démonstration. Relevés par œuvre récupérés auprès de
+  Wikimedia avec `node scripts/update_gipsy_history.js`. Fonction Radar v19 active.

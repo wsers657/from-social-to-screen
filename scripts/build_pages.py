@@ -3,9 +3,10 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 FRONT_FILES={"index.html","app.js","account.js","radar.js","ui.js","charts.js","details.js","connections.js","youtube-search.js","google-trends.js","cross-search.js","gipsy.js","styles.css"}
-SHARED_FILES={"model.js","discovery.js"}
+SHARED_FILES={"model.js","discovery.js","gipsy-model.js"}
+DATA_FILES={"radar.json","gipsy.json","gipsy-history.json"}
 LOGO_FILE="assets/logo-mediawan.svg"
-PUBLIC_FILES=FRONT_FILES|SHARED_FILES|{"radar.json",".nojekyll","README.md",LOGO_FILE}
+PUBLIC_FILES=FRONT_FILES|SHARED_FILES|DATA_FILES|{".nojekyll","README.md",LOGO_FILE}
 
 
 def expected_files():
@@ -32,7 +33,8 @@ def build_pages():
         (destination/name).write_text((ROOT/"frontend"/name).read_text(encoding="utf-8"),encoding="utf-8",newline="\n")
     for name in SHARED_FILES:
         (destination/name).write_text((ROOT/"backend/edge"/name).read_text(encoding="utf-8"),encoding="utf-8",newline="\n")
-    (destination/"radar.json").write_text((ROOT/"data/public/radar.json").read_text(encoding="utf-8"),encoding="utf-8",newline="\n")
+    for name in DATA_FILES:
+        (destination/name).write_text((ROOT/"data/public"/name).read_text(encoding="utf-8"),encoding="utf-8",newline="\n")
     logo=destination/LOGO_FILE
     logo.parent.mkdir(exist_ok=True)
     logo.write_text((ROOT/"frontend"/LOGO_FILE).read_text(encoding="utf-8"),encoding="utf-8",newline="\n")

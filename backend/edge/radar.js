@@ -3,7 +3,7 @@ import seed from '../../data/public/radar.json' with { type: 'json' };
 import { date, clean, topicKey } from './model.js';
 import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch } from './collectors.js';
 import {editorialEvidence,editorialFingerprint,editorialMatches,evaluateEditorial,testDeepSeek} from './editorial.js';
-import {gipsySearch,gipsyRanking,testPerplexity} from './gipsy.js';
+import {gipsySearch,testPerplexity} from './gipsy.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
 const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
@@ -330,15 +330,20 @@ async function runCrossSearch(owner,current,body,editorialScope,persist=true) {
 }
 
 const gipsyPending=new Map();
-function gipsyResult(snapshot,weeks,cached) {
-  const {query,collected_at,diagnostics,signals}=snapshot;
-  return {query,collected_at,diagnostics,signals,ranked:gipsyRanking(snapshot,weeks),cached};
+function gipsyResult(snapshot,cached) {
+  const {query,asOf,collected_at,diagnostics,signals,works}=snapshot;
+  return {query,asOf,collected_at,diagnostics,signals,works,cached};
 }
 function exactTitle(value,title) {
   return clean(title).length>=4&&` ${clean(value)} `.includes(` ${clean(title)} `);
 }
+function storyMention(value,work) {
+  if(!exactTitle(value,work.title))return false;
+  if(work.author.split(/\s+et\s+/i).some(author=>exactTitle(value,author)))return true;
+  return clean(work.title).includes(' ')&&/\b(webtoon|webcomic|webroman|wattpad|royal road|tapas|roman|novel|fanfiction)\b/i.test(value);
+}
 async function runGipsy(owner,current,body) {
-  const query=text(body.query,100),weeks=[4,6,8].includes(body.weeks)?body.weeks:6;
+  const query=text(body.query,100);
   const keyBytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(clean(query)));
   const storageKey='gipsy:'+Array.from(new Uint8Array(keyBytes),byte=>byte.toString(16).padStart(2,'0')).join('');
   const scope=await providerScope();
@@ -348,34 +353,37 @@ async function runGipsy(owner,current,body) {
   ]):[null,null];
   const enriched=Boolean(perplexity&&deepseek);
   const prior=current.state.discovery[storageKey];
-  if(!body.refresh&&prior?.enriched===enriched&&Date.now()-Date.parse(prior.collected_at)<86400000)return gipsyResult(prior,weeks,true);
+  if(!body.refresh&&prior?.schema===2&&prior.enriched===enriched&&Date.now()-Date.parse(prior.collected_at)<86400000)return gipsyResult(prior,true);
   const pendingKey=owner.id+':'+storageKey;
   if(!gipsyPending.has(pendingKey))gipsyPending.set(pendingKey,(async()=>{
     const asOf=date(Date.now());
-    await reserve(owner,'wikipedia',8);
-    const [result,cross,rss]=await Promise.all([
-      gipsySearch({query,asOf,perplexity,deepseek,prior,allowEnrichment:rights.can_manage,reserve:(kind,cost)=>reserve(scope,kind,cost)}),
-      runCrossSearch(owner,current,{query:query||'webtoon',refresh:body.refresh===true},null,false).catch(()=>null),
+    const result=await gipsySearch({query,asOf,perplexity,deepseek,prior,allowEnrichment:rights.can_manage,
+      reserve:(kind,cost)=>reserve(scope,kind,cost),reserveHistory:async cost=>{
+        for(let remaining=cost;remaining>0;remaining-=10)await reserve(owner,'wikipedia',Math.min(remaining,10));
+      }});
+    const selected=result.works.find(work=>!work.adaptation)||result.works[0];
+    const [cross,rss]=selected?await Promise.all([
+      runCrossSearch(owner,current,{query:selected.title,refresh:body.refresh===true},null,false).catch(()=>null),
       fetchTrends().catch(()=>null)
-    ]);
+    ]):[null,null];
     const signals=['youtube','oriane','twitch'].map(source=>({source,status:cross?.[source]?.status||'unavailable',message:cross?.[source]?.message||''}));
     signals.push({source:'Google Trends',status:rss?'loaded':'unavailable',message:''});
     const searchTitles=rss?[...rss.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<title>([^<]+)<\/title>/gi)].map(match=>match[1]):[];
     const works=result.works.map(work=>({...work,signals:[
-      ...(cross?.youtube?.data?.evidence||[]).filter(video=>exactTitle(video.title,work.title)).slice(0,3)
+      ...(cross?.youtube?.data?.evidence||[]).filter(video=>storyMention([video.title,video.description].filter(Boolean).join(' '),work)).slice(0,3)
         .map(video=>({source:'YouTube',title:video.title,url:video.url,value:Number.isFinite(video.views)?video.views:null,unit:'vues de la vidéo'})),
-      ...(cross?.oriane?.records||[]).filter(post=>exactTitle(post.excerpt,work.title)).slice(0,2)
+      ...(cross?.oriane?.records||[]).filter(post=>storyMention(post.excerpt,work)).slice(0,2)
         .map(post=>({source:'Oriane',title:text(post.excerpt,140),url:post.url})),
-      ...(cross?.twitch?.streams||[]).filter(stream=>exactTitle(stream.title,work.title)).slice(0,2)
+      ...(cross?.twitch?.streams||[]).filter(stream=>storyMention(stream.title,work)).slice(0,2)
         .map(stream=>({source:'Twitch',title:stream.title,url:stream.url,value:stream.viewers,unit:'spectateurs au relevé'})),
-      ...searchTitles.filter(title=>exactTitle(title,work.title)).slice(0,1).map(title=>({source:'Google Trends',title,url:'https://trends.google.com/trending?geo=FR'}))
+      ...searchTitles.filter(title=>storyMention(title,work)).slice(0,1).map(title=>({source:'Google Trends',title,url:'https://trends.google.com/trending?geo=FR'}))
     ]}));
-    const snapshot={source:'gipsy',query,asOf,collected_at:new Date().toISOString(),enriched,works,genres:result.genres,diagnostics:result.diagnostics,signals};
+    const snapshot={source:'gipsy',schema:2,query,asOf,collected_at:new Date().toISOString(),enriched,works,diagnostics:result.diagnostics,signals:selected?signals:[]};
     try {await patch(owner,'discovery',storageKey,snapshot);}
     catch {snapshot.diagnostics.push('Ce relevé n’a pas pu être enregistré dans votre compte.');}
     return snapshot;
   })().finally(()=>gipsyPending.delete(pendingKey)));
-  return gipsyResult(await gipsyPending.get(pendingKey),weeks,false);
+  return gipsyResult(await gipsyPending.get(pendingKey),false);
 }
 export async function handle(request) {
   const origin=request.headers.get('Origin');

@@ -41,6 +41,7 @@ ASSETS = {
     '/google-trends.js': ('frontend/google-trends.js', "text/javascript; charset=utf-8"),
     '/cross-search.js': ('frontend/cross-search.js', "text/javascript; charset=utf-8"),
     '/gipsy.js': ('frontend/gipsy.js', "text/javascript; charset=utf-8"),
+    '/gipsy-model.js': ('backend/edge/gipsy-model.js', "text/javascript; charset=utf-8"),
     '/charts.js': ('frontend/charts.js', 'text/javascript; charset=utf-8'),
     '/details.js': ('frontend/details.js', 'text/javascript; charset=utf-8'),
     '/connections.js': ('frontend/connections.js', 'text/javascript; charset=utf-8'),
@@ -49,6 +50,8 @@ ASSETS = {
     '/model.js': ('backend/edge/model.js', "text/javascript; charset=utf-8"),
     '/discovery.js': ('backend/edge/discovery.js', "text/javascript; charset=utf-8"),
     "/radar.json": ("data/public/radar.json", "application/json; charset=utf-8"),
+    "/gipsy.json": ("data/public/gipsy.json", "application/json; charset=utf-8"),
+    "/gipsy-history.json": ("data/public/gipsy-history.json", "application/json; charset=utf-8"),
 }
 
 

@@ -1,5 +1,6 @@
 import catalog from '../../data/public/gipsy.json' with {type:'json'};
-import {DAY,clean,date,modelSeries,momentumScore} from './model.js';
+import {DAY,clean,date} from './model.js';
+import {gipsyRanking,hasWords,lexicalScore,matchesQuery,searchWords} from './gipsy-model.js';
 import {deepSeekJSON} from './editorial.js';
 import {ProviderError} from './collectors.js';
 
@@ -8,12 +9,9 @@ const genrePages={Romance:'Romance_novel',Fantasy:'Fantasy_literature',Fantastiq
 const platforms=['wattpad.com','webtoons.com','royalroad.com','tapas.io','tappytoon.com'];
 const adaptationDomains=['netflix.com','about.netflix.com','disneyplus.com','primevideo.com','crunchyroll.com',
   'viki.com','jtbc.co.kr','hulu.com','apple.com','steampowered.com','itch.io','webtoons.com','deadline.com','variety.com'];
+const agent='FromSocialToScreen-Radar/1.0 (https://github.com/wsers657/from-social-to-screen)';
 const clip=(value,length)=>typeof value==='string'?value.trim().slice(0,length):'';
-const hasWords=(value,term)=>Boolean(clean(term))&&` ${clean(value)} `.includes(` ${clean(term)} `);
-const words=value=>[...new Set(clean(value).split(' ').filter(token=>token.length>2))];
-const broad=new Set(['fiction','fictions','fanfiction','fanfictions','original','originale','originaux','originales','recit','recits']);
-const searchWords=query=>words(query).filter(token=>!broad.has(token));
-const matchesQuery=(work,query)=>!searchWords(query).length||lexicalScore(work,query)>0;
+export {gipsyRanking,lexicalScore};
 
 function officialURL(value,domains) {
   try {
@@ -85,11 +83,6 @@ function matchWorks(works,pieces) {
   }).slice(0,30);
 }
 
-export function lexicalScore(work,query) {
-  const text=words([work.title,work.author,work.genre,work.subgenre,work.format,work.keywords].join(' '));
-  return searchWords(query).reduce((score,term)=>score+(text.includes(term)?1:0)+(hasWords(work.title,term)?2:0)+(hasWords(work.subgenre,term)?1:0),0);
-}
-
 async function checkAdaptations(works,key,deepseek,reserve) {
   const selected=[...works.filter(work=>!work.adaptation),...works.filter(work=>['not_found','announced'].includes(work.adaptation?.status))].slice(0,8);
   if(!selected.length)return {};
@@ -119,19 +112,45 @@ async function checkAdaptations(works,key,deepseek,reserve) {
   return checked;
 }
 
-async function genreHistory(article,asOf) {
+async function findStoryArticle(work) {
+  const plain=work.title.replaceAll('|',' ').trim();
+  const titleOptions=[plain,plain+' (webtoon)',plain+' (webcomic)',plain+' (novel)'];
+  const params=new URLSearchParams({action:'query',prop:'extracts',exintro:'1',explaintext:'1',exlimit:'max',
+    titles:titleOptions.join('|'),format:'json',formatversion:'2'});
+  const response=await fetch('https://en.wikipedia.org/w/api.php?'+params,{headers:{'User-Agent':agent},redirect:'error',signal:AbortSignal.timeout(6000)});
+  if(!response.ok)return null;
+  const {query}=await response.json();
+  const page=(query?.pages||[]).find(page=>{
+    const opening=clip(page.extract,320);
+    return !page.missing&&titleOptions.includes(page.title)&&hasWords(opening,work.author)&&
+      /\b(webtoon|webcomic|web novel|web serial|graphic novel|web manga|romance novel|fantasy novel)\b/i.test(opening)&&
+      !/\bis (?:an?|the) [^.]{0,80}\b(?:film|television series|video game)\b/i.test(opening);
+  });
+  return page?.title.replaceAll(' ','_')||null;
+}
+
+async function storyHistory(article,asOf) {
   const end=date(Date.parse(asOf+'T00:00:00Z')-DAY),start=date(Date.parse(asOf+'T00:00:00Z')-70*DAY);
   const url=`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${encodeURIComponent(article)}/daily/${start.replaceAll('-','')}/${end.replaceAll('-','')}`;
-  const response=await fetch(url,{headers:{'User-Agent':'FromSocialToScreen-Radar/1.0 (https://github.com/wsers657/from-social-to-screen)'},redirect:'error',signal:AbortSignal.timeout(7500)});
+  const response=await fetch(url,{headers:{'User-Agent':agent},redirect:'error',signal:AbortSignal.timeout(7500)});
   if(!response.ok)throw new ProviderError('Historique Wikimedia indisponible.');
   const payload=await response.json();
   if(!Array.isArray(payload.items))throw new ProviderError('Historique Wikimedia illisible.');
   const points=payload.items.filter(item=>item.article===article&&/^\d{10}$/.test(item.timestamp)&&Number.isSafeInteger(item.views)&&item.views>=0)
     .map(item=>[item.timestamp.replace(/^(\d{4})(\d{2})(\d{2})\d{2}$/,'$1-$2-$3'),item.views]);
-  return {source:'wikipedia',unit:'consultations de la page du genre',url,points};
+  return {source:'wikipedia',unit:'consultations de la page Wikipédia de l’œuvre',url,points};
 }
 
-export async function gipsySearch({query,asOf,perplexity,deepseek,reserve,prior,allowEnrichment=true}) {
+export async function collectStoryHistories(works,asOf,prior,refresh=true) {
+  return Promise.all(works.map(async work=>{
+    if(!work.article)return work;
+    const cached=prior?.works?.find(item=>item.article===work.article)?.series;
+    const series=refresh?await storyHistory(work.article,asOf).catch(()=>cached||null):cached;
+    return {...work,series:series||null};
+  }));
+}
+
+export async function gipsySearch({query,asOf,perplexity,deepseek,reserve,prior,allowEnrichment=true,reserveHistory}) {
   let works=catalog.filter(work=>matchesQuery(work,query));
   const imported=[];
   const diagnostics=[];
@@ -148,6 +167,10 @@ export async function gipsySearch({query,asOf,perplexity,deepseek,reserve,prior,
         await reserve('deepseek',1);
         const review=await deepSeekJSON(deepseek,classifier,{query,pieces:pieces.map(({id,title,snippet})=>({id,title,snippet}))},4800);
         imported.push(...matchWorks(review?.works,pieces).filter(work=>matchesQuery(work,query)));
+        await Promise.all(imported.slice(0,3).map(async work=>{
+          const article=await findStoryArticle(work).catch(()=>null);
+          if(article)work.article=article;
+        }));
       }
       diagnostics.push(`${pieces.length} fiches de plateforme repérées par Perplexity, ${imported.length} œuvres supplémentaires retenues après contrôle.`);
     } catch {diagnostics.push('Impossible de terminer la découverte Perplexity / DeepSeek.');}
@@ -162,24 +185,9 @@ export async function gipsySearch({query,asOf,perplexity,deepseek,reserve,prior,
       return {...work,adaptation:verified?observed:work.adaptation||observed};
     });
   } catch {diagnostics.push('La vérification de certaines adaptations reste à faire.');}
-  const genres=await Promise.all([...new Set(works.map(work=>work.genre))].map(async name=>{
-    const cached=prior?.genres?.find(genre=>genre.name===name)?.series;
-    const series=await genreHistory(genrePages[name],asOf).catch(()=>cached||null);
-    return {name,series};
-  }));
-  return {works,genres,diagnostics};
-}
-
-export function gipsyRanking(snapshot,weeks) {
-  return snapshot.genres.map(genre=>{
-    const model=genre.series?modelSeries(genre.series,snapshot.asOf,weeks):null;
-    const works=snapshot.works.filter(work=>work.genre===genre.name);
-    const subgenres=[...new Set(works.map(work=>work.subgenre))].map(name=>{
-      const titles=works.filter(work=>work.subgenre===name);
-      return {name,works:titles,lexical:Math.max(...titles.map(work=>lexicalScore(work,snapshot.query)))};
-    }).sort((a,b)=>b.lexical-a.lexical||a.name.localeCompare(b.name,'fr'));
-    const reason=!model?'Historique indisponible':!model.valid?model.reason:model.stale?'Relevés trop anciens':model.r2<.5?'Ajustement trop faible pour classer le genre':'';
-    return {name:genre.name,score:model?momentumScore(model):null,rate:model?.valid?model.rate:null,r2:model?.valid?model.r2:null,reason,
-      points:model?.window||[],link:genre.series?.url||null,subgenres};
-  }).sort((a,b)=>(b.score??-1)-(a.score??-1)||a.name.localeCompare(b.name,'fr'));
+  const measured=works.filter(work=>work.article).length;
+  let canRefresh=true;
+  if(measured&&reserveHistory)try {await reserveHistory(measured);}
+  catch {canRefresh=false;diagnostics.push('Le quota Wikimedia est atteint. Les relevés précédents restent disponibles.');}
+  return {works:await collectStoryHistories(works,asOf,prior,canRefresh),diagnostics};
 }

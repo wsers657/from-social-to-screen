@@ -31,7 +31,7 @@ export function initializeDetails(context) {
     $('tag-value').innerHTML=(context.state.seed.taxonomy[category]||[]).map(value=>`<option value="${esc(value)}">${esc(value.replaceAll('_',' '))}</option>`).join('');
   }
   function collectionActions() {
-    if(!currentUser)return '';
+    if(!currentUser||context.state.seed?.subjects.some(subject=>subject.id===selected))return '';
     const {youtube,oriane,can_manage}=context.state.connections;
     let buttons='<button class="secondary-button" type="button" data-refresh-subject="wikipedia">Actualiser Wikipédia</button>';
     if(youtube?.present)buttons+='<button class="secondary-button" type="button" data-refresh-subject="youtube">Relever YouTube</button>';
