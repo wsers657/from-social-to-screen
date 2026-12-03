@@ -31,6 +31,12 @@ export async function collectWikipedia(subject,current,asOf) {
     source_url:url,source_urls:[...new Set([...(current?.source_urls||[]),current?.source_url,url].filter(Boolean))].slice(-30),
     collected_at:new Date().toISOString(),provenance:'public_api',simulated:false};
 }
+export async function resolveWikipedia(query) {
+  const params=new URLSearchParams({action:'opensearch',search:query,limit:'1',namespace:'0',redirects:'resolve',format:'json'});
+  const {data}=await getJSON('https://fr.wikipedia.org/w/api.php?'+params,{headers:agent});
+  if(!Array.isArray(data[1]))throw new ProviderError('Résultats Wikipédia illisibles.');
+  return typeof data[1][0]==='string'&&data[1][0].length<=255?data[1][0]:null;
+}
 export async function wikiDiscovery(asOf) {
   const day=date(Date.parse(asOf+'T00:00:00Z')-DAY);
   const url='https://wikimedia.org/api/rest_v1/metrics/pageviews/top/fr.wikipedia/all-access/'+day.replaceAll('-','/');

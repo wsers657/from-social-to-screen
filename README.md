@@ -110,6 +110,10 @@ restent dans leurs unités respectives.
 
 - **Radar** : recherche, filtres, fenêtres 4/6/8 semaines, modèle partagé, courbes
   jour/semaine/mois/année, mesures exactes, liens sources et exports.
+- **Recherche croisée** : un sujet déclenche la consultation de Wikipédia,
+  YouTube, Oriane et du flux public Google Trends, selon les connexions disponibles.
+  Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
+  Les autres sources affichent leurs observations et leur provenance à côté.
 - **Découverte** : extraction du ZIP reprise, listes inconnus/connus, preuves,
   promotion vers le suivi personnel et ajout libre de sujets Usage/Format.
 - **Ma veille** : décisions, analyses, étiquettes, propositions de rapprochement à
@@ -175,7 +179,7 @@ backend/
   wsgi.py                    entrée historique ; ne pas déployer pour ce radar
 scripts/
   import_colleague.py        import reproductible du ZIP vérifié par SHA-256
-  build_pages.py             export fermé de 17 fichiers publics, logo inclus
+  build_pages.py             export fermé de 18 fichiers publics, logo inclus
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
@@ -289,6 +293,7 @@ node tests/test_edge_accounts.js
 node tests/test_radar.js
 node tests/test_radar_storage.js
 node tests/test_youtube_search.js
+node tests/test_cross_search.js
 python scripts/build_pages.py
 ```
 
@@ -1643,3 +1648,31 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Limite** le flux couvre les recherches en hausse, tous domaines, et fournit
   un instantané. Le graphique historique reste sur Google Trends. Les entrées
   RSS ne sont pas intégrées au modèle exponentiel ou sauvegardées dans la veille.
+
+### 03/12/2026 — Recherche croisée par sujet
+
+- **Fichiers** onglet et module `frontend/cross-search.js`, intégration dans
+  `frontend/radar.js`, partage du flux dans `frontend/google-trends.js`, route
+  et collecteurs `backend/edge`, export, aperçu Python et test de la route.
+- **Usage** saisir un sujet dans Recherche croisée ou appuyer sur Entrée depuis
+  le filtre principal. `gta6` et les alias connus rouvrent « GTA 6 ».
+  Pour un nouveau sujet, Wikipédia fournit le titre de la première page proposée,
+  indiqué avec un lien dans le résultat. Cette recherche ne crée aucun sujet suivi.
+- **Relevés** Wikipédia et Oriane réutilisent les captures du compte. YouTube
+  réutilise son cache de 30 jours et conserve les compteurs par vidéo. Google Trends
+  vérifie le flux public France et fournit le lien vers l’historique.
+  « Actualiser les sources » relance la collecte dans les quotas existants.
+  Les recherches sont privées et partagent le plafond des collectes personnelles.
+  Une panne de source laisse visibles les autres résultats et les relevés conservés.
+- **Notes** hausse hebdomadaire positive en pourcentage multipliée par le R²,
+  pour une série complète, récente et un R² d’au moins 0,50. Sur l’instantané
+  Wikipédia du 2 décembre, GTA 6 obtient 66,4, 66,6 et 42,6 points sur 4, 6 et
+  8 semaines. Le flux Google Trends et une page de résultats Oriane fournissent
+  des signaux instantanés. Les vues YouTube demeurent celles rapportées par ses
+  API, selon les conditions des métriques dérivées.
+  [Règles YouTube](https://developers.google.com/youtube/terms/developer-policies-guide)
+- **Vérification** tests de la route, des alias, du cache, des erreurs partielles,
+  des conflits d’écriture et de la séparation des comptes. Les appels fournisseurs sont simulés
+  pendant les contrôles de la recherche. Les notes de GTA 6 utilisent les relevés
+  réels du projet. Le parcours Edge via Entrée fonctionne sur ordinateur et mobile.
+  La fonction Radar v10 exige une session pour la recherche et son historique.

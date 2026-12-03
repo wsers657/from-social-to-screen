@@ -3,6 +3,7 @@ export const DAY = 86400000;
 export const SOURCES = { wikipedia: 'Wikipédia', youtube: 'YouTube', google_trends: 'Google Trends' };
 export const STRENGTH = ['aucune', 'faible', 'moyenne', 'forte'];
 export const clean = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const topicKey = value => String(value ?? '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
 export const date = value => new Date(value).toISOString().slice(0, 10);
 export function timestamp(day) {
   const value = typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(day + 'T00:00:00Z') : NaN;
@@ -79,12 +80,14 @@ export function confidence(models,asOf) {
   const weight=names.filter(s=>!['youtube','google_trends'].includes(s)).length+(google===2?1.5:google);
   return { sources:names,weight,label:names.length>=2?'Signal renforcé':names.length?'Signal sur une source':'Pas de signal recoupé' };
 }
+export function momentumScore(model) {
+  return model.valid&&!model.stale&&model.r2>=.5?Math.max(0,model.rate)*model.r2*100:null;
+}
 export function buildRadar(subjects,series,asOf,window=4) {
   return subjects.map(subject=>{
     const inputs=Object.values(series).filter(s=>s.subject===subject.id);
     const models=inputs.map(s=>modelSeries(s,asOf,window));
-    const quality=models.filter(m=>m.valid && !m.stale && m.r2>=.5);
-    const score=Math.max(0,...quality.map(m=>Math.max(0,m.rate)*m.r2*100));
+    const score=Math.max(0,...models.map(momentumScore).filter(Number.isFinite));
     return {...subject,models,confidence:confidence(models,asOf),score,alert:models.some(m=>m.alert)};
   }).sort((a,b)=>Number(b.alert)-Number(a.alert)||b.confidence.weight-a.confidence.weight||b.score-a.score||a.name.localeCompare(b.name));
 }

@@ -1,7 +1,7 @@
 // API de veille : flux public Google Trends, routes privées authentifiées et données sous RLS.
 import seed from '../../data/public/radar.json' with { type: 'json' };
-import { date, clean } from './model.js';
-import { ProviderError,collectWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane } from './collectors.js';
+import { date, clean, topicKey } from './model.js';
+import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane } from './collectors.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
 class RadarError extends Error {constructor(message,status=400){super(message);this.status=status;}}
@@ -133,11 +133,10 @@ async function log(owner,source,status,detail) {
 }
 function searchTopic(input,state) {
   const query=text(input,100);
-  const keyOf=value=>value.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
-  const key=keyOf(query);
+  const key=topicKey(query);
   if(key.length<2)throw new RadarError('Saisissez un sujet d’au moins deux caractères.');
-  const subject=[...seed.subjects,...Object.values(state.tracked)].find(item=>[item.name,...(item.aliases||[])].some(alias=>keyOf(alias)===key));
-  return subject?{query:subject.name,key:keyOf(subject.name)}:{query,key};
+  const subject=[...seed.subjects,...Object.values(state.tracked)].find(item=>[item.name,...(item.aliases||[])].some(alias=>topicKey(alias)===key));
+  return subject?{query:subject.name,key:topicKey(subject.name),subject}:{query,key};
 }
 async function savedSearch(owner,action,args={}) {
   return db('/rest/v1/rpc/fsts_youtube_search',{body:{p_owner:owner.id,p_action:action,...args}});
@@ -160,6 +159,77 @@ async function runYouTubeSearch(owner,state,body) {
     throw error;
   }
 }
+function crossHistory(state) {
+  return Object.values(state.discovery).filter(value=>value.source==='cross-search')
+    .map(({query,collected_at})=>({query,collected_at}))
+    .sort((a,b)=>b.collected_at.localeCompare(a.collected_at));
+}
+async function sourceResult(collect,cached={}) {
+  try {return await collect();}
+  catch(error) {
+    const message=error instanceof RadarError||error instanceof ProviderError?error.message:'La source est momentanément indisponible.';
+    return {...cached,status:'unavailable',message};
+  }
+}
+function recentCapture(...captures) {
+  return captures.filter(Boolean).sort((a,b)=>String(b.collected_at).localeCompare(String(a.collected_at)))[0]||null;
+}
+function orianePreview(result) {
+  const records=Array.isArray(result.records)?result.records:[];
+  return {...result,loaded:records.length,records:records.slice(0,12).map(record=>({...record,excerpt:text(record.excerpt,360)}))};
+}
+async function saveCrossSearch(owner,key,snapshot) {
+  // Relecture et fusion des relevés si une autre page a écrit pendant la collecte.
+  for(let attempt=0;attempt<2;attempt++) {
+    const latest=await workspace(owner);
+    const previous=latest.state.discovery[key];
+    const next={...snapshot,wikipedia:recentCapture(snapshot.wikipedia,previous?.wikipedia),oriane:recentCapture(snapshot.oriane,previous?.oriane)};
+    try {return await patch(owner,'discovery',key,next,latest.revision);}
+    catch(error) {if(error.status!==409||attempt===1)throw error;}
+  }
+}
+async function runCrossSearch(owner,current,body) {
+  const {query,key,subject}=searchTopic(body.query,current.state);
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+  const storageKey='cross:'+Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
+  const stored=current.state.discovery[storageKey];
+  const force=body.refresh===true;
+  const wikiSeries=recentCapture(stored?.wikipedia?.series,subject&&current.state.series[subject.id+':wikipedia'],subject&&seed.series[subject.id+':wikipedia']);
+  const priorWiki=wikiSeries?{series:wikiSeries,article:subject?.article||stored?.wikipedia?.article,collected_at:wikiSeries.collected_at}:stored?.wikipedia;
+  const knownOriane=subject&&current.state.discovery['oriane:'+subject.id];
+  const priorOriane=recentCapture(stored?.oriane,knownOriane&&orianePreview(knownOriane));
+  const [wikipedia,youtube,oriane]=await Promise.all([
+    sourceResult(async()=>{
+      if(priorWiki&&!force)return {...priorWiki,status:priorWiki.series?'cached':'not-found'};
+      const knownArticle=subject?.article||priorWiki?.article;
+      await reserve(owner,'wikipedia',knownArticle?1:2);
+      const article=knownArticle||await resolveWikipedia(query);
+      if(!article)return {status:'not-found',collected_at:new Date().toISOString()};
+      const series=await collectWikipedia({id:subject?.id||storageKey,article},wikiSeries,date(Date.now()));
+      return {status:'collected',article,series,collected_at:series.collected_at};
+    },priorWiki),
+    sourceResult(()=>runYouTubeSearch(owner,current.state,{query,refresh:force})),
+    sourceResult(async()=>{
+      if(priorOriane&&!force)return {...priorOriane,status:'cached'};
+      const scope=await providerScope();
+      const apiKey=await readKey(scope,'oriane');
+      await reserve(scope,'oriane');
+      return {...orianePreview(await searchOriane(apiKey,query)),status:'collected'};
+    },priorOriane)
+  ]);
+  let saved=false,saveError='';
+  const wikiCapture=wikipedia.status==='unavailable'?priorWiki:wikipedia;
+  const orianeCapture=oriane.status==='unavailable'?priorOriane:oriane;
+  const shouldSave=stored?wikipedia.status==='collected'||(wikipedia.status==='not-found'&&force)||oriane.status==='collected':
+    Boolean(wikiCapture||orianeCapture||youtube.collected_at);
+  if(shouldSave)try {
+    await saveCrossSearch(owner,storageKey,{source:'cross-search',query,collected_at:new Date().toISOString(),wikipedia:wikiCapture||null,oriane:orianeCapture||null});
+    saved=true;
+  } catch(error) {
+    saveError=error instanceof RadarError?error.message:'Enregistrement indisponible.';
+  }
+  return {query,aliases:subject?.aliases||[],wikipedia,youtube,oriane,saved,saveError};
+}
 export async function handle(request) {
   const origin=request.headers.get('Origin');
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'};
@@ -178,7 +248,8 @@ export async function handle(request) {
     if(request.method==='GET'&&action==='workspace')return respond(await workspace(owner));
     if(request.method==='GET'&&action==='connections')return respond(await connections(owner,await providerScope()));
     if(request.method==='GET'&&action==='youtube-searches')return respond(await savedSearch(owner,'history'));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method==='GET'&&action==='cross-searches')return respond(crossHistory((await workspace(owner)).state));
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
@@ -209,6 +280,7 @@ export async function handle(request) {
     }
     const current=await workspace(owner);
     if(action==='youtube-search')return respond(await runYouTubeSearch(owner,current.state,body));
+    if(action==='cross-search')return respond(await runCrossSearch(owner,current,body));
     if(action==='patch') {
       if(!Number.isInteger(body.revision)||body.revision<0)throw new RadarError('Révision de veille requise.');
       const value=validateUserPatch(body,current.state);

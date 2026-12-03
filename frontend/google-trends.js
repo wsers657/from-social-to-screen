@@ -4,7 +4,7 @@ import {clean} from './model.js';
 const trendsNamespace='https://trends.google.com/trending/rss';
 const formatDate=new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'});
 
-function exploreURL(query) {
+export function exploreURL(query) {
   const url=new URL('https://trends.google.com/trends/explore');
   url.search=new URLSearchParams({q:query,geo:'FR',date:'today 3-m',hl:'fr'});
   return url.href;
@@ -22,13 +22,24 @@ function parseFeed(xml) {
   }).filter(item=>item.title);
 }
 
-function formatVolume(volume) {
+export function formatVolume(volume) {
   const count=/^(\d+)(\+)?$/.exec(volume||'');
   return count?fmt(Number(count[1]))+(count[2]||'')+' recherches (estimation)':'';
 }
+let cachedFeed,feedRequest;
+export async function loadPublicTrends(force=false) {
+  if(!force&&cachedFeed&&Date.now()-cachedFeed.loadedAt<600000)return cachedFeed;
+  if(!feedRequest)feedRequest=(async()=>{
+    const endpoint=document.querySelector('meta[name="radar-api"]').content+'/google-trends';
+    const response=await fetch(endpoint,{credentials:'omit',signal:AbortSignal.timeout(12000)});
+    if(!response.ok)throw Error('Flux indisponible.');
+    cachedFeed={items:parseFeed(await response.text()),loadedAt:Date.now()};
+    return cachedFeed;
+  })().finally(()=>{feedRequest=null;});
+  return feedRequest;
+}
 
 export function initializeGoogleTrends() {
-  const endpoint=document.querySelector('meta[name="radar-api"]').content+'/google-trends';
   const query=$('trends-query'),explore=$('trends-explore'),refresh=$('refresh-trends');
   const status=$('trends-status'),results=$('trends-results');
   let items=[],loadedAt=0,error='';
@@ -53,10 +64,7 @@ export function initializeGoogleTrends() {
     refresh.disabled=true;
     render();
     try {
-      const response=await fetch(endpoint,{credentials:'omit',signal:AbortSignal.timeout(12000)});
-      if(!response.ok)throw Error('Flux indisponible.');
-      items=parseFeed(await response.text());
-      loadedAt=Date.now();
+      ({items,loadedAt}=await loadPublicTrends(force));
       error='';
     } catch {
       error=loadedAt?'Actualisation indisponible. Le flux précédent est conservé.':'Le flux est indisponible. Réessayez ou consultez Google Trends directement.';
