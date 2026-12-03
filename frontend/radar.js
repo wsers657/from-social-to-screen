@@ -17,8 +17,9 @@ export function initializeRadar() {
     state.subjects=[...state.seed.subjects,...Object.values(state.workspace.state.tracked)];
     state.series={...state.seed.series};
     for(const [key,value] of Object.entries(state.workspace.state.series)) {
+      if(value.source==='google_trends')continue;
       const previous=state.series[key];
-      if(previous&&value.source!=='google_trends')state.series[key]={...previous,...value,points:[...new Map([...previous.points,...value.points])].sort((a,b)=>a[0].localeCompare(b[0]))};
+      if(previous)state.series[key]={...previous,...value,points:[...new Map([...previous.points,...value.points])].sort((a,b)=>a[0].localeCompare(b[0]))};
       else state.series[key]=value;
     }
     state.items=buildRadar(state.subjects,state.series,state.asOf,Number($('model-window').value));
@@ -161,7 +162,7 @@ export function initializeRadar() {
   $('open-method').addEventListener('click',()=>{if($('menu-button').getAttribute('aria-expanded')==='true')$('menu-button').click();$('method-dialog').showModal();});
   $('evaluate-model').addEventListener('click',event=>action(event.currentTarget,async()=>{
     await new Promise(resolve=>requestAnimationFrame(resolve));
-    const available=Object.values(state.series).filter(s=>s.source==='wikipedia'||s.source==='google_trends'&&s.cadence==='weekly');
+    const available=Object.values(state.series).filter(s=>s.source==='wikipedia');
     const summaries=[4,6,8].map(window=>{const results=available.map(s=>evaluateHistory(s,window));const peaks=results.flatMap(r=>r.peaks),alerts=results.flatMap(r=>r.alerts),seen=peaks.filter(p=>p.alert_date!==null);return {window,series:results.filter(r=>r.weeks>=window).length,peaks:peaks.length,seen:seen.length,lead:seen.length?seen.reduce((sum,p)=>sum+p.lead_weeks,0)/seen.length:null,unmatched:alerts.filter(a=>a.status==='Sans pic dans les 4 semaines').length,pending:alerts.filter(a=>a.status==='Recul insuffisant').length};});
     $('evaluation-results').innerHTML=table(['Fenêtre','Séries','Pics repérés','Pics signalés','Avance moyenne','Alertes sans pic','Recul insuffisant'],summaries.map(s=>`<tr><td>${s.window} semaines</td><td class="numeric">${s.series}</td><td class="numeric">${s.peaks}</td><td class="numeric">${s.seen}</td><td class="numeric">${s.lead===null?'Non calculable':fmt(s.lead)+' sem.'}</td><td class="numeric">${s.unmatched}</td><td class="numeric">${s.pending}</td></tr>`));
   }));

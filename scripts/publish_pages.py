@@ -87,7 +87,7 @@ def publish(api):
             raise RuntimeError("La branche publique a changé. Relire ses modifications et exécuter git fetch origin avant publication.")
         parent = api.call(base+"/git/commits/"+parent_sha)
         old_tree = api.call(base+"/git/trees/"+parent["tree"]["sha"]+"?recursive=1")
-        if old_tree.get("truncated") or any(item["path"] not in ALLOWED for item in old_tree["tree"] if item["type"]=="blob"):
+        if old_tree.get("truncated") or any(item["path"] not in ALLOWED | {"csv.js"} for item in old_tree["tree"] if item["type"]=="blob"):
             raise RuntimeError("Fichiers étrangers dans la branche publique. Écriture refusée.")
     else:
         # La nouvelle branche publique part du commit source, sans modifier main.

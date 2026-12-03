@@ -59,6 +59,8 @@ try {
  assert.equal((await request('workspace',undefined,null)).status,401);
  assert.equal((await request('workspace',undefined,token,'https://foreign.test')).status,403);
  assert.equal((await request('workspace')).status,200);
+ const retiredRoute=await request('import-trends',{authentic:true,csv:'Jour,Test'});
+ assert.equal(retiredRoute.status,404);
  const plaintext='youtube-private-sentinel-value';
  const configured=await request('configure',{provider:'youtube',key:plaintext,user_id:b});
  assert.equal(configured.status,200);const data=await configured.json();assert.equal(data.youtube.present,true);

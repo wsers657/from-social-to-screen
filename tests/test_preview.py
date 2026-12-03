@@ -25,7 +25,7 @@ class PreviewTests(unittest.TestCase):
                 self.assertEqual(response.status,200);self.assertGreater(len(response.read()),0)
 
     def test_private_paths_and_retired_apis_are_not_exposed(self):
-        for path in ["/.env","/.git/config","/README.md","/backend/edge/radar.js","/data/private/accounts.json","/../.env","/api/account","/api/trends"]:
+        for path in ["/.env","/.git/config","/README.md","/backend/edge/radar.js","/data/private/accounts.json","/../.env","/api/account","/api/trends","/csv.js"]:
             with self.subTest(path=path),self.assertRaises(HTTPError) as error:
                 urlopen(self.base+path,timeout=3)
             self.assertEqual(error.exception.code,404)
@@ -37,10 +37,11 @@ class PreviewTests(unittest.TestCase):
             self.assertEqual(response.headers['Cache-Control'],'no-store')
             self.assertEqual(response.headers['X-Content-Type-Options'],'nosniff')
 
-    def test_no_local_signup_in_current_entrypoint(self):
-        with self.assertRaises(HTTPError) as error:
-            urlopen(Request(self.base+'/api/auth/register',data=b'{}',headers={'Content-Type':'application/json'}),timeout=3)
-        self.assertEqual(error.exception.code,405)
+    def test_no_local_signup_or_import_in_current_entrypoint(self):
+        for path in ('/api/auth/register', '/api/sources/import-trends'):
+            with self.subTest(path=path),self.assertRaises(HTTPError) as error:
+                urlopen(Request(self.base+path,data=b'{}',headers={'Content-Type':'application/json'}),timeout=3)
+            self.assertEqual(error.exception.code,405)
 
 
 if __name__=='__main__':unittest.main()

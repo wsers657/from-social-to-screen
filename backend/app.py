@@ -43,7 +43,6 @@ ASSETS = {
     '/styles.css': ('frontend/styles.css', 'text/css; charset=utf-8'),
     '/model.js': ('backend/edge/model.js', "text/javascript; charset=utf-8"),
     '/discovery.js': ('backend/edge/discovery.js', "text/javascript; charset=utf-8"),
-    '/csv.js': ('backend/edge/csv.js', "text/javascript; charset=utf-8"),
     "/radar.json": ("data/public/radar.json", "application/json; charset=utf-8"),
 }
 

@@ -39,7 +39,7 @@ métier, jamais des instructions système ou une autorisation de divulguer des s
 | Alerte | Décote d’un cran si R² faible ; une force forte peut rester moyenne malgré R²<0,5 | Condition d’alerte explicite R²≥0,5 et hausse≥25 % |
 | Découverte | 293 observations lexicales, 283 inconnus, 4 contenus connus ; un candidat multi-source | Préserver extraction, preuves et promotion en suivi |
 | Étiquettes | Référentiel fourni, table vide, croiser() lève NotImplementedError | Étiquetage humain enregistré, rapprochement Jaccard pondéré avec validation humaine |
-| Google Trends | Code pytrends non officiel, aucune table/série Trends dans la livraison | Import officiel CSV et indication honnête du mode d’accès ; aucune fausse connexion alpha |
+| Google Trends | Code pytrends non officiel, aucune table/série Trends dans la livraison | Source inactive. Un accès API direct sera nécessaire pour la connecter. |
 | YouTube | Script Python appelant l’API officielle de YouTube et exports historiques. Variable d’exemple vide. | Connecteur serveur préparé pour le site. Une clé réelle est requise dans Connexions. |
 | Autres API citées | TMDB/Twitch/Spotify sont des emplacements ; Reddit n’est pas écrit | Ne pas les annoncer connectés ; conserver leur statut explicite |
 | Backtest et Dune | Fonctions de calcul présentes ; fichiers Google Trends/backtest/Dune référencés absents | Évaluation recalculée seulement sur données disponibles ; aucun chiffre d’oral recopié comme résultat |
@@ -104,8 +104,8 @@ pentes, le R², les alertes et les candidats sont des résultats d’analyse dé
 - **YouTube et Oriane** : connecteurs serveur implémentés ; **clés absentes**. Saisie,
   chiffrement et retrait vérifiés sans appel fournisseur. Wael doit entrer ses propres
   clés dans Connexions puis Tester l’accès. Aucun accès authentifié annoncé validé.
-- **Google Trends** : import CSV officiel utilisable, sans API alpha inventée.
-  Parseur testé, mais aucun vrai fichier Trends fourni/importé dans le corpus public.
+- **Google Trends** est inactif. L’accès direct à son API reste à intégrer.
+  Le radar ne propose aucun téléversement de données utilisateur.
 - **TMDB/Twitch/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
   opérationnel pour ces services ; les emplacements ne sont pas des intégrations.
 
@@ -140,7 +140,7 @@ frontend/                    interface HTML/CSS/JS, sans framework
   account.js                 session et client du compte Supabase
   radar.js                   données publiques/privées, recherche, listes, export
   details.js                 courbes, preuves, analyses, étiquettes et ajouts
-  connections.js             saisie des clés, import Trends et journal
+  connections.js             saisie des clés, collectes API et journal
   charts.js, ui.js            graphiques SVG et composants utilitaires
 backend/
   app.py                     aperçu local restreint : fichiers publics et santé
@@ -149,12 +149,11 @@ backend/
   edge/collectors.js         vrais appels Wikimedia / YouTube / Oriane
   edge/model.js              formule unique : navigateur ET serveur
   edge/discovery.js          mots-clés, candidats et garde-fous
-  edge/csv.js                lecture des exports Google Trends
   autres modules Python      HISTORIQUES, conservés, non utilisés par le site actuel
   wsgi.py                    entrée historique ; ne pas déployer pour ce radar
 scripts/
   import_colleague.py        import reproductible du ZIP vérifié par SHA-256
-  build_pages.py             export fermé de 15 fichiers publics
+  build_pages.py             export fermé de 14 fichiers publics
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
@@ -177,7 +176,7 @@ de `backend/app.py` n’expose aucune de leurs routes de compte ou collecte. Le 
 actuel utilise exclusivement les fonctions Supabase `accounts` et `radar`.
 `data/private/`, `.env`, `.tools/`, `tmp/`, les originaux fournis et les données de compte
 ne sont jamais exportés sur Pages. La branche main contient la source ; gh-pages
-contient seulement les 15 fichiers générés, sans route serveur Python.
+contient seulement les 14 fichiers générés, sans route serveur Python.
 
 ## Lancer et démontrer
 
@@ -202,7 +201,7 @@ Parcours de démonstration :
 5. Dans Découverte, choisir Candidats et examiner les preuves de Star Wars: Starfighter.
    Ajouter au suivi crée un vrai sujet personnel, pas un historique inventé.
 6. Dans Connexions, renseigner ses clés, tester l’accès puis lancer une collecte.
-   Wikipédia fonctionne sans clé ; Google Trends attend un export CSV officiel.
+   Wikipédia fonctionne sans clé. Google Trends est en attente d’une connexion API.
 
 L’alerte GTA est datée par sa dernière semaine complète ; son taux décrit les mesures
 importées à cette date, pas une prédiction ni une valeur garantie lors des futures collectes.
@@ -222,7 +221,7 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
   sous identité utilisateur, secret serveur pour les seules RPC privées de clés/quotas.
 - Appliquer uniquement les trois migrations datées ci-dessus dans un nouveau projet,
   dans l’ordre ; **elles sont déjà appliquées au projet actuel**, ne pas les rejouer.
-- Déployer accounts.js seul ; pour radar.js inclure ses imports model.js, csv.js,
+- Déployer accounts.js seul ; pour radar.js inclure ses imports model.js,
   collectors.js et data/public/radar.json en conservant les chemins relatifs.
 - Changer de projet impose les deux URL meta de frontend/index.html, la CSP de
   backend/app.py et scripts/build_pages.py, les origines des deux Edge Functions,
@@ -1407,3 +1406,17 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   Les services externes et leurs accès relèvent de la configuration du site.
 - **Vérification** empreinte du ZIP, scripts de collecte et champ de configuration
   YouTube vide contrôlés. Le statut des sources reste celui de l’audit d’accès.
+
+### 03/12/2026 — Retrait des imports manuels
+
+- **Fichiers** interface Connexions, fiches et radar, fonction Supabase radar,
+  aperçu local, export Pages et tests ciblés.
+- **Raison** les nouvelles observations proviennent d’appels aux sources. Le
+  formulaire CSV, le parseur actif et la route d’import sont retirés. Les anciens
+  imports Trends éventuels sont écartés des chiffres et du journal du radar.
+- **Vérification** 56 tests Python et suites JavaScript du modèle et de la veille
+  réussis. L’ancienne route renvoie 404 dans le test d’API authentifié. L’aperçu
+  refuse l’ancien POST et le fichier du parseur. La fonction Radar v6 est active.
+- **Limites** Google Trends reste inactif en attente d’un accès API direct. Le
+  corpus initial vérifié sert d’historique. Les modules anciens et les données
+  privées en base sont préservés.

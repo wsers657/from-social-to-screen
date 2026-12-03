@@ -3,9 +3,9 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 FRONT_FILES={"index.html","app.js","account.js","radar.js","ui.js","charts.js","details.js","connections.js","styles.css"}
-SHARED_FILES={"model.js","discovery.js","csv.js"}
+SHARED_FILES={"model.js","discovery.js"}
 PUBLIC_FILES=FRONT_FILES|SHARED_FILES|{"radar.json",".nojekyll","README.md"}
-RETIRED_FILES={"sources.js","transport.js","wikimedia.json","catalog.json"}
+RETIRED_FILES={"sources.js","transport.js","wikimedia.json","catalog.json","csv.js"}
 
 
 def build_pages():

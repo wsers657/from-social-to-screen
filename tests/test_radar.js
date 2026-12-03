@@ -4,7 +4,6 @@ const {execFileSync}=require('node:child_process');
 (async()=>{
 const {fit,modelSeries,buildRadar,confidence,related,evaluateHistory}=await import('../backend/edge/model.js');
 const {discover,extractKeywords}=await import('../backend/edge/discovery.js');
-const {trendsCSV}=await import('../backend/edge/csv.js');
 const {pathToFileURL}=require('node:url');
 const chartCode=fs.readFileSync('frontend/charts.js','utf8')
   .replace("'./model.js'",JSON.stringify(pathToFileURL(require('node:path').resolve('backend/edge/model.js')).href))
@@ -42,15 +41,10 @@ assert.equal(modelSeries(spike,'2026-11-10').alert,false);
 const fresh={source:'youtube',valid:true,stale:false,r2:1,strength:'forte',date:'2026-12-02'};
 assert.equal(confidence([fresh,{...fresh,source:'wikipedia',date:'2026-11-20'}],'2026-12-02').sources.length,1);
 assert.equal(confidence([fresh,{...fresh,source:'google_trends'}],'2026-12-02').weight,1.5);
-const unknown=trendsCSV('Semaine,GTA 6\n2026-11-01,<1\n2026-11-08,4\n2026-11-15,6\n2026-11-22,8');
-assert.equal(unknown.points[0][1],null);assert.equal(unknown.points[0][0],'2026-11-07');
-const incomplete=trendsCSV('Jour,Série\n2026-01-01,10\n2026-01-02,12\n2026-01-03,14\n2026-01-04,16\n'+new Date().toISOString().slice(0,10)+',80\n2099-01-01,100');
-assert.equal(incomplete.points.length,4);assert.equal(incomplete.ignored_incomplete,2);
-assert.throws(()=>trendsCSV('Jour,A\n2026-11-01,200\n2026-11-02,2\n2026-11-03,3\n2026-11-04,4'));
 const tags={a:[{category:'Genre',value:'romantasy'}],b:[{category:'Genre',value:'romantasy'}],c:[{category:'Pays',value:'france'}]};
 assert.equal(related('a',tags,[{id:'a'},{id:'b'},{id:'c'}])[0].score,1);
 assert.equal(related('c',tags,[{id:'a'},{id:'b'},{id:'c'}]).length,0);
 const backtest=evaluateHistory(seed.series['s15:wikipedia']);
 assert.ok(backtest.weeks>40);assert.ok(backtest.peaks.every(p=>p.alert_date===null||p.alert_date<=p.date));
-console.log(JSON.stringify({subjects:result.length,alerts:1,keywords:observations.length,unknowns:283,candidates:1,tests:'numerical, missing data, cross-source window, CSV, IDF, history passed'}));
+console.log(JSON.stringify({subjects:result.length,alerts:1,keywords:observations.length,unknowns:283,candidates:1,tests:'numerical, missing data, cross-source window, IDF, history passed'}));
 })().catch(error=>{console.error(error);process.exitCode=1});

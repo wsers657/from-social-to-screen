@@ -1,7 +1,6 @@
 // API de veille : identité vérifiée à chaque appel, données utilisateur sous RLS, secrets chiffrés.
 import seed from '../../data/public/radar.json' with { type: 'json' };
 import { date, clean } from './model.js';
-import { trendsCSV } from './csv.js';
 import { ProviderError,collectWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchOriane } from './collectors.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
@@ -123,11 +122,11 @@ export async function handle(request) {
     const action=new URL(request.url).pathname.split('/').at(-1);
     if(request.method==='GET'&&action==='workspace')return respond(await workspace(owner));
     if(request.method==='GET'&&action==='connections')return respond(await connections(owner));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','import-trends','oriane'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
-    if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Fichier trop volumineux.',413);
+    if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
-    if(new TextEncoder().encode(raw).length>1200000)throw new RadarError('Fichier trop volumineux.',413);
+    if(new TextEncoder().encode(raw).length>1200000)throw new RadarError('Requête trop volumineuse.',413);
     let body;try {body=JSON.parse(raw);}catch {throw new RadarError('JSON invalide.');}
     if(!body||typeof body!=='object'||Array.isArray(body))throw new RadarError('Objet JSON requis.');
     if(action==='configure') {
@@ -174,19 +173,6 @@ export async function handle(request) {
         if(source==='youtube')await credential(owner,source,'success');
         await log(owner,source,result.partial?'partiel':'ok',`${subject.name} : ${result.points.length} dates conservées.`);
       }
-      return respond(await workspace(owner));
-    }
-    if(action==='import-trends') {
-      if(body.authentic!==true)throw new RadarError('Confirmez l’origine réelle de cet export.');
-      let url;try {url=new URL(body.source_url);}catch {throw new RadarError('Lien de l’exploration Google Trends requis.');}
-      if(url.protocol!=='https:'||url.hostname!=='trends.google.com'||!url.pathname.startsWith('/trends/'))throw new RadarError('Lien officiel trends.google.com attendu.');
-      const subject=subjectFor(current.state,body.subject);
-      let parsed;try {parsed=trendsCSV(body.csv,body.column);}catch(error){throw new RadarError(error.message);}
-      const result={subject:subject.id,source:'google_trends',unit:'indice relatif de l’export',cadence:parsed.cadence,points:parsed.points,
-        source_url:url.href,normalization_id:crypto.randomUUID(),column_name:parsed.column_name,ignored_incomplete:parsed.ignored_incomplete,
-        provenance:'declared_official_export',collected_at:new Date().toISOString(),simulated:false};
-      await patch(owner,'series',subject.id+':google_trends',result);
-      await log(owner,'google_trends','importé',`${subject.name} : ${parsed.points.length} points importés. Origine déclarée par l’utilisateur.`);
       return respond(await workspace(owner));
     }
     if(action==='oriane') {
