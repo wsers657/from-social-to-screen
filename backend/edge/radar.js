@@ -428,6 +428,37 @@ async function runAdaptation(owner,current,body) {
   return await adaptationPending.get(pendingKey);
 }
 
+const fictionTagsKey='gipsy-tags';
+const fictionTagTypes=new Set(['Genre','Sous-genre','Thème']);
+
+async function updateFictionTags(owner,body) {
+  const title=text(body.label,55),normalized=clean(title),type=body.type;
+  if(typeof body.workId!=='string'||body.workId.length>500||!fictionTagTypes.has(type)||!normalized||body.label.trim()!==title) {
+    throw new RadarError('Étiquette ou œuvre invalide.');
+  }
+  for(let attempt=0;attempt<3;attempt++) {
+    const current=await workspace(owner);
+    if(!findAdaptationWork(body.workId,current.state.discovery))throw new RadarError('Œuvre introuvable dans le radar.',404);
+    const entries=current.state.discovery[fictionTagsKey]?.entries||{};
+    const tags=entries[body.workId]||[];
+    const same=tag=>tag.type===type&&clean(tag.label)===normalized;
+    const canonical=Object.values(entries).flat().find(same);
+    const updated=body.remove===true?tags.filter(tag=>!same(tag)):tags.some(same)?tags:[...tags,{type,label:canonical?.label||title}];
+    if(updated.length>15||(Object.keys(entries).length>=100&&!entries[body.workId]&&updated.length)) {
+      throw new RadarError('Limite d’étiquettes atteinte.',413);
+    }
+    const next={...entries};
+    if(updated.length)next[body.workId]=updated;
+    else delete next[body.workId];
+    try {
+      await patch(owner,'discovery',fictionTagsKey,{source:fictionTagsKey,entries:next},current.revision);
+      return next;
+    } catch (error) {
+      if(error.status!==409||attempt===2)throw error;
+    }
+  }
+}
+
 export async function handle(request) {
   const origin=request.headers.get('Origin');
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'};
@@ -448,10 +479,11 @@ export async function handle(request) {
     if(request.method==='GET'&&action==='team-members')return respond(await teamMembers(owner));
     if(request.method==='GET'&&action==='youtube-searches')return respond(await savedSearch(owner,'history'));
     if(request.method==='GET'&&action==='cross-searches')return respond(crossHistory((await workspace(owner)).state));
+    if(request.method==='GET'&&action==='gipsy-tags')return respond((await workspace(owner)).state.discovery[fictionTagsKey]?.entries||{});
     if(request.method==='GET'&&action==='gipsy-history')return respond(Object.values((await workspace(owner)).state.discovery)
       .filter(record=>record.source==='gipsy').map(({query,collected_at})=>({query,collected_at}))
       .sort((a,b)=>b.collected_at.localeCompare(a.collected_at)));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy','gipsy-adaptation'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy','gipsy-adaptation','gipsy-tags'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
@@ -484,6 +516,7 @@ export async function handle(request) {
       await log(owner,source,'ok','Accès vérifié par une réponse réelle.');
       return respond(await connections(owner,scope));
     }
+    if(action==='gipsy-tags')return respond(await updateFictionTags(owner,body));
     const current=await workspace(owner);
     if(action==='gipsy')return respond(await runGipsy(owner,current,body));
     if(action==='gipsy-adaptation')return respond(await runAdaptation(owner,current,body));

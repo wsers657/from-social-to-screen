@@ -1,4 +1,4 @@
-import {DAY,clean,fit,pointsOf,timestamp} from './model.js';
+import {DAY,clean,fit,modelSeries,pointsOf,timestamp,weekly} from './model.js';
 
 const broad=new Set(['fiction','fictions','fanfiction','fanfictions','original','originale','originaux','originales','recit','recits']);
 const words=value=>[...new Set(clean(value).split(' ').filter(token=>token.length>2))];
@@ -64,12 +64,16 @@ function measure(points,metric) {
   const volume=points.reduce((sum,[,count])=>sum+count,0);
   const recent=pairTotal(points,points.length-2),prior=pairTotal(points,points.length-4);
   const rising=fitted.rate>=.1&&fitted.r2>=.5&&volume>=minimumVolume[metric]&&recent>prior;
-  return {points,rate:fitted.rate,r2:fitted.r2,rising};
+  const falling=fitted.rate<=-.1&&fitted.r2>=.5&&volume>=minimumVolume[metric]&&recent<prior;
+  return {points,rate:fitted.rate,r2:fitted.r2,rising,falling,fitted:fitted.fitted};
+}
+
+function admissible(series) {
+  return Object.hasOwn(platformLabels,series.platform)&&Object.hasOwn(metricLabels,series.metric)&&series.exact===true&&Boolean(series.scope&&series.url);
 }
 
 function nativeMeasure(series,asOf,weeks) {
-  if(!Object.hasOwn(platformLabels,series.platform)||!Object.hasOwn(metricLabels,series.metric))return null;
-  if(series.exact!==true||!series.scope||!series.url)return null;
+  if(!admissible(series))return null;
   const points=weeklyCounts(series,asOf).slice(-weeks);
   if(points.length!==weeks||points.some(([day],index)=>index&&timestamp(day)-timestamp(points[index-1][0])!==7*DAY))return null;
   if(timestamp(asOf)-timestamp(points.at(-1)[0])>14*DAY)return null;
@@ -97,8 +101,58 @@ function cohort(works,weeks) {
     ||b.points.at(-1)[0].localeCompare(a.points.at(-1)[0]))[0]||null;
 }
 
+const platformsByDomain={webtoons:'WEBTOON',royalroad:'Royal Road',wattpad:'Wattpad',tapas:'Tapas',globalcomix:'GlobalComix',wikipedia:'Wikimedia'};
+export function fictionPlatform(work) {
+  if(work.chart?.platform)return work.chart.platform;
+  try {
+    const domain=new URL(work.source).hostname.split('.').at(-2);
+    return platformsByDomain[domain]||work.format;
+  } catch {return work.format;}
+}
+
+export function signalFor(work,asOf,weeks,basis='any') {
+  const preferred=(work.nativeSeries||[]).map(series=>nativeMeasure(series,asOf,weeks)).filter(Boolean)
+    .sort((a,b)=>byMetric(a,b)||b.points.at(-1)[0].localeCompare(a.points.at(-1)[0]))[0];
+  const wiki=work.series?.source==='wikipedia'?modelSeries(work.series,asOf,weeks):null;
+  const attention=wiki?.valid&&!wiki.stale?measure(wiki.window,'views'):null;
+  const native=basis!=='wikipedia'&&Boolean(preferred);
+  const model=native?preferred:basis==='audience'?null:attention;
+  const direction=model?.rising?'up':model?.falling?'down':model?'stable':'missing';
+  return {direction,basis:native?'audience':model?'wikipedia':null,model};
+}
+
+export function fictionCurves(work,asOf,weeks) {
+  const curves=(work.nativeSeries||[]).filter(admissible).map((series,index)=>{
+    const source='reading-'+index;
+    const model=nativeMeasure(series,asOf,weeks);
+    return {
+      series:{source,label:platformLabels[series.platform]+' · '+metricLabels[series.metric],
+        unit:metricLabels[series.metric]+' par semaine',cadence:'weekly',url:series.url,points:weeklyCounts(series,asOf)},
+      model:model?{source,valid:true,fitted:model.fitted}:null
+    };
+  });
+  if(work.series?.source==='wikipedia') {
+    const source='wiki-attention', model=modelSeries(work.series,asOf,weeks);
+    curves.push({series:{source,label:'Wikipédia · attention',unit:'Consultations par semaine',cadence:'weekly',
+      url:work.series.url,points:weekly(pointsOf(work.series,asOf),asOf)},
+      model:model.valid?{source,valid:true,fitted:model.fitted}:null});
+  }
+  return curves;
+}
+
+export function canonicalFictionLabels(items) {
+  const genres=new Map(),subgenres=new Map();
+  return items.map(work=>{
+    const genreKey=clean(work.genre),genre=genres.get(genreKey)||work.genre||'À classer';
+    const subKey=genreKey+'|'+clean(work.subgenre),subgenre=subgenres.get(subKey)||work.subgenre||'À préciser';
+    genres.set(genreKey,genre);
+    subgenres.set(subKey,subgenre);
+    return {...work,genre,subgenre};
+  });
+}
+
 export function gipsyRanking(snapshot,weeks,mode='trending') {
-  if(![4,6,8].includes(weeks))throw RangeError('Fenêtre de tendance invalide.');
+  if(![4,6,8,12,24].includes(weeks))throw RangeError('Fenêtre de tendance invalide.');
   const query=snapshot.query||'';
   const selected=snapshot.works.filter(work=>matchesQuery(work,query));
   const editorial=selected.filter(work=>!isReference(work)).map(work=>{

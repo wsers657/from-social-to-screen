@@ -31,23 +31,32 @@
     </header>
     <main id="main-content" tabindex="-1">
       <section id="view-home" class="view" aria-labelledby="gipsy-title">
-        <div class="page-heading"><div><h1 id="gipsy-title">Fictions en ligne</h1><p class="page-description">Webtoons, romans web et récits originaux publiés en ligne. Repérez les histoires dont l’audience grandit et qui méritent une vérification pour un film, une série ou une animation.</p></div><button id="gipsy-demo-link" class="text-button" type="button">Voir le corpus de démonstration</button></div>
+        <div class="page-heading"><div><h1 id="gipsy-title">Fictions en ligne</h1><p class="page-description">Webtoons, romans web et récits originaux publiés en ligne. Explorez les histoires, comparez les signaux et repérez des pistes pour un film, une série ou une animation.</p></div><button id="gipsy-demo-link" class="text-button" type="button">Voir le corpus de démonstration</button></div>
         <section class="panel" id="gipsy-panel" aria-labelledby="gipsy-title">
-          <p class="muted small">Les tendances sont calculées sur les mesures des plateformes de lecture. Les fiches donnent l’auteur, la source et le statut connu d’une adaptation.</p>
+          <p class="muted small">Filtrez les œuvres, puis ouvrez une fiche pour consulter ses courbes, ses sources et son statut d’adaptation.</p>
           <form id="gipsy-form" class="youtube-search-form" method="post">
             <label>Rechercher un genre, un sous-genre ou une œuvre<input id="gipsy-query" type="search" placeholder="Ex. romance, boucle temporelle, Reborn Rich" maxlength="100"></label>
             <button type="submit" id="gipsy-submit" class="primary-button">Chercher</button>
           </form>
           <div class="gipsy-filters">
-            <label>Sélection<select id="gipsy-mode"><option value="trending">Tendances et repérage</option><option value="fanfiction">Références de récits remaniés</option><option value="references">Références adaptées ou optionnées</option></select></label>
-            <label>Fenêtre du modèle<select id="gipsy-window"><option value="4" selected>4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option></select></label>
+            <label>Sélection<select id="gipsy-mode"><option value="catalogue">Tous les résultats</option><option value="trending">Hausses et repérages</option><option value="fanfiction">Références de récits remaniés</option><option value="references">Références adaptées ou optionnées</option></select></label>
+            <label>Fenêtre du modèle<select id="gipsy-window"><option value="4" selected>4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option><option value="12">12 semaines</option><option value="24">24 semaines</option></select></label>
             <button type="button" id="gipsy-refresh" class="text-button" hidden>Vérifier les références en ligne</button>
           </div>
+          <div class="gipsy-filters" id="gipsy-catalogue-filters">
+            <label>Genre<select id="gipsy-genre"></select></label>
+            <label>Sous-genre<select id="gipsy-subgenre"></select></label>
+            <label>Source de l’œuvre<select id="gipsy-platform"></select></label>
+            <label>Signal<select id="gipsy-movement"><option value="">Tous les signaux</option><option value="up">En hausse</option><option value="down">En baisse</option><option value="stable">Stables ou irréguliers</option><option value="missing">Données insuffisantes</option></select></label>
+            <label>Mesure du signal<select id="gipsy-basis"><option value="any">Audience puis attention Wikipédia</option><option value="audience">Audience de lecture</option><option value="wikipedia">Attention Wikipédia</option></select></label>
+            <label id="gipsy-tag-filter" hidden>Mon étiquette<select id="gipsy-tag"></select></label>
+          </div>
+          <datalist id="gipsy-tag-suggestions"></datalist>
           <label id="gipsy-history-label" class="cross-history" hidden>Recherches enregistrées<select id="gipsy-history"></select></label>
           <p class="muted small" id="gipsy-status" role="status">Chargement du catalogue…</p>
           <div class="gipsy-results" id="gipsy-results"></div>
           <details class="gipsy-measures"><summary>Sources et méthode</summary>
-            <p>Chaque fiche cite l’auteur et sa source, parmi WEBTOON, Wattpad, Royal Road, Tapas, des éditeurs et des ayants droit. Le modèle utilise les consultations Wikipédia des œuvres dont la page a pu être identifiée. Pour chaque groupe, il additionne les mêmes œuvres sur les mêmes dates. La couverture est indiquée pour chaque genre et sous-genre.</p>
+            <p>Chaque fiche cite l’auteur et sa source, parmi WEBTOON, Wattpad, Royal Road, Tapas, des éditeurs et des ayants droit. Le modèle ajuste les séries hebdomadaires mesurées. L’audience de lecture et les consultations Wikipédia sont identifiées sur chaque courbe. Pour les groupes, le radar utilise les mêmes œuvres, dates et unités.</p>
             <p>La connexion permet d’actualiser les relevés. Perplexity et DeepSeek élargissent la recherche quand leurs accès sont configurés. Les compteurs et les mentions YouTube restent des indices à part. Les droits de chaque piste restent à vérifier.</p>
           </details>
         </section>

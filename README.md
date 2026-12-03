@@ -116,15 +116,14 @@ restent dans leurs unités respectives.
   YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
   Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
   Les autres sources affichent leurs observations et leur provenance à côté.
-- **Fictions en ligne (Gipsy)** : accueil dédié aux webtoons, romans web et récits
-  originaux. Les œuvres déjà adaptées ou optionnées et les réécritures documentées
-  sont disponibles dans les sélections de référence. Le modèle public utilise
-  uniquement des séries natives datées de plateformes de lecture. L’instantané
-  du 3 décembre publie 11 progressions de rang WEBTOON et 8 romans originaux
-  signalés par Royal Road Rising Stars, avec 19 compteurs de vues cumulées,
-  10 compteurs d’abonnements et 2 compteurs de J’aime par épisode. Ces observations
-  ponctuelles servent au repérage. Le flux autorisé de séries
-  natives reste à obtenir. Perplexity et DeepSeek peuvent enrichir les références.
+- **Fictions en ligne (Gipsy)** : 72 œuvres, 9 genres et 62 sous-genres. La
+  sélection complète comprend les hausses, les baisses, les évolutions stables
+  ou irrégulières et les titres sans série suffisante. Filtrage par genre,
+  sous-genre, source, signal, mesure et étiquette. 40 œuvres disposent d’un
+  historique documentaire Wikimedia. Le volume de lecture reste une série séparée.
+  Les indices Google Trends sont affichés dans un graphique hébergé par Google,
+  dont la disponibilité dépend de Google. La recherche de vidéos réutilise
+  le cache YouTube du compte.
 - **Corpus de démonstration** : les 26 sujets de départ gardent leurs fiches et
   leurs historiques, regroupés par catégorie dans un volet. Les futures collectes
   de l’accueil sont réservées aux fictions en ligne.
@@ -158,10 +157,10 @@ restent dans leurs unités respectives.
   direct, puis affiche les directs francophones et leurs spectateurs au moment
   du relevé. L’administrateur saisit le Client ID et le Client Secret dans
   Connexions. Ces identifiants sont chiffrés côté serveur.
-- **Google Trends** utilise le flux public des recherches du moment en France,
-  accessible sans clé ni candidature. L’onglet affiche le volume approximatif
-  publié par Google et ouvre l’exploration historique sur le site source.
-  Le radar ne propose aucun téléversement de données utilisateur.
+- **Google Trends** : flux public des recherches du moment en France et
+  graphique Google Trends par œuvre, sur le Web ou dans YouTube, via
+  l’intégration publique. Les indices restent hébergés par Google. Lors
+  du contrôle, Google a renvoyé HTTP 429 sur le graphique intégré.
 - **TMDB/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
   opérationnel pour ces services ; les emplacements ne sont pas des intégrations.
 
@@ -198,7 +197,8 @@ frontend/                    interface HTML/CSS/JS, sans framework
   details.js                 courbes, preuves, analyses, étiquettes et ajouts
   connections.js             connexions partagées et gestion des membres par le propriétaire
   youtube-search.js          recherche, résultats conservés et actualisation explicite
-  gipsy.js                   recherche de récits, filtres et affichage genre → sous-genre → œuvre
+  gipsy.js                   recherche, filtres et affichage genre → sous-genre → œuvre
+  fiction-charts.js          périodes, valeurs et graphique Google Trends par œuvre
   charts.js, ui.js            graphiques SVG et composants utilitaires
 backend/
   app.py                     aperçu local restreint : fichiers publics et santé
@@ -218,7 +218,7 @@ scripts/
   build_pages.py             liste fermée des fichiers publics, logo inclus
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
-  update_gipsy_history.js    actualisation des consultations Wikipédia archivées
+  update_gipsy_history.js    collecte Wikipédia par œuvre, jusqu’à 26 semaines
   update_gipsy_audience.py   récupère et valide un flux autorisé de mesures natives
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
 
@@ -1966,3 +1966,51 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   avis. Session révoquée et compte de test retiré. Accès anonyme refusé.
   Les 56 tests Python passent. La fiche et le lien de connexion ont été
   contrôlés dans Edge à 1 440 et 390 px, sans débordement.
+
+
+### 03/12/2026 — Catalogue, courbes comparatives et étiquettes
+
+- **Fichiers** accueil et scripts d’affichage Gipsy, graphiques partagés,
+  modèle Gipsy, catalogue public et relevé Wikimedia, collecteur d’historique,
+  route Radar pour les étiquettes, exports et tests.
+- **Import** 33 webcomics, webtoons et récits en ligne supplémentaires
+  chargés depuis les métadonnées publiques de Wikipédia. L’introduction des
+  articles a servi à vérifier le crédit et l’origine en ligne avant de
+  rattacher leur identifiant. Le volume d’audience n’a joué aucun rôle dans
+  la sélection. Le catalogue courant compte 72 œuvres, dont 40 disposent de
+  6 744 relevés quotidiens Wikimedia. Chaque relevé contient le nombre de
+  consultations de la page d’une œuvre ce jour-là.
+- **Classement** les filtres distinguent le genre, le sous-genre, la
+  source et le signal. À quatre semaines le relevé Wikimedia fait ressortir
+  3 hausses, 3 baisses et 32 évolutions stables ou irrégulières. Sur le
+  catalogue complet, 34 œuvres ont des données insuffisantes pour cette fenêtre.
+  Les dimensions purement éditoriales et les adaptations connues restent visibles.
+- **Courbes** chaque fiche dispose de 4, 6, 8, 12 ou 24 semaines, des valeurs
+  exactes disponibles et de l’ajustement en pointillés quand la série est
+  exploitable. Les consultations Wikipédia mesurent l’attention autour d’une
+  œuvre. Les lectures, abonnements et autres mesures natives utilisent leur
+  propre série. Lorsque plusieurs séries existent, l’option comparative
+  présente des indices base 100 sur la fenêtre demandée. Aucune valeur manquante
+  n’est remplacée par zéro. Aucun nouvel historique autorisé de lecture n’a
+  été fourni pour ce lot.
+- **Sources** chaque fiche prépare l’intégration publique Google Trends sur
+  les mêmes dates, avec Web, YouTube, zone et autre terme en option. Le graphique
+  est chargé au clic et un lien ouvre l’analyse avec ces paramètres. Les
+  séries d’indices ne sont pas téléchargées par le radar. Google a répondu
+  HTTP 429 dans Edge lors du contrôle de l’affichage du graphique. Les
+  vidéos recherchées via YouTube affichent des compteurs par vidéo, conservés
+  par le cache existant. Les recherches catalogue restent locales.
+- **Étiquettes** type Genre, Sous-genre ou Thème. L’utilisateur choisit ou
+  ajoute un libellé et peut filtrer ses propres étiquettes. Le serveur
+  rapproche les variantes de casse et d’accent dans un même type et isole
+  les étiquettes dans la veille de chaque compte. Aucun nouveau schéma.
+- **Vérification locale** Chrome Edge en 1 440 et 390 px, avec 72 œuvres,
+  filtre des baisses, ouverture d’une fiche, passage de 4 à 12 semaines,
+  lien Trends sur YouTube et terme de comparaison. Tests du modèle sur les
+  données publiques et tests de l’enregistrement des étiquettes.
+- **Vérification en ligne** Radar v21 actif. Une étiquette a été créée,
+  retrouvée et dédoublonnée avec un compte éphémère. La recherche YouTube
+  Cursed Princess Club a retourné une vidéo, puis la même recherche a
+  utilisé le cache existant. Accès anonyme aux étiquettes refusé. Session
+  révoquée et compte de test supprimé. Les 56 tests Python et tous les
+  tests JavaScript du dépôt passent.

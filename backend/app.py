@@ -40,6 +40,7 @@ ASSETS = {
     '/youtube-search.js': ('frontend/youtube-search.js', "text/javascript; charset=utf-8"),
     '/google-trends.js': ('frontend/google-trends.js', "text/javascript; charset=utf-8"),
     '/cross-search.js': ('frontend/cross-search.js', "text/javascript; charset=utf-8"),
+    '/fiction-charts.js': ('frontend/fiction-charts.js', "text/javascript; charset=utf-8"),
     '/gipsy.js': ('frontend/gipsy.js', "text/javascript; charset=utf-8"),
     '/gipsy-model.js': ('backend/edge/gipsy-model.js', "text/javascript; charset=utf-8"),
     '/charts.js': ('frontend/charts.js', 'text/javascript; charset=utf-8'),

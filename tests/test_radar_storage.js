@@ -117,7 +117,7 @@ globalThis.fetch=async(url,options)=>{
  if(url.endsWith('/fsts_radar_reserve')){assert.equal(body.p_owner,owner);return Response.json(true);}
  if(url.endsWith('/fsts_radar_patch')){
    assert.equal(options.headers.Authorization,'Bearer '+memberToken);
-   if(body.p_key==='gipsy-adaptations') {
+   if(body.p_key==='gipsy-adaptations'||body.p_key==='gipsy-tags') {
      assert.equal(body.p_section,'discovery');
      if(adaptationConflict) {
        adaptationConflict=false;
@@ -222,6 +222,16 @@ try {
  assert.equal((await (await request('gipsy-adaptation',{workId:unknown},memberToken)).json()).evaluated,false);
  assert.equal(deepseekCalls().length,1);
  assert.equal((await request('configure',{provider:'deepseek',remove:true})).status,200);
+ const firstTag=await request('gipsy-tags',{workId,type:'Genre',label:'Comédie de campus'},memberToken);
+ assert.equal(firstTag.status,200);
+ const alternate=await request('gipsy-tags',{workId,type:'Genre',label:'Comedie de campus'},memberToken);
+ assert.equal((await alternate.json())[workId].length,1);
+ const reused=await request('gipsy-tags',{workId:unknown,type:'Genre',label:'comedie de campus'},memberToken);
+ assert.equal((await reused.json())[unknown][0].label,'Comédie de campus');
+ assert.deepEqual(await (await request('gipsy-tags')).json(),{});
+ assert.equal((await request('gipsy-tags',{workId:'forged',type:'Genre',label:'Genre'},memberToken)).status,404);
+ assert.equal((await request('gipsy-tags',{workId,type:'Genre',label:'Comédie de campus',remove:true},memberToken)).status,200);
+ assert.equal((await (await request('gipsy-tags',undefined,memberToken)).json())[workId],undefined);
  assert.equal(credentials.size,0);
  console.log('Radar API : identité, RLS utilisateur, CORS et chiffrement des clés vérifiés.');
 }finally{globalThis.fetch=nativeFetch;}

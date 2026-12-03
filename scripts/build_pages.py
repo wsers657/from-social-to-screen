@@ -2,7 +2,7 @@
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-FRONT_FILES={"index.html","app.js","account.js","radar.js","ui.js","charts.js","details.js","connections.js","youtube-search.js","google-trends.js","cross-search.js","gipsy.js","styles.css"}
+FRONT_FILES={"index.html","app.js","account.js","radar.js","ui.js","charts.js","details.js","connections.js","youtube-search.js","google-trends.js","cross-search.js","gipsy.js","fiction-charts.js","styles.css"}
 SHARED_FILES={"model.js","discovery.js","gipsy-model.js"}
 DATA_FILES={"radar.json","gipsy.json","gipsy-history.json","gipsy-audience.json"}
 LOGO_FILE="assets/logo-mediawan.svg"

@@ -129,8 +129,8 @@ async function findStoryArticle(work) {
   return page?.title.replaceAll(' ','_')||null;
 }
 
-async function storyHistory(article,asOf) {
-  const end=date(Date.parse(asOf+'T00:00:00Z')-DAY),start=date(Date.parse(asOf+'T00:00:00Z')-70*DAY);
+async function storyHistory(article,asOf,days=70) {
+  const end=date(Date.parse(asOf+'T00:00:00Z')-DAY),start=date(Date.parse(asOf+'T00:00:00Z')-days*DAY);
   const url=`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${encodeURIComponent(article)}/daily/${start.replaceAll('-','')}/${end.replaceAll('-','')}`;
   const response=await fetch(url,{headers:{'User-Agent':agent},redirect:'error',signal:AbortSignal.timeout(7500)});
   if(!response.ok)throw new ProviderError('Historique Wikimedia indisponible.');
@@ -141,11 +141,11 @@ async function storyHistory(article,asOf) {
   return {source:'wikipedia',unit:'consultations de la page Wikipédia de l’œuvre',url,points};
 }
 
-export async function collectStoryHistories(works,asOf,prior,refresh=true) {
+export async function collectStoryHistories(works,asOf,prior,refresh=true,days=70) {
   return Promise.all(works.map(async work=>{
     if(!work.article)return work;
     const cached=prior?.works?.find(item=>item.article===work.article)?.series;
-    const series=refresh?await storyHistory(work.article,asOf).catch(()=>cached||null):cached;
+    const series=refresh?await storyHistory(work.article,asOf,days).catch(()=>cached||null):cached;
     return {...work,series:series||null};
   }));
 }
@@ -176,9 +176,11 @@ export async function gipsySearch({query,asOf,perplexity,deepseek,reserve,prior,
     } catch {diagnostics.push('Impossible de terminer la découverte Perplexity / DeepSeek.');}
   }
   const known=new Map([...works,...(prior?.works||[]).filter(work=>matchesQuery(work,query)),...imported].map(work=>[clean(work.title),work]));
-  works=[...known.values()].sort((a,b)=>lexicalScore(b,query)-lexicalScore(a,query)||a.title.localeCompare(b.title,'fr')).slice(0,40);
+  works=[...known.values()].sort((a,b)=>lexicalScore(b,query)-lexicalScore(a,query)||a.title.localeCompare(b.title,'fr')).slice(0,80);
   if(perplexity&&deepseek)try {
-    const checked=await checkAdaptations(works,perplexity,deepseek,reserve);
+    const newTitles=new Set(imported.map(work=>clean(work.title)));
+    const checkOrder=[...works].sort((a,b)=>Number(newTitles.has(clean(b.title)))-Number(newTitles.has(clean(a.title))));
+    const checked=await checkAdaptations(checkOrder,perplexity,deepseek,reserve);
     works=works.map(work=>{
       const observed=checked[clean(work.title)];
       const verified=observed&&observed.status!=='not_found'&&work.adaptation?.status!=='confirmed';
