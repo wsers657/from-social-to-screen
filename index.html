@@ -17,9 +17,9 @@
   <a class="skip-link" href="#main-content">Aller au contenu</a>
   <div class="app-shell">
     <header class="topbar">
-      <a class="brand" href="#fictions" aria-label="From Social to Screen, accueil du radar"><img class="brand-logo" src="./assets/logo-mediawan.svg" alt="" width="38" height="38"><span class="brand-name">From Social to Screen</span></a>
+      <a class="brand" href="#tendances" aria-label="From Social to Screen, accueil du radar"><img class="brand-logo" src="./assets/logo-mediawan.svg" alt="" width="38" height="38"><span class="brand-name">From Social to Screen</span></a>
       <nav class="top-navigation" aria-label="Navigation principale">
-        <a href="#fictions" data-view="fictions">Tendances</a>
+        <a href="#tendances" data-view="tendances">Tendances</a>
         <a href="#radar" data-view="radar">Radar</a>
         <a href="#saved" data-view="saved"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>Ma veille<span id="watch-count" class="nav-count" hidden></span></a>
       </nav>
@@ -32,8 +32,14 @@
       </div>
     </header>
     <main id="main-content" tabindex="-1">
-      <section id="view-fictions" class="view" aria-labelledby="gipsy-title">
-        <div class="page-heading trends-heading"><div><h1 id="gipsy-title">Tendances</h1><p class="page-description">Explorez les genres et les œuvres dont les signaux peuvent éclairer une adaptation audiovisuelle.</p></div></div>
+      <section id="view-tendances" class="view" aria-labelledby="trends-home-title">
+        <div class="page-heading"><div><h1 id="trends-home-title">Tendances</h1><p class="page-description">Parcourez les types de sujets suivis. L’étude des sous-genres et des œuvres se trouve dans Fiction.</p></div></div>
+        <div class="fiction-grid" id="trend-types" aria-label="Types de sujets">
+          <a class="fiction-card type-card type-card--fiction" href="#fictions"><span class="fiction-card-heading"><strong>Fiction</strong></span><span class="muted small">Sous-genres, courbes et œuvres étudiées</span></a>
+        </div>
+      </section>
+      <section id="view-fictions" class="view" aria-labelledby="gipsy-title" hidden>
+        <div class="page-heading trends-heading"><div><h1 id="gipsy-title">Fiction</h1><p class="page-description">Choisissez un sous-genre pour consulter sa courbe de tendance, puis les œuvres qui le composent.</p></div></div>
         <div id="gipsy-coverage" class="fiction-coverage" aria-label="Données disponibles"></div>
         <form id="gipsy-form" class="fiction-toolbar" role="search">
           <label><span class="sr-only">Rechercher une œuvre, un auteur ou un genre</span><input id="gipsy-query" type="search" placeholder="Rechercher une œuvre, un auteur ou un genre" maxlength="100" autocomplete="off"></label>
@@ -240,7 +246,7 @@
       </section>
       <footer class="credits" aria-labelledby="credits-title">
         <h2 id="credits-title">À propos</h2>
-        <p>Veille sur les fictions en ligne, dans le cadre du projet Mediawan × Albert School.</p>
+        <p>Veille culturelle pour le projet Mediawan × Albert School.</p>
         <!-- TODO: promotion -->
         <!-- TODO: noms de l'équipe -->
       </footer>

@@ -126,18 +126,47 @@ export function fictionCurves(work,asOf,weeks) {
     const source='reading-'+index;
     const model=nativeMeasure(series,asOf,weeks);
     return {
-      series:{source,label:platformLabels[series.platform]+' · '+metricLabels[series.metric],
+      series:{source,groupKey:[series.platform,series.metric,series.scope].join('|'),basis:'audience',label:platformLabels[series.platform]+' · '+metricLabels[series.metric],
         unit:metricLabels[series.metric]+' par semaine',cadence:'weekly',url:series.url,points:weeklyCounts(series,asOf)},
       model:model?{source,valid:true,fitted:model.fitted}:null
     };
   });
   if(work.series?.source==='wikipedia') {
     const source='wiki-attention', model=modelSeries(work.series,asOf,weeks);
-    curves.push({series:{source,label:'Wikipédia · attention',unit:'Consultations par semaine',cadence:'weekly',
+    curves.push({series:{source,groupKey:'wikimedia|en|pageviews',basis:'wikipedia',label:'Wikipédia · attention',unit:'Consultations par semaine',cadence:'weekly',
       url:work.series.url,points:weekly(pointsOf(work.series,asOf),asOf)},
       model:model.valid?{source,valid:true,fitted:model.fitted}:null});
   }
   return curves;
+}
+
+export function fictionSubgenreCurves(works,asOf,weeks,basis='any') {
+  const groups=new Map();
+  for(const work of works) for(const {series} of fictionCurves(work,asOf,weeks)) {
+    if(basis!=='any'&&series.basis!==basis)continue;
+    const records=pointsOf(series,asOf);
+    // Compare the same set of works over identical complete weeks.
+    for(let end=records.length-1;end>=weeks-1;end--) {
+      const last=records[end][0];
+      if(timestamp(asOf)-timestamp(last)>14*DAY)break;
+      const points=records.slice(end-weeks+1,end+1);
+      if(points.some(([day],index)=>index&&timestamp(day)-timestamp(points[index-1][0])!==7*DAY))continue;
+      const key=series.groupKey, candidates=groups.get(key)||new Map();
+      const members=candidates.get(last)||new Map();
+      members.set(adaptationWorkId(work),{work,points,series});
+      candidates.set(last,members);
+      groups.set(key,candidates);
+    }
+  }
+  return [...groups].flatMap(([key,candidates])=>{
+    const [end,members]=[...candidates].sort(([dateA,a],[dateB,b])=>b.size-a.size||dateB.localeCompare(dateA))[0];
+    const records=[...members.values()], first=records[0].series;
+    const points=records[0].points.map(([day],index)=>[day,records.reduce((total,row)=>total+row.points[index][1],0)]);
+    const model=fit(points);
+    if(!model)return [];
+    return [{key,asOf:end,covered:records.length,total:works.length,works:records.map(row=>({title:row.work.title,url:row.series.url||row.work.source})),
+      series:{...first,points},model:{...model,source:first.source,valid:true}}];
+  }).sort((a,b)=>Number(b.series.basis==='audience')-Number(a.series.basis==='audience')||b.covered-a.covered||a.key.localeCompare(b.key));
 }
 
 export function canonicalFictionLabels(items) {

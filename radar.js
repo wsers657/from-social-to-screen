@@ -17,7 +17,8 @@ export function initializeRadar() {
   const searchUI=initializeYouTubeSearch();
   const trendsUI=initializeGoogleTrends();
   const crossUI=initializeCrossSearch({onStored:loadWorkspace,canEvaluate:()=>state.connections.can_manage===true&&state.connections.deepseek?.present===true});
-  initializeGipsy();
+  let fictionTotal=null;
+  initializeGipsy({onCatalog:total=>{fictionTotal=total;renderTypes();}});
   const toolbar=$('radar-query').closest('.radar-toolbar');
   const filterControls=[...toolbar.querySelectorAll('[data-filter-for]')];
   const filterMenus=filterControls.filter(control=>control.matches('details'));
@@ -117,6 +118,40 @@ export function initializeRadar() {
     if(source==='youtube')await loadConnections();
     return result;
   }
+  function renderTypes() {
+    const categories=[...Map.groupBy(state.seed?.subjects||[],subject=>subject.category)]
+      .sort(([a],[b])=>a==='Jeu vidéo'?-1:b==='Jeu vidéo'?1:a.localeCompare(b,'fr'));
+    if(!categories.length)return;
+    const items=categories.map(([category,subjects])=>({
+      name:category==='Jeu vidéo'?'Jeux vidéo':category,
+      description:plural(subjects.length,'sujet suivi','sujets suivis'),
+      href:'#radar/'+encodeURIComponent(category)
+    }));
+    items.splice(items[0]?.name==='Jeux vidéo'?1:0,0,{
+      name:'Fiction',
+      description:fictionTotal===null?'Sous-genres, courbes et œuvres étudiées':
+        plural(fictionTotal,'œuvre recensée','œuvres recensées'),
+      href:'#fictions'
+    });
+    $('trend-types').innerHTML=items.map(({name,description,href})=>`<a class="fiction-card type-card${href==='#fictions'?' type-card--fiction':''}" href="${esc(href)}">
+      <span class="fiction-card-heading"><strong>${esc(name)}</strong><span aria-hidden="true">↗</span></span>
+      <span class="muted small">${esc(description)}</span>${href==='#fictions'?'<span class="fiction-genre-count">Étude des sous-genres</span>':''}</a>`).join('');
+  }
+
+  function applyCategoryRoute() {
+    const [route,encoded]=location.hash.slice(1).split('/');
+    if(route!=='radar'||!state.seed)return;
+    let category='';
+    try {category=encoded?decodeURIComponent(encoded):'';} catch {}
+    const select=$('radar-category');
+    if(encoded) {
+      $('radar-query').value='';$('radar-source').value='';$('radar-level').value='';
+    }
+    select.value=[...select.options].some(option=>option.value===category)?category:'';
+    if(encoded&&state.tab!=='tracked')$('tab-tracked').click();
+    else render();
+  }
+
   function resetFilters() {
     $('radar-query').value='';$('radar-category').value='';$('radar-source').value='';$('radar-level').value='';
     $('discovery-status').value='';$('discovery-domain').value='';render();
@@ -166,7 +201,8 @@ export function initializeRadar() {
     }).join(''):empty('Aucun sujet enregistré.','Ajoutez à votre veille les sujets que vous voulez retrouver.','<a class="secondary-button" href="#radar">Explorer le radar</a>');
   }
   function renderLead() {
-    const subject=state.items.find(item=>item.alert);
+    const category=$('radar-category').value;
+    const subject=state.items.find(item=>item.alert&&(!category||item.category===category));
     const panel=$('lead-story');
     panel.hidden=!subject;
     if(!subject)return;
@@ -219,7 +255,7 @@ export function initializeRadar() {
     try {
       const response=await fetch('./radar.json',{cache:'no-store'});if(!response.ok)throw Error('Le jeu d’observations est indisponible.');
       const data=await response.json();if(data.schema!==1||data.simulated!==false||!Array.isArray(data.subjects))throw Error('Le format des relevés est incompatible.');
-      state.seed=data;state.loading=false;mergeData();render();
+      state.seed=data;state.loading=false;mergeData();render();renderTypes();applyCategoryRoute();
     } catch(error){$('data-error').textContent=error.message+' Utilisez « Recharger les données » pour réessayer.';$('data-error').hidden=false;$('data-caption').textContent='Observations non chargées.';}
     finally {$('reload-data').disabled=false;}
   }
@@ -230,6 +266,7 @@ export function initializeRadar() {
   }
   for(const id of ['radar-query','radar-category','radar-source','radar-level','discovery-known','discovery-status','discovery-domain'])$(id).addEventListener('input',render);
   $('model-window').addEventListener('change',()=>{mergeData();render();});
+  window.addEventListener('hashchange',applyCategoryRoute);
   const tabs=['tracked','cross','discovery','search','trends'];
   for(const tab of tabs)$('tab-'+tab).addEventListener('click',()=>{
     state.tab=tab;
