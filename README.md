@@ -1463,5 +1463,8 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Vérification** migration appliquée et compte existant associé via son UUID.
   Tests PostgreSQL et API vérifient l’accès privé, les refus membre et la collecte
   membre avec une clé partagée sur réponses de test. Fonction Radar v7 active.
+  Les fichiers du déploiement `37b3e0c` correspondent à l’export. Le parcours
+  visiteur, membre et admin passe sur l’URL publique avec sessions de test isolées.
+  Le contrôle Supabase confirme l’attribution et les droits des RPC privées.
 - **Limites** accès fournisseur à valider avec les clés de l’administrateur. Les
   anciens réglages personnels restent préservés en base et sont ignorés par le radar.
