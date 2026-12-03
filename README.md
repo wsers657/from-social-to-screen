@@ -65,7 +65,7 @@ serveur et n’exposer au client que leur présence et le résultat des appels.
 
 ### Identité visuelle
 
-Les empattements de Fraunces rappellent les titres d’un magazine culturel.
+Schibsted Grotesk donne un tracé plus net aux titres et s’accorde avec DM Sans.
 DM Sans garde les tableaux et les textes lisibles à petite taille. Le bleu
 cathodique marque les actions et les signaux éditoriaux. Les fonds ivoire et
 indigo ardoise séparent le fond de page, les panneaux et les surfaces surélevées.
@@ -213,8 +213,8 @@ python -m http.server 8765 --bind 127.0.0.1 --directory output/pages
 Ouvrir http://127.0.0.1:8765. `python backend/app.py` permet aussi un aperçu
 local direct. Utiliser `8766` si le premier port est pris. Les comptes et
 collectes utilisent le projet Supabase existant et demandent Internet. Les
-polices Fraunces et DM Sans sont chargées depuis Google Fonts. Georgia et Arial
-assurent respectivement le rendu de secours des titres et du texte.
+polices Schibsted Grotesk et DM Sans sont chargées depuis Google Fonts. Les
+titres utilisent DM Sans en secours. Arial est le secours commun.
 
 Parcours de démonstration :
 
@@ -1593,3 +1593,16 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Limites** les parcours de connexion, de création de compte et de déconnexion
   utilisent des réponses de contrôle. Les mesures du radar sont celles de
   l’instantané public du 2 décembre. Aucun quota fournisseur consommé.
+
+### 03/12/2026 — Titres en Schibsted Grotesk
+
+- **Fichiers** `frontend/index.html`, `frontend/styles.css` et README.
+- **Raison** rapprocher les titres du dessin de DM Sans. Le titre principal est
+  en 800 et plafonne à 3,5 rem. Le sujet à la une et la marque sont en 700.
+  Le taux à la une est en 800 et les indicateurs en 700, en chiffres tabulaires.
+- **Vérification** Edge charge Schibsted Grotesk en 700 et 800 et DM Sans pour
+  le texte, les boutons et le tableau. Aucun débordement à 390, 1 280 et
+  1 440 px ni erreur de console. La recherche dans les fichiers suivis ne
+  retrouve aucune référence à l’ancienne police. Captures du haut du Radar
+  à 1 440 px dans `output/radar-schibsted-{avant,apres}-{clair,sombre}-bureau.png`.
+- **Limite** le chargement des polices web dépend de Google Fonts.
