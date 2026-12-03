@@ -83,6 +83,7 @@
               <button class="secondary-button" id="cross-submit" type="submit">Rechercher sur toutes les sources</button>
               <button class="text-button" id="cross-refresh" type="button" disabled>Actualiser les sources</button>
             </form>
+            <label id="cross-editorial-label" class="cross-editorial" hidden><input id="cross-editorial" type="checkbox" form="cross-form" disabled> Afficher uniquement les contenus pertinents pour Mediawan</label>
             <label class="cross-history" id="cross-history-label" hidden>Recherches enregistrées<select id="cross-history"></select></label>
             <p class="muted small" id="cross-status" role="status"></p>
             <div class="cross-results" id="cross-results" hidden></div>
@@ -139,6 +140,16 @@
             </form>
             <button class="text-button danger" type="button" data-remove-provider="twitch">Retirer les identifiants</button>
             <a class="source-doc" href="https://dev.twitch.tv/docs/api/reference/" target="_blank" rel="noopener noreferrer">Documentation de la source</a>
+          </article>
+          <article class="panel connector">
+            <div class="source-name"><span class="source-mark">D</span><div><h2>DeepSeek</h2><span class="source-mode" id="deepseek-state">Clé à renseigner</span></div></div>
+            <p>Évalue les contenus publics collectés pour sélectionner des pistes de production, de distribution ou de diffusion pour Mediawan. Les titres et extraits évalués sont envoyés à DeepSeek.</p>
+            <form id="deepseek-config" method="post">
+              <label>Clé API DeepSeek<input id="deepseek-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required></label>
+              <div class="button-row"><button class="secondary-button" type="submit">Enregistrer la clé</button><button class="secondary-button" type="button" data-test-provider="deepseek">Vérifier la clé et le solde</button></div>
+            </form>
+            <button class="text-button danger" type="button" data-remove-provider="deepseek">Retirer la clé</button>
+            <a class="source-doc" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">Créer une clé API DeepSeek</a>
           </article>
         </div>
         <details class="panel"><summary>Copies de collecte conservées</summary><p class="muted small">Retrouvez, exportez ou retirez les collectes de votre compte.</p><div id="stored-collections" class="table-scroll"></div></details>

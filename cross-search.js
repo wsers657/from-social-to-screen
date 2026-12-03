@@ -64,15 +64,23 @@ function twitchCard(source,query) {
     <p>${link(searchURL,'Explorer ce sujet sur Twitch')}</p></article>`;
 }
 
-export function initializeCrossSearch({onStored}) {
+function editorialCard(editorial) {
+  const labels={production:'Production',distribution:'Distribution et licences',diffusion:'Diffusion'};
+  const status=editorial.message||(editorial.status==='running'?'Une évaluation est déjà en cours. Relancez la recherche pour retrouver son résultat.':editorial.status==='empty'?'Aucun contenu exploitable n’a été collecté sur ce sujet.':editorial.matches.length?'Contenus retenus par DeepSeek.':'Aucun contenu pertinent pour Mediawan dans les preuves collectées.');
+  const cards=(editorial.matches||[]).map(item=>`<article><h4>${link(item.url,item.title)}</h4><p class="muted small">${esc(item.source)} · ${link(item.reference,labels[item.activity])}</p><p>${esc(item.reason)}</p></article>`).join('');
+  return `<div><h3>Pertinence Mediawan</h3><p class="muted">${esc(status)}</p></div>${cards}`;
+}
+
+export function initializeCrossSearch({onStored,canEvaluate}) {
   const panel=$('cross-panel'),form=$('cross-form'),input=$('cross-query'),history=$('cross-history');
-  const status=$('cross-status'),results=$('cross-results'),submit=$('cross-submit'),refresh=$('cross-refresh');
+  const status=$('cross-status'),results=$('cross-results'),submit=$('cross-submit'),refresh=$('cross-refresh'),editorial=$('cross-editorial');
   let current='',generation=0,busy=false;
 
   function setBusy(value) {
     busy=value;
     form.setAttribute('aria-busy',String(value));
     input.disabled=submit.disabled=history.disabled=value;
+    editorial.disabled=value||!canEvaluate();
     refresh.disabled=value||!current;
   }
   async function loadHistory() {
@@ -91,20 +99,24 @@ export function initializeCrossSearch({onStored}) {
     input.value=term;
     if(!currentUser)return;
     const version=generation;
+    const evaluate=canEvaluate()&&editorial.checked;
     setBusy(true);
-    status.textContent=force?'Actualisation des sources…':'Recherche en cours et vérification des relevés enregistrés…';
+    status.textContent=evaluate?'Recherche des contenus et évaluation pour Mediawan…':force?'Actualisation des sources…':'Recherche en cours et vérification des relevés enregistrés…';
     try {
       const [result,feed]=await Promise.all([
-        radarRequest('cross-search',{query:term,refresh:force}),
-        loadPublicTrends(force).catch(()=>null)
+        radarRequest('cross-search',{query:term,refresh:force,evaluate}),
+        evaluate?null:loadPublicTrends(force).catch(()=>null)
       ]);
       if(version!==generation)return;
       current=result.query;
       input.value=current;
-      results.innerHTML=`<h3>${esc(current)}</h3>${wikipediaCard(result.wikipedia)}${youtubeCard(result.youtube)}${orianeCard(result.oriane)}${twitchCard(result.twitch||{message:'Connecteur Twitch en cours de mise à jour.'},current)}${googleCard(result,feed,term)}`;
+      const content=evaluate?editorialCard(result.editorial||{status:'unavailable',message:'L’évaluation est indisponible sur ce serveur.'}):
+        wikipediaCard(result.wikipedia)+youtubeCard(result.youtube)+orianeCard(result.oriane)+twitchCard(result.twitch||{message:'Connecteur Twitch en cours de mise à jour.'},current)+googleCard(result,feed,term);
+      results.innerHTML=`<h3>${esc(current)}</h3>${content}`;
       results.hidden=false;
       status.textContent=result.saveError?'Résultats disponibles. '+result.saveError:result.saved?'Recherche conservée dans votre compte.':'Signaux et relevés disponibles par source.';
-      if(result.saved){loadHistory();onStored();}
+      if(result.saved)loadHistory();
+      if(result.saved||result.editorial?.status==='evaluated')onStored();
     } catch(error) {
       if(version===generation)status.textContent=error.message;
     } finally {if(version===generation)setBusy(false);}
@@ -116,6 +128,7 @@ export function initializeCrossSearch({onStored}) {
   document.addEventListener('accountchange',()=>{
     generation++;
     current='';
+    editorial.checked=false;
     setBusy(false);
     input.value=history.textContent=status.textContent=results.textContent='';
     results.hidden=$('cross-history-label').hidden=true;
