@@ -1551,7 +1551,9 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   Le clavier active les vues, la fiche et le menu mobile. Échap ferme les fenêtres.
   Les filtres, le CSV et le bilan rétrospectif répondent. Les deux thèmes et la
   préférence de mouvement réduit passent, sans erreur de console. Largeurs
-  contrôlées : 320, 390, 760, 761 et 1 440 px.
+  contrôlées : 320, 390, 760, 761 et 1 440 px. Le même parcours passe sur
+  le site publié au commit Pages `41dd85e`. Les 16 fichiers publics correspondent
+  à l’export. La suite de 56 tests Python et le test JavaScript du modèle passent.
 - **Contrastes** les couples principaux de texte mesurés dépassent 5,93:1 en clair
   et 6,31:1 en sombre, aux arrondis près. Les bordures de champs et indicateurs de
   focus mesurés dépassent 3:1. [Critères WCAG](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
