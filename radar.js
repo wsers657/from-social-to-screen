@@ -7,6 +7,7 @@ import {initializeConnections} from './connections.js';
 import {initializeYouTubeSearch} from './youtube-search.js';
 import {initializeGoogleTrends} from './google-trends.js';
 import {initializeCrossSearch} from './cross-search.js';
+import {initializeGipsy} from './gipsy.js';
 const blank=()=>({state:{saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}},revision:0,updated_at:null});
 export function initializeRadar() {
   const state={seed:null,workspace:blank(),connections:{},subjects:[],series:{},items:[],discovery:[],asOf:date(Date.now()),tab:'tracked',filtered:[],loading:true,privateLoaded:false,bulk:false,stop:false};
@@ -16,6 +17,7 @@ export function initializeRadar() {
   const searchUI=initializeYouTubeSearch();
   const trendsUI=initializeGoogleTrends();
   const crossUI=initializeCrossSearch({onStored:loadWorkspace,canEvaluate:()=>state.connections.can_manage===true&&state.connections.deepseek?.present===true});
+  const gipsyUI=initializeGipsy();
   const toolbar=$('radar-query').closest('.radar-toolbar');
   const filterControls=[...toolbar.querySelectorAll('[data-filter-for]')];
   const filterMenus=filterControls.filter(control=>control.matches('details'));
@@ -228,7 +230,7 @@ export function initializeRadar() {
   }
   for(const id of ['radar-query','radar-category','radar-source','radar-level','discovery-known','discovery-status','discovery-domain'])$(id).addEventListener('input',render);
   $('model-window').addEventListener('change',()=>{mergeData();render();});
-  const tabs=['tracked','cross','discovery','search','trends'];
+  const tabs=['tracked','cross','gipsy','discovery','search','trends'];
   for(const tab of tabs)$('tab-'+tab).addEventListener('click',()=>{
     state.tab=tab;
     for(const name of tabs) {
@@ -238,6 +240,7 @@ export function initializeRadar() {
     toolbar.hidden=!['tracked','discovery'].includes(tab);
     $('export-radar').hidden=toolbar.hidden;
     if(tab==='cross')crossUI.open();
+    if(tab==='gipsy')gipsyUI.open();
     if(tab==='search')searchUI.open();
     if(tab==='trends')trendsUI.open();
     render();

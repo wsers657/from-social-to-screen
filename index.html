@@ -50,7 +50,7 @@
           <div><dt>Pistes à creuser</dt><dd id="metric-candidates">—</dd></div>
           <div><dt>Relevés disponibles</dt><dd id="metric-measures">—</dd></div>
         </dl>
-        <div class="tabs-and-export"><div class="view-tabs" aria-label="Vue du radar"><button id="tab-tracked" type="button" aria-pressed="true">Sujets suivis</button><button id="tab-cross" type="button" aria-pressed="false">Recherche croisée</button><button id="tab-discovery" type="button" aria-pressed="false">Découverte</button><button id="tab-search" type="button" aria-pressed="false">Recherche YouTube</button><button id="tab-trends" type="button" aria-pressed="false">Google Trends</button></div><button class="text-button" id="export-radar" type="button" disabled>Exporter les résultats</button></div>
+        <div class="tabs-and-export"><div class="view-tabs" aria-label="Vue du radar"><button id="tab-tracked" type="button" aria-pressed="true">Sujets suivis</button><button id="tab-cross" type="button" aria-pressed="false">Recherche croisée</button><button id="tab-gipsy" type="button" aria-pressed="false">Gipsy</button><button id="tab-discovery" type="button" aria-pressed="false">Découverte</button><button id="tab-search" type="button" aria-pressed="false">Recherche YouTube</button><button id="tab-trends" type="button" aria-pressed="false">Google Trends</button></div><button class="text-button" id="export-radar" type="button" disabled>Exporter les résultats</button></div>
         <div class="radar-toolbar">
           <label class="search-label"><span class="sr-only">Rechercher dans le radar</span><input id="radar-query" type="search" placeholder="Filtrer les sujets et mots-clés…" autocomplete="off"></label>
           <label class="filter-native">Catégorie<select id="radar-category"><option value="">Toutes</option></select></label>
@@ -82,6 +82,23 @@
             <label class="cross-history" id="cross-history-label" hidden>Recherches enregistrées<select id="cross-history"></select></label>
             <p class="muted small" id="cross-status" role="status"></p>
             <div class="cross-results" id="cross-results" hidden></div>
+          </div>
+        </section>
+        <section class="panel" id="gipsy-panel" aria-labelledby="gipsy-title" hidden>
+          <div class="panel-heading"><div><h2 id="gipsy-title">Gipsy</h2><p class="muted">Explorez les récits originaux et leurs pistes d’adaptation.</p></div></div>
+          <p class="notice" id="gipsy-guest">Connectez-vous pour chercher des œuvres et conserver vos relevés. <a href="#account">Ouvrir Compte</a></p>
+          <div id="gipsy-member" hidden>
+            <form id="gipsy-form" class="youtube-search-form" method="post">
+              <label>Genre, sous-genre ou œuvre<input id="gipsy-query" type="search" placeholder="Ex. romance adolescente" maxlength="100"></label>
+              <label>Fenêtre du modèle<select id="gipsy-window"><option value="4">4 semaines</option><option value="6" selected>6 semaines</option><option value="8">8 semaines</option></select></label>
+              <button type="submit" id="gipsy-submit" class="secondary-button">Chercher</button>
+              <button type="button" id="gipsy-refresh" class="text-button" disabled>Actualiser</button>
+            </form>
+            <label id="gipsy-history-label" class="cross-history" hidden>Recherches enregistrées<select id="gipsy-history"></select></label>
+            <label>Sélection<select id="gipsy-mode"><option value="candidates">Pistes à vérifier</option><option value="adapted">Adaptations confirmées ou annoncées</option><option value="all">Toutes les œuvres</option></select></label>
+            <p class="muted small">Le score mesure l’évolution des consultations Wikipédia du genre sur la fenêtre choisie. Les preuves et compteurs des œuvres sont affichés séparément. Toute piste exige une vérification des droits.</p>
+            <p class="muted small" id="gipsy-status" role="status">Laissez le champ vide pour explorer tous les genres.</p>
+            <div class="gipsy-results" id="gipsy-results"></div>
           </div>
         </section>
         <section class="panel" id="trends-panel" aria-labelledby="trends-title" hidden>
@@ -145,6 +162,16 @@
             </form>
             <button class="text-button danger" type="button" data-remove-provider="deepseek">Retirer la clé</button>
             <a class="source-doc" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">Créer une clé API DeepSeek</a>
+          </article>
+          <article class="panel connector">
+            <div class="source-name"><span class="source-mark">P</span><div><h2>Perplexity</h2><span class="source-mode" id="perplexity-state">Clé à renseigner</span></div></div>
+            <p>Étend la recherche Gipsy aux récits publics et aux sources sur les adaptations.</p>
+            <form id="perplexity-config" method="post">
+              <label>Clé API Perplexity<input id="perplexity-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required></label>
+              <div class="button-row"><button class="secondary-button" type="submit">Enregistrer la clé</button><button class="secondary-button" type="button" data-test-provider="perplexity">Tester l’accès</button></div>
+            </form>
+            <button class="text-button danger" type="button" data-remove-provider="perplexity">Retirer la clé</button>
+            <a class="source-doc" href="https://docs.perplexity.ai/docs/search/quickstart" target="_blank" rel="noopener noreferrer">Documentation de l’API</a>
           </article>
         </div>
         <details class="panel"><summary>Copies de collecte conservées</summary><p class="muted small">Retrouvez, exportez ou retirez les collectes de votre compte.</p><div id="stored-collections" class="table-scroll"></div></details>
