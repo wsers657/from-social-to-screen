@@ -13,7 +13,10 @@ export function chartMarkup(series,models,{days=365,normalized=true,asOf}={}) {
     const scale=normalized?100/mean:1;
     lines.push({source:item.source,name:SOURCES[item.source],color:colors[item.source],points:points.map(([d,v])=>[d,v*scale]),dashed:false,step:item.cadence==='weekly'?7:1});
     const model=models.find(m=>m.source===item.source);
-    if(model?.valid)lines.push({source:item.source,name:SOURCES[item.source]+' · ajustement',color:colors[item.source],points:model.fitted.filter(([d])=>timestamp(d)>=start).map(([d,v])=>[d,v*scale]),dashed:true,step:item.source==='wikipedia'||item.cadence==='weekly'?7:1});
+    // Wikipédia est ajusté sur des sommes de sept jours : ramener cette courbe
+    // en moyenne quotidienne pour la comparer aux observations quotidiennes.
+    const modelScale=scale/(item.source==='wikipedia'?7:1);
+    if(model?.valid)lines.push({source:item.source,name:SOURCES[item.source]+' · ajustement',color:colors[item.source],points:model.fitted.filter(([d])=>timestamp(d)>=start).map(([d,v])=>[d,v*modelScale]),dashed:true,step:item.source==='wikipedia'||item.cadence==='weekly'?7:1});
   }
   const all=lines.flatMap(l=>l.points);
   if(!all.length)return '<div class="empty"><p>Aucune mesure disponible dans cette période.</p></div>';
@@ -30,7 +33,7 @@ export function chartMarkup(series,models,{days=365,normalized=true,asOf}={}) {
     graphic+=`<path class="${line.dashed?'chart-fit':'chart-observed'}" stroke="${line.color}" d="${path}"/>`;
     if(!line.dashed)graphic+=line.points.map(([d,v])=>`<circle cx="${X(d)}" cy="${Y(v)}" r="${line.points.length>60?1.5:3}" fill="${line.color}"><title>${esc(line.name)} · ${esc(d)} : ${esc(fmt(v))}${normalized?' (base 100)':''}</title></circle>`).join('');
   }
-  return `<div class="chart-legend">${lines.filter(l=>!l.dashed).map(l=>`<span><i class="legend-${l.source}"></i>${esc(l.name)}</span>`).join('')}<span>Pointillé : modèle ajusté</span></div><svg class="chart-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution des mesures du ${esc(date(xMin))} au ${esc(date(xMax))}. Les valeurs exactes sont dans le tableau.">${graphic}</svg><p class="muted small">${normalized?'Base 100 = moyenne disponible de chaque série ; ces indices ne sont pas additionnés.':'Valeurs brutes de la source sélectionnée.'} Un ajustement est calculé, jamais observé.</p>`;
+  return `<div class="chart-legend">${lines.filter(l=>!l.dashed).map(l=>`<span><i class="legend-${l.source}"></i>${esc(l.name)}</span>`).join('')}<span>Pointillé : modèle ajusté</span></div><svg class="chart-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution des mesures du ${esc(date(xMin))} au ${esc(date(xMax))}. Les valeurs exactes sont dans le tableau.">${graphic}</svg><p class="muted small">${normalized?'Base 100 = moyenne disponible de chaque série ; ces indices ne sont pas additionnés.':'Valeurs brutes de la source sélectionnée.'} ${lines.some(l=>l.source==='wikipedia'&&l.dashed)?'Ajustement Wikipédia : total hebdomadaire divisé par sept, exprimé en moyenne quotidienne. ':''}Un ajustement est calculé, jamais observé.</p>`;
 }
 export function observationTable(series,days,asOf) {
   const cutoff=timestamp(asOf)-(days-1)*DAY;
