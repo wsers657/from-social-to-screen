@@ -1586,6 +1586,8 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   de console. Pas de débordement à 320, 390, 760, 761, 960, 1 280 et 1 440 px.
   À 1 280 px, la première ligne mesure 56 px et l’en-tête du tableau reste
   en haut quand la page défile.
+- **Publication** le même parcours passe sur GitHub Pages au commit `dbc5032`.
+  Les empreintes des 16 fichiers publics correspondent à l’export local.
 - **Captures** `output/radar-atelier-{avant,apres}-{clair,sombre}-{bureau,mobile}.png`,
   aux largeurs de 1 440 et 390 px.
 - **Limites** les parcours de connexion, de création de compte et de déconnexion
