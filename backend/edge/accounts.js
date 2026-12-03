@@ -1,5 +1,16 @@
 // Supabase Edge Function en JavaScript, sans dépendance. Clés uniquement dans Deno.env.
 const origins = new Set(['https://wsers657.github.io', 'http://127.0.0.1:8765', 'http://127.0.0.1:8766']);
+const refreshCookie = '__Host-fsts-refresh';
+const cookieDays = 30;
+function cookieHeader(value = '') {
+  return `${refreshCookie}=${encodeURIComponent(value)}; Max-Age=${value ? cookieDays * 86400 : 0}; Path=/; Secure; HttpOnly; SameSite=None; Partitioned`;
+}
+function cookieToken(request) {
+  const prefix = refreshCookie + '=';
+  const value = request.headers.get('Cookie')?.split(';').map(part => part.trim()).find(part => part.startsWith(prefix));
+  try { return value ? decodeURIComponent(value.slice(prefix.length)) : ''; }
+  catch { return ''; }
+}
 class AccountError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
@@ -65,22 +76,36 @@ export async function handle(request) {
   const respond = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
   if (!origins.has(origin)) return respond({ error: 'Origine non autorisée.' }, 403);
   Object.assign(headers, { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Max-Age': '600' });
+    'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Credentials': 'true', 'Access-Control-Max-Age': '600' });
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   const action = new URL(request.url).pathname.split('/').at(-1);
+  let cookieRefresh = false;
+  function signIn(data, persist, status = 200) {
+    const result = sessionResult(data);
+    headers['Set-Cookie'] = cookieHeader(persist ? result.session.refresh_token : '');
+    if (persist) {
+      delete result.session.refresh_token;
+      result.session.remembered = true;
+    }
+    return respond(result, status);
+  }
   try {
     if (request.method === 'GET' && action === 'me') return respond({ user: publicUser(await upstream('/auth/v1/user', { token: bearer(request) })) });
     if (request.method !== 'POST') return respond({ error: 'Route introuvable.' }, 404);
     if (!['login', 'register', 'refresh', 'logout'].includes(action)) return respond({ error: 'Route introuvable.' }, 404);
+    const data = await payload(request);
     if (action === 'logout') {
       await upstream('/auth/v1/logout?scope=local', { body: {}, token: bearer(request) });
+      headers['Set-Cookie'] = cookieHeader();
       return respond({ signed_out: true });
     }
-    const data = await payload(request);
     if (action === 'refresh') {
-      if (typeof data.refresh_token !== 'string' || data.refresh_token.length < 8 || data.refresh_token.length > 2048) throw new AccountError('Votre connexion a expiré.', 401);
-      await throttle(action, data.refresh_token);
-      return respond(sessionResult(await upstream('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: data.refresh_token } })));
+      cookieRefresh = data.remember === true;
+      const refresh_token = cookieRefresh ? cookieToken(request) : data.refresh_token;
+      if (typeof refresh_token !== 'string' || refresh_token.length < 8 || refresh_token.length > 2048) throw new AccountError('Votre connexion a expiré.', 401);
+      await throttle(action, refresh_token);
+      const result = await upstream('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token } });
+      return cookieRefresh ? signIn(result, true) : respond(sessionResult(result));
     }
     const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AccountError('Renseignez une adresse e-mail valide.');
@@ -93,9 +118,10 @@ export async function handle(request) {
       await upstream('/auth/v1/admin/users', { body: { email, password: data.password,
         email_confirm: true, user_metadata: { name } } });
     }
-    const result = sessionResult(await upstream('/auth/v1/token?grant_type=password', { body: { email, password: data.password } }));
-    return respond(result, action === 'register' ? 201 : 200);
+    const result = await upstream('/auth/v1/token?grant_type=password', { body: { email, password: data.password } });
+    return signIn(result, data.remember === true, action === 'register' ? 201 : 200);
   } catch (error) {
+    if (error.status === 401 && (cookieRefresh || action === 'logout')) headers['Set-Cookie'] = cookieHeader();
     return respond({ error: error instanceof AccountError ? error.message : 'Le service de compte est indisponible. Réessayez.' }, error instanceof AccountError ? error.status : 503);
   }
 }

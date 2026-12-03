@@ -97,8 +97,9 @@ pentes, le R², les alertes et les candidats sont des résultats d’analyse dé
   promotion vers le suivi personnel et ajout libre de sujets Usage/Format.
 - **Ma veille** : décisions, analyses, étiquettes, propositions de rapprochement à
   valider et associations enregistrées en ligne, isolées par compte.
-- **Compte** : inscription, connexion, renouvellement, restauration d’onglet et
-  déconnexion réellement vérifiés ; aucune validation de boîte e-mail actuellement.
+- **Compte** : inscription, connexion, renouvellement et déconnexion vérifiés.
+  L’option « Rester connecté sur cet appareil » permet de revenir après fermeture
+  du navigateur. Les adresses e-mail ne sont pas vérifiées par envoi de message.
 - **Wikipédia** : API publique vérifiée en ligne ; collecte à la demande d’un sujet ou
   du classement. Historique initial commun, nouvelles observations privées.
 - **YouTube et Oriane** : connecteurs serveur implémentés ; **clés absentes**. Saisie,
@@ -298,10 +299,13 @@ captures de base vide restent historiques.
 - Inscription immédiate : nom de 2 à 80 caractères, e-mail, mot de passe de 12 à 128
   caractères. L’adresse est auto-confirmée techniquement, **sans vérification de boîte mail**.
   Le formulaire le précise. Aucun e-mail de test ou de validation n’est envoyé.
-- La session utilisateur est stockée dans l’onglet et son identité relue dans Auth.
-  La déconnexion révoque le renouvellement de cette session ; un JWT déjà émis reste
-  valide jusqu’à son expiration native. Ne pas réutiliser ce JWT comme preuve de
-  révocation immédiate pour de futures actions sensibles.
+- L’identité est vérifiée auprès d’Auth. L’option « Rester connecté sur cet appareil »
+  place le jeton de renouvellement dans un cookie partitionné `Secure` et `HttpOnly`,
+  valable 30 jours et renouvelé lorsqu’il est utilisé. Le navigateur doit permettre
+  ce cookie. Le stockage persistant du site ne reçoit qu’un repère non secret.
+  Sans cette option, la session reste limitée à l’onglet. La déconnexion efface
+  le cookie et révoque le renouvellement. Un jeton d’accès déjà émis reste valide
+  jusqu’à son expiration native.
 - Limites persistantes : par empreinte salée et globalement ; 3 inscriptions/adresse/15 min,
   30/h au total, 20 connexions/adresse/15 min et 600/h au total. Les limites sont
   des protections de ce prototype, pas des quotas contractuels du fournisseur.
@@ -1423,3 +1427,15 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Limites** Google Trends reste inactif en attente d’un accès API direct. Le
   corpus initial vérifié sert d’historique. Les modules anciens et les données
   privées en base sont préservés.
+
+### 03/12/2026 — Session persistante sur appareil de confiance
+
+- **Fichiers** formulaire Compte, contrôleur JavaScript, styles, fonction Accounts
+  et tests de ses réponses.
+- **Raison** permettre la reprise de session après fermeture du navigateur. L’option
+  « Rester connecté sur cet appareil » est proposée à la connexion et à l’inscription.
+- **Vérification** tests de la session standard, du cookie HttpOnly avec rotation,
+  des origines autorisées et du retrait du cookie à la déconnexion. Contrôle du
+  déploiement et du navigateur à compléter.
+- **Limite** le navigateur doit accepter les cookies partitionnés. L’option repose
+  sur un cookie de 30 jours et ne stocke aucun mot de passe.

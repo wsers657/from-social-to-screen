@@ -1,12 +1,28 @@
 // Identifiants de projet publics uniquement dans index.html ; aucune clé API côté navigateur.
 const base = document.querySelector('meta[name="account-api"]').content;
 const storageKey = 'fsts-account-session';
+const deviceKey = 'fsts-remember-device';
 const $ = id => document.getElementById(id);
 let mode = 'login';
 let session = null;
 export let currentUser = null;
 let refreshTimer;
 let renewing;
+let restoring;
+let generation = 0;
+
+function deviceMarker() {
+  try { return localStorage.getItem(deviceKey); } catch { return null; }
+}
+function markDevice(value) {
+  try {
+    if (value) localStorage.setItem(deviceKey, value);
+    else localStorage.removeItem(deviceKey);
+  } catch { /* L’onglet reste utilisable quand le stockage est bloqué. */ }
+}
+function withCookieLock(callback) {
+  return navigator.locks ? navigator.locks.request('fsts-account-cookie', callback) : callback();
+}
 
 function message(text = '', error = false) {
   $('auth-status').hidden = error || !text;
@@ -39,7 +55,7 @@ async function call(action, body, token, endpoint = base) {
   try {
     response = await fetch(`${endpoint}/${action}`, {
       method: body === undefined ? 'GET' : 'POST',
-      credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+      credentials: endpoint === base && body !== undefined ? 'include' : 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
       headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(endpoint === base ? 20000 : 75000),
@@ -62,7 +78,7 @@ function remember(value) {
     else sessionStorage.removeItem(storageKey);
   } catch { /* Une session en mémoire reste utilisable si le stockage d'onglet est bloqué. */ }
   clearTimeout(refreshTimer);
-  if (session) refreshTimer = setTimeout(() => restore(), Math.max(30000, session.expires_at * 1000 - Date.now() - 60000));
+  if (session) refreshTimer = setTimeout(restore, Math.max(30000, session.expires_at * 1000 - Date.now() - 60000));
 }
 
 function showUser(user) {
@@ -76,37 +92,66 @@ function showUser(user) {
   if (changed) document.dispatchEvent(new CustomEvent('accountchange', { detail: { user: currentUser } }));
 }
 
-function accept(result) {
+function validSession(data) {
+  return Boolean(data?.access_token && (data.remembered === true || data.refresh_token) && Number.isFinite(data.expires_at));
+}
+
+function clearSession(clearMarker = true) {
+  generation++;
+  if (clearMarker && (session?.remembered || !session)) markDevice(null);
+  remember(null);
+  showUser(null);
+}
+
+function accept(result, newLogin = false) {
   const data = result.session;
-  if (!data?.access_token || !data?.refresh_token || !Number.isFinite(data.expires_at) || !result.user?.id) throw new Error('La connexion n’a pas pu être vérifiée. Réessayez.');
-  remember(data);
+  if (!validSession(data) || !result.user?.id) throw new Error('La connexion n’a pas pu être vérifiée. Réessayez.');
+  if (newLogin) markDevice(data.remembered ? crypto.randomUUID() : null);
+  remember(data.remembered ? { ...data, device: deviceMarker() } : data);
   showUser(result.user);
   $('auth-form').reset();
 }
 
 async function renew() {
-  if (!renewing) {
-    renewing = call('refresh', { refresh_token: session.refresh_token }).then(result => { accept(result); return result; }).finally(() => { renewing = null; });
-  }
-  return renewing;
+  const version = generation;
+  if (renewing?.version === version) return renewing.promise;
+  const persist = session?.remembered || (!session && Boolean(deviceMarker()));
+  const request = async () => {
+    if (generation !== version) throw new Error('La session active a changé.');
+    const body = persist ? { remember: true } : { refresh_token: session?.refresh_token };
+    const result = await call('refresh', body);
+    if (generation !== version) throw new Error('La session active a changé.');
+    accept(result);
+  };
+  const promise = (persist ? withCookieLock(request) : request()).finally(() => {
+    if (renewing?.version === version) renewing = null;
+  });
+  renewing = {version, promise};
+  return promise;
 }
 
 async function restore() {
-  if (!session) return;
+  if ((!session && !deviceMarker()) || restoring === generation) return;
+  const version = generation;
+  restoring = version;
   message('Vérification de votre connexion…');
   busy(true);
   try {
-    if (session.expires_at * 1000 < Date.now() + 60000) await renew();
+    if (!session || session.expires_at * 1000 < Date.now() + 60000) await renew();
     else {
       const result = await call('me', undefined, session.access_token);
+      if (version !== generation) return;
       showUser(result.user);
       remember(session);
     }
     message();
   } catch (error) {
-    if (error.status === 401) { remember(null); showUser(null); }
+    if (version !== generation) return;
+    if (error.status === 401) clearSession();
     message(error.message, true);
-  } finally { busy(false); }
+  } finally {
+    if (restoring === version) { restoring = null; busy(false); }
+  }
 }
 
 export function initializeAccount() {
@@ -130,11 +175,15 @@ export function initializeAccount() {
       return;
     }
     const action = mode;
-    const payload = { email: $('auth-email').value.trim(), password: $('auth-password').value };
+    const payload = { email: $('auth-email').value.trim(), password: $('auth-password').value, remember: $('auth-remember').checked };
     if (action === 'register') payload.name = $('auth-name').value.trim();
     busy(true); message(action === 'register' ? 'Création de votre compte…' : 'Connexion…');
     try {
-      accept(await call(action, payload));
+      const version = ++generation;
+      await withCookieLock(async () => {
+        const result = await call(action, payload);
+        if (version === generation) accept(result, true);
+      });
       message(action === 'register' ? 'Votre compte a été créé.' : 'Vous êtes connecté.');
     } catch (error) { message(error.message, true); }
     finally { busy(false); }
@@ -143,21 +192,27 @@ export function initializeAccount() {
     busy(true); message('Déconnexion…');
     try {
       if (session.expires_at * 1000 < Date.now() + 60000) await renew();
-      await call('logout', {}, session.access_token);
-      remember(null); showUser(null); setMode('login');
+      await withCookieLock(() => call('logout', {}, session.access_token));
+      clearSession(); setMode('login');
       message('Vous êtes déconnecté.');
     } catch (error) {
-      if (error.status === 401) { remember(null); showUser(null); message('Vous êtes déconnecté.'); }
+      if (error.status === 401) { clearSession(); message('Vous êtes déconnecté.'); }
       else message(error.message, true);
     } finally { busy(false); }
   });
   try {
     const stored = JSON.parse(sessionStorage.getItem(storageKey));
-    if (stored?.access_token && stored?.refresh_token && Number.isFinite(stored.expires_at)) session = stored;
+    if (validSession(stored) && (!stored.remembered || stored.device === deviceMarker())) session = stored;
   } catch { /* Aucune identité n'est déduite d'une valeur stockée invalide. */ }
-  if (session) restore();
+  restore();
+  window.addEventListener('storage', event => {
+    if (event.key !== deviceKey && event.key !== null) return;
+    if (session && !session.remembered) return;
+    if (session?.remembered || restoring === generation) clearSession(false);
+    if (deviceMarker()) restore();
+  });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && session && session.expires_at * 1000 < Date.now() + 60000) restore();
+    if (!document.hidden && (!session || session.expires_at * 1000 < Date.now() + 60000)) restore();
   });
 }
 
@@ -165,15 +220,19 @@ export function initializeAccount() {
 export async function radarRequest(action, body) {
   if (!session || !currentUser) { location.hash = 'account'; throw new Error('Connectez-vous pour enregistrer votre veille et vos collectes.'); }
   const owner = currentUser.id;
-  if (session.expires_at * 1000 < Date.now() + 60000) await renew();
+  const version = generation;
   const endpoint = document.querySelector('meta[name="radar-api"]').content;
   try {
+    if (session.expires_at * 1000 < Date.now() + 60000) await renew();
+    if (currentUser?.id !== owner || generation !== version) throw new Error('Le compte actif a changé. Rechargez votre veille.');
     const result = await call(action, body, session.access_token, endpoint);
-    if (currentUser?.id !== owner) throw new Error('Le compte actif a changé. Rechargez votre veille.');
+    if (currentUser?.id !== owner || generation !== version) throw new Error('Le compte actif a changé. Rechargez votre veille.');
     return result;
   } catch (error) {
-    if (currentUser?.id === owner && error.workspace) document.dispatchEvent(new CustomEvent('workspaceupdate', { detail: { owner, workspace: error.workspace } }));
-    if (error.status === 401) { remember(null); showUser(null); }
+    if (currentUser?.id === owner && generation === version) {
+      if (error.workspace) document.dispatchEvent(new CustomEvent('workspaceupdate', { detail: { owner, workspace: error.workspace } }));
+      if (error.status === 401) clearSession();
+    }
     throw error;
   }
 }

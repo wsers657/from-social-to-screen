@@ -23,10 +23,10 @@ const { PGlite } = require('../.tools/postgres/node_modules/@electric-sql/pglite
     if (url.includes('/logout')) return new Response(null, { status: 204 });
     throw Error('Unexpected provider endpoint');
   };
-  async function request(action, body, auth, origin = 'https://wsers657.github.io', method) {
+  async function request(action, body, auth, origin = 'https://wsers657.github.io', method, cookie) {
     return handler(new Request('https://project.supabase.co/functions/v1/accounts/' + action, {
       method: method || (body === undefined ? 'GET' : 'POST'),
-      headers: { Origin: origin, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(auth ? { Authorization: 'Bearer ' + auth } : {}) },
+      headers: { Origin: origin, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(auth ? { Authorization: 'Bearer ' + auth } : {}), ...(cookie ? { Cookie: cookie } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     }));
   }
@@ -57,7 +57,26 @@ const { PGlite } = require('../.tools/postgres/node_modules/@electric-sql/pglite
     assert.equal((await request('me', undefined, token)).status, 200);
     assert.equal(calls.at(-1).headers.Authorization, 'Bearer ' + token);
     assert.equal((await request('refresh', { refresh_token: 'refresh-value-123' })).status, 200);
-    assert.equal((await request('logout', {}, token)).status, 200);
+    const persisted = await request('login', { email: 'qa@example.com', password: 'long-password-123', remember: true });
+    assert.equal(persisted.status, 200);
+    assert.equal(persisted.headers.get('Access-Control-Allow-Credentials'), 'true');
+    const setCookie = persisted.headers.get('Set-Cookie');
+    assert.match(setCookie, /^__Host-fsts-refresh=refresh-value-123; Max-Age=2592000; Path=\/; Secure; HttpOnly; SameSite=None; Partitioned$/);
+    const savedSession = (await persisted.json()).session;
+    assert.equal(savedSession.remembered, true);
+    assert.equal(savedSession.refresh_token, undefined);
+    const cookie = setCookie.split(';')[0];
+    const beforeForeign = calls.length;
+    assert.equal((await request('refresh', { remember: true }, null, 'https://external.invalid', 'POST', cookie)).status, 403);
+    assert.equal(calls.length, beforeForeign);
+    assert.equal((await request('refresh', { remember: true })).status, 401);
+    const refreshed = await request('refresh', { remember: true }, null, undefined, 'POST', cookie);
+    assert.equal(refreshed.status, 200);
+    assert.equal((await refreshed.json()).session.refresh_token, undefined);
+    assert.equal(calls.at(-1).body.refresh_token, 'refresh-value-123');
+    const logout = await request('logout', {}, token, undefined, 'POST', cookie);
+    assert.equal(logout.status, 200);
+    assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/);
     assert.ok(calls.at(-1).url.endsWith('logout?scope=local'));
     failure = true;
     const unavailable = await request('login', { email: 'qa@example.com', password: 'long-password-123' });
