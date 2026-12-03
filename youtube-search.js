@@ -1,4 +1,3 @@
-// Les résultats sont conservés dans le compte par le serveur.
 import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,dayLabel,link,table} from './ui.js';
 
@@ -38,7 +37,7 @@ export function initializeYouTubeSearch() {
     $('youtube-search-result-date').textContent=`Dernière collecte le ${new Intl.DateTimeFormat('fr-FR',{dateStyle:'medium',timeStyle:'short'}).format(timestamp)}`;
     const container=$('youtube-search-results');
     if(!evidence) {
-      container.innerHTML='<p class="muted">Les résultats ont expiré. Actualise cette recherche pour obtenir de nouvelles vidéos.</p>';
+      container.innerHTML='<p class="muted">Les résultats ont expiré. Actualisez cette recherche pour obtenir de nouvelles vidéos.</p>';
       return;
     }
     if(!evidence.length) {
@@ -56,14 +55,14 @@ export function initializeYouTubeSearch() {
       const result=await radarRequest('youtube-search',{query,refresh:force});
       if(version!==generation)return;
       if(result.status==='running') {
-        message.textContent='Ce sujet est déjà en cours de collecte. Rouvre la recherche dans un instant.';
+        message.textContent='Ce sujet est déjà en cours de collecte. Rouvrez la recherche dans un instant.';
         return;
       }
       showResult(result);
-      if(result.status==='cached')message.textContent='Résultats enregistrés depuis ton compte. Aucun appel à YouTube.';
-      else if(result.status==='expired')message.textContent='Sujet retrouvé dans ton historique.';
+      if(result.status==='cached')message.textContent='Résultats enregistrés depuis votre compte. Aucun appel à YouTube.';
+      else if(result.status==='expired')message.textContent='Sujet retrouvé dans votre historique.';
       else {
-        message.textContent=result.data.partial?'La réponse partielle de YouTube a été enregistrée.':'Recherche YouTube enregistrée dans ton compte.';
+        message.textContent=result.data.partial?'La réponse partielle de YouTube a été enregistrée.':'Recherche YouTube enregistrée dans votre compte.';
         await loadHistory();
       }
     } catch(error) {

@@ -1,6 +1,5 @@
-// État et coordination des trois vues métier. Aucun stockage privé dans le navigateur.
 import {currentUser,radarRequest} from './account.js';
-import {$,esc,fmt,quality,pct,dayLabel,table,csv,download,notify,action} from './ui.js';
+import {$,esc,fmt,quality,pct,plural,trendLabel,sourceLabel,measureLabel,dayLabel,table,csv,download,notify,action} from './ui.js';
 import {buildRadar,date,clean,SOURCES,evaluateHistory} from './model.js';
 import {discover} from './discovery.js';
 import {initializeDetails} from './details.js';
@@ -44,7 +43,7 @@ export function initializeRadar() {
     const [workspace,connections]=await Promise.allSettled([radarRequest('workspace'),radarRequest('connections')]);
     if(currentUser?.id!==owner||sequence!==privateSequence)return;
     if(workspace.status==='fulfilled')applyWorkspace(workspace.value);
-    else {$('cloud-state').textContent='Votre veille ne peut pas être chargée : '+workspace.reason.message;notify(workspace.reason.message);}
+    else {$('cloud-state').textContent='Chargement de la veille impossible. '+workspace.reason.message;notify(workspace.reason.message);}
     if(connections.status==='fulfilled'){state.connections=connections.value;connectionUI.render();}
     else notify(connections.reason.message);
   }
@@ -70,15 +69,15 @@ export function initializeRadar() {
   function renderSubjects() {
     const subjects=filteredSubjects(),selectedSource=$('radar-source').value;
     if(state.tab==='tracked')state.filtered=subjects;
-    $('radar-results-caption').textContent=`${subjects.length} sujet(s) sur ${state.items.length}. Classement descriptif : alertes, recoupement, indice du modèle.`;
+    $('radar-results-caption').textContent=`${plural(subjects.length,'sujet','sujets')} sur ${fmt(state.items.length)}.`;
     $('radar-results').setAttribute('aria-busy','false');
-    $('radar-results').innerHTML=subjects.length?table(['Sujet','Mesure du modèle','Croissance estimée / semaine','R²','Recoupement','Veille'],subjects.map(subject=>{
+    $('radar-results').innerHTML=subjects.length?table(['Sujet','Source','Hausse estimée / sem.','R²','Sources en hausse','Veille'],subjects.map(subject=>{
       const eligible=subject.models.filter(m=>m.valid&&(!selectedSource||m.source===selectedSource));
       const model=eligible.sort((a,b)=>Number(b.alert)-Number(a.alert)||b.rate*b.r2-a.rate*a.r2)[0];
       const pending=subject.models.find(m=>!m.valid&&(!selectedSource||m.source===selectedSource));
       const saved=Boolean(state.workspace.state.saved[subject.id]);
-      return `<tr><td class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button><span class="cell-meta">${esc(subject.category)}</span></td><td>${model?`<span class="source-chip ${esc(model.source)}">${esc(SOURCES[model.source])}</span><span class="cell-meta">au ${dayLabel(model.date)}${model.stale?' · ancien':''}</span>`:`<span class="muted">${esc(pending?.reason||'À collecter')}</span>`}</td><td class="numeric">${model?`<strong class="${model.rate>=0?'positive':'negative'}">${pct(model.rate)}</strong><span class="cell-meta">${model.alert?'Alerte · ':''}${esc(model.strength==='aucune'?'sans montée régulière':model.strength.replaceAll('_',' '))}</span>`:'Non calculable'}</td><td class="numeric">${model?quality(model.r2):'—'}</td><td><span class="pill ${subject.alert?'alert':'neutral'}">${esc(subject.confidence.label)}</span>${subject.confidence.sources.length?`<span class="cell-meta">${subject.confidence.sources.map(s=>esc(SOURCES[s])).join(' + ')}</span>`:''}</td><td><button class="save-button" type="button" data-save-subject="${esc(subject.id)}" aria-label="${saved?'Retirer de':'Ajouter à'} ma veille : ${esc(subject.name)}" aria-pressed="${saved}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button></td></tr>`;
-    }),'Sujets suivis, mesures exponentielles par source et recoupement'):empty('Aucun sujet pour ces filtres.','Essayez un autre mot-clé ou une catégorie plus large.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
+      return `<tr><td class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button><span class="cell-meta">${esc(subject.category)}</span></td><td>${model?`<span class="source-chip ${esc(model.source)}">${esc(SOURCES[model.source])}</span><span class="cell-meta">au ${dayLabel(model.date)}${model.stale?' · ancien':''}</span>`:`<span class="muted">${esc(measureLabel(pending))}</span>`}</td><td class="numeric">${model?`<strong class="${model.rate>=0?'positive':'negative'}">${pct(model.rate)}</strong><span class="cell-meta">${esc(trendLabel(model))}</span>`:'Non calculable'}</td><td class="numeric">${model?quality(model.r2):'—'}</td><td><span class="pill ${subject.alert?'alert':'neutral'}">${esc(sourceLabel(subject.confidence))}</span>${subject.confidence.sources.length?`<span class="cell-meta">${subject.confidence.sources.map(s=>esc(SOURCES[s])).join(' + ')}</span>`:''}</td><td><button class="save-button" type="button" data-save-subject="${esc(subject.id)}" aria-label="${saved?'Retirer de':'Ajouter à'} ma veille : ${esc(subject.name)}" aria-pressed="${saved}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button></td></tr>`;
+    }),'Sujets suivis et sources qui montent'):empty('Aucun sujet pour ces filtres.','Essayez un autre mot-clé ou une catégorie plus large.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
   }
   function renderDiscovery() {
     const query=clean($('radar-query').value),source=$('radar-source').value,known=$('discovery-known').value==='known';
@@ -88,8 +87,8 @@ export function initializeRadar() {
       for(const row of rows){const g=grouped.get(row.known)||{...row,key:row.known,name:state.subjects.find(s=>s.id===row.known)?.name||row.name,sources:[],days:0};g.sources=[...new Set([...g.sources,...row.sources])];g.observedDays=g.observedDays||new Set();row.observations.forEach(o=>g.observedDays.add(o.date));g.days=g.observedDays.size;g.first=g.first<row.first?g.first:row.first;g.last=g.last>row.last?g.last:row.last;grouped.set(row.known,g);}rows=[...grouped.values()];
     }
     if(state.tab==='discovery')state.filtered=rows;
-    $('discovery-caption').textContent=`${rows.length} ${known?'contenu(s) reconnu(s)':'mot(s)-clé(s) inconnu(s)'}. Le domaine est un filtre lexical indicatif, pas une classification vérifiée.`;
-    $('discovery-results').innerHTML=rows.length?table(['Mot-clé','Statut','Sources','Première vue','Jours','Preuves'],rows.map(row=>`<tr><td class="subject-name"><button type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">${esc(row.name)}</button><span class="cell-meta">${esc(row.domain)}</span></td><td><span class="pill ${row.status==='candidat'?'candidate':'neutral'}">${known?'Déjà suivi':esc(row.status)}</span></td><td>${chips(row.sources)}</td><td>${dayLabel(row.first)}</td><td class="numeric">${row.days}</td><td><button class="text-button" type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">Examiner</button></td></tr>`),'Mots-clés observés dans les classements'):empty('Aucune piste pour ces filtres.','Élargissez la recherche ou collectez de nouveaux classements.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
+    $('discovery-caption').textContent=(known?plural(rows.length,'contenu déjà suivi','contenus déjà suivis'):plural(rows.length,'mot-clé inconnu','mots-clés inconnus'))+'.';
+    $('discovery-results').innerHTML=rows.length?table(['Mot-clé','Statut','Sources','Premier repérage','Jours','Détails'],rows.map(row=>`<tr><td class="subject-name"><button type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">${esc(row.name)}</button><span class="cell-meta">${esc(row.domain)}</span></td><td><span class="pill ${row.status==='candidat'?'candidate':'neutral'}">${known?'Déjà suivi':esc(row.status)}</span></td><td>${chips(row.sources)}</td><td>${dayLabel(row.first)}</td><td class="numeric">${row.days}</td><td><button class="text-button" type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">Ouvrir</button></td></tr>`),'Mots-clés observés dans les classements'):empty('Aucune piste pour ces filtres.','Élargissez la recherche ou collectez de nouveaux classements.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
   }
   function empty(title,message,buttons='') {return `<div class="empty"><h3>${esc(title)}</h3><p>${esc(message)}</p>${buttons}</div>`;}
   function renderSaved() {
@@ -97,26 +96,54 @@ export function initializeRadar() {
     $('watch-count').hidden=!currentUser;$('watch-count').textContent=entries.length;
     $('export-watch').disabled=!currentUser||!entries.length;
     $('sync-workspace').disabled=!currentUser;
-    if(!currentUser){$('saved-results').innerHTML=empty('Votre veille personnelle.','Connectez-vous pour conserver vos sujets, vos étiquettes et vos analyses.','<a class="primary-button" href="#account">Ouvrir Compte</a>');$('cloud-state').textContent='Les observations publiques restent consultables sans compte.';return;}
-    if(!state.privateLoaded){$('saved-results').innerHTML=empty('Chargement de votre veille…','Aucune sauvegarde locale de substitution n’est utilisée.');return;}
-    $('cloud-state').textContent='Veille privée synchronisée'+(state.workspace.updated_at?' · dernière modification '+dayLabel(state.workspace.updated_at):'')+'.';
+    if(!currentUser){$('saved-results').innerHTML=empty('Votre sélection','Connectez-vous pour retrouver les sujets que vous suivez.','<a class="primary-button" href="#account">Ouvrir Compte</a>');$('cloud-state').textContent='Le Radar public est ouvert aux visiteurs.';return;}
+    if(!state.privateLoaded){$('saved-results').innerHTML=empty('Chargement de votre veille…','Vos sujets arrivent…');return;}
+    $('cloud-state').textContent='Votre veille est à jour'+(state.workspace.updated_at?' · dernière modification '+dayLabel(state.workspace.updated_at):'')+'.';
     $('saved-results').innerHTML=entries.length?entries.map(([id,saved])=>{
       const subject=state.items.find(s=>s.id===id);
       return `<article class="watch-card"><span class="pill ${subject?.alert?'alert':'neutral'}">${esc(saved.decision)}</span><h2>${esc(saved.name)}</h2><p class="muted small">${esc(saved.category)} · ${dayLabel(saved.saved_at)}</p>${saved.linked?.length?`<p class="muted small">Associé à ${saved.linked.map(other=>esc(state.subjects.find(s=>s.id===other)?.name||other)).join(', ')}</p>`:''}<p class="watch-note">${esc(saved.note? saved.note.slice(0,420)+(saved.note.length>420?'…':''):'Aucune analyse renseignée.')}</p><div class="button-row"><button class="secondary-button" type="button" data-open-subject="${esc(id)}">Ouvrir la fiche</button><button class="text-button danger" type="button" data-save-subject="${esc(id)}">Retirer de ma veille</button></div></article>`;
-    }).join(''):empty('Aucun sujet enregistré.','Ouvrez une fiche pour examiner ses preuves, puis ajoutez-la à votre veille.','<a class="primary-button" href="#home">Explorer le radar</a>');
+    }).join(''):empty('Aucun sujet enregistré.','Ajoutez à votre veille les sujets que vous voulez retrouver.','<a class="primary-button" href="#home">Explorer le radar</a>');
+  }
+  function renderLead() {
+    const subject=state.items.find(item=>item.alert);
+    const panel=$('lead-story');
+    panel.hidden=!subject;
+    if(!subject)return;
+    const model=subject.models.filter(measure=>measure.alert).sort((a,b)=>b.rate*b.r2-a.rate*a.r2)[0];
+    $('lead-title').textContent=subject.name;
+    $('lead-growth').textContent=pct(model.rate);
+    $('lead-meta').textContent=`${subject.category} · ${SOURCES[model.source]} · au ${dayLabel(model.date)}`;
+    $('open-lead').dataset.openSubject=subject.id;
+    const values=model.window.map(([,value])=>value);
+    const min=Math.min(...values),span=Math.max(...values)-min||1;
+    const dots=values.map((value,i)=>[12+i*296/(values.length-1),105-(value-min)/span*85]);
+    const path=dots.map(point=>point.join(',')).join(' ');
+    const unit=model.source==='wikipedia'?'Consultations hebdomadaires':'Vues quotidiennes';
+    $('lead-figure').innerHTML=`<svg viewBox="0 0 320 118" role="img" aria-label="${esc(unit)} : ${esc(values.map(fmt).join(', '))}">
+      <path class="lead-guide" d="M12 20H308 M12 63H308 M12 105H308"/>
+      <polyline class="lead-line" points="${path}"/>
+      ${dots.map(([x,y])=>`<circle class="lead-point" cx="${x}" cy="${y}" r="3.5"/>`).join('')}
+    </svg><figcaption>${unit} · du ${dayLabel(model.window[0][0])} au ${dayLabel(model.date)}</figcaption>`;
   }
   function render() {
     if(!state.seed)return;
     const category=$('radar-category').value;
     $('radar-category').innerHTML='<option value="">Toutes</option>'+[...new Set(state.subjects.map(s=>s.category))].sort().map(c=>`<option>${esc(c)}</option>`).join('');
     $('radar-category').value=category;
-    $('metric-subjects').textContent=fmt(state.subjects.length);
-    $('metric-alerts').textContent=fmt(state.items.filter(s=>s.alert).length);
-    $('metric-candidates').textContent=fmt(state.discovery.filter(k=>!k.known&&k.status==='candidat').length);
-    $('metric-measures').textContent=fmt(Object.values(state.series).reduce((sum,s)=>sum+s.points.filter(p=>Number.isFinite(p[1])).length,0));
+    const counts=[
+      ['metric-subjects',state.subjects.length,'sujet suivi','sujets suivis'],
+      ['metric-alerts',state.items.filter(s=>s.alert).length,'sujet en alerte','sujets en alerte'],
+      ['metric-candidates',state.discovery.filter(k=>!k.known&&k.status==='candidat').length,'piste à creuser','pistes à creuser'],
+      ['metric-measures',Object.values(state.series).reduce((sum,s)=>sum+s.points.filter(p=>Number.isFinite(p[1])).length,0),'relevé disponible','relevés disponibles'],
+    ];
+    for(const [id,count,singular,multiple] of counts) {
+      const metric=$(id);
+      metric.textContent=fmt(count);
+      metric.previousElementSibling.textContent=count===1?singular:multiple;
+    }
     const dates=[state.seed.collected_at,...Object.values(state.series).map(s=>s.collected_at)].filter(Boolean).sort();
-    if(!state.bulk)$('data-caption').textContent='Import initial du '+dayLabel(state.seed.collected_at)+'. Dernière collecte disponible : '+dayLabel(dates.at(-1))+'.';
-    renderSubjects();renderDiscovery();renderSaved();connectionUI.render();
+    if(!state.bulk)$('data-caption').textContent='Dernière collecte disponible le '+dayLabel(dates.at(-1))+'.';
+    renderLead();renderSubjects();renderDiscovery();renderSaved();connectionUI.render();
     $('export-radar').hidden=state.tab==='search';
     $('export-radar').disabled=!state.filtered.length;
     $('radar-category').disabled=state.tab==='discovery';$('model-window').disabled=state.tab==='discovery';
@@ -125,7 +152,7 @@ export function initializeRadar() {
     $('data-error').hidden=true;$('reload-data').disabled=true;
     try {
       const response=await fetch('./radar.json',{cache:'no-store'});if(!response.ok)throw Error('Le jeu d’observations est indisponible.');
-      const data=await response.json();if(data.schema!==1||data.simulated!==false||!Array.isArray(data.subjects))throw Error('Format d’observations non vérifiable.');
+      const data=await response.json();if(data.schema!==1||data.simulated!==false||!Array.isArray(data.subjects))throw Error('Le format des relevés est incompatible.');
       state.seed=data;state.loading=false;mergeData();render();
     } catch(error){$('data-error').textContent=error.message+' Utilisez « Recharger les données » pour réessayer.';$('data-error').hidden=false;$('data-caption').textContent='Observations non chargées.';}
     finally {$('reload-data').disabled=false;}
@@ -158,7 +185,7 @@ export function initializeRadar() {
     try {for(const [i,subject]of subjects.entries()){
       if(state.stop||!currentUser)break;$('data-caption').textContent=`Actualisation Wikipédia ${i+1}/${subjects.length} : ${subject.name}…`;
       try{await refreshSubject(subject.id,'wikipedia');success++;}catch(error){failed++;lastError=error.message;if(error.status===429||error.status===401)break;}
-    }}finally{state.bulk=false;$('refresh-wiki').textContent='Actualiser Wikipédia';render();notify(`${success} sujet(s) actualisé(s), ${failed} échec(s). ${failed?lastError:state.stop?'Actualisation arrêtée.':''}`);}
+    }}finally{state.bulk=false;$('refresh-wiki').textContent='Actualiser Wikipédia';render();notify(`${plural(success,'sujet actualisé','sujets actualisés')}. ${failed?plural(failed,'échec','échecs')+'. '+lastError:state.stop?'Actualisation arrêtée.':''}`);}
   });
   $('refresh-discovery').addEventListener('click',event=>action(event.currentTarget,async()=>{
     await refreshDiscovery('wikipedia');if(state.connections.youtube?.present)await refreshDiscovery('youtube');

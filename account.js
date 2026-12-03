@@ -1,4 +1,3 @@
-// Identifiants de projet publics uniquement dans index.html ; aucune clé API côté navigateur.
 const base = document.querySelector('meta[name="account-api"]').content;
 const storageKey = 'fsts-account-session';
 const deviceKey = 'fsts-remember-device';
@@ -60,7 +59,7 @@ async function call(action, body, token, endpoint = base) {
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(endpoint === base ? 20000 : 75000),
     });
-  } catch { throw new Error(endpoint === base ? 'Le service de compte est injoignable. Réessayez.' : 'Le service de veille est injoignable ou la collecte a dépassé son délai. Synchronisez votre veille avant de réessayer.'); }
+  } catch { throw new Error(endpoint === base ? 'Connexion au compte interrompue. Réessayez.' : 'Le service de veille est injoignable ou la collecte a dépassé son délai. Synchronisez votre veille avant de réessayer.'); }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(result.error || 'Le service est indisponible. Réessayez.');
@@ -105,7 +104,7 @@ function clearSession(clearMarker = true) {
 
 function accept(result, newLogin = false) {
   const data = result.session;
-  if (!validSession(data) || !result.user?.id) throw new Error('La connexion n’a pas pu être vérifiée. Réessayez.');
+  if (!validSession(data) || !result.user?.id) throw new Error('Connexion impossible à vérifier. Réessayez.');
   if (newLogin) markDevice(data.remembered ? crypto.randomUUID() : null);
   remember(data.remembered ? { ...data, device: deviceMarker() } : data);
   showUser(result.user);
@@ -216,7 +215,6 @@ export function initializeAccount() {
   });
 }
 
-// Le jeton reste dans ce module ; les écrans métier passent par cette fonction.
 export async function radarRequest(action, body) {
   if (!session || !currentUser) { location.hash = 'account'; throw new Error('Connectez-vous pour enregistrer votre veille et vos collectes.'); }
   const owner = currentUser.id;
