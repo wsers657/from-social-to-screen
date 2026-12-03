@@ -1,13 +1,13 @@
 // API de veille : flux public Google Trends, routes privées authentifiées et données sous RLS.
 import seed from '../../data/public/radar.json' with { type: 'json' };
-import { date, clean, topicKey } from './model.js';
-import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch } from './collectors.js';
+import { DAY, date, clean, topicKey } from './model.js';
+import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch,searchTrendsHistory } from './collectors.js';
 import {editorialEvidence,editorialFingerprint,editorialMatches,evaluateEditorial,testDeepSeek} from './editorial.js';
 import {collectStoryHistories,collectWorkHistory,gipsySearch,testPerplexity} from './gipsy.js';
 import catalogue from '../../data/public/gipsy.json' with {type:'json'};
 import {adaptationFingerprint,evaluateAdaptation,findAdaptationWork} from './adaptation.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
-const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity'];
+const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity','searchapi'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
 class RadarError extends Error {constructor(message,status=400){super(message);this.status=status;}}
 const trendsURL='https://trends.google.com/trending/rss?geo=FR';
@@ -126,6 +126,11 @@ async function probeCredential(scope,source,value) {
   else if(source==='twitch'){await reserve(scope,'twitch');await searchTwitch(JSON.parse(value),'Fortnite');}
   else if(source==='deepseek')await testDeepSeek(value);
   else if(source==='perplexity'){await reserve(scope,'perplexity');await testPerplexity(value);}
+  else if(source==='searchapi'){
+    await reserve(scope,'searchapi');
+    const result=await searchTrendsHistory(value,{terms:['webtoon'],...trendsRange(4)});
+    if(!result.series.some(series=>series.points.length>1))throw new ProviderError('SearchAPI a répondu sans historique de test exploitable.');
+  }
   else throw new RadarError('Connecteur inconnu.');
 }
 function subjectFor(state,id) {
@@ -433,6 +438,39 @@ async function workSignals(owner,current,body) {
   return lookup.pending;
 }
 
+function trendsRange(weeks) {
+  const today=Date.now();
+  return {start:date(today-weeks*7*DAY),end:date(today-DAY)};
+}
+async function workTrends(current,body) {
+  const work=findAdaptationWork(text(body.workId,350),current.state.discovery);
+  if(!work)throw new RadarError('Œuvre introuvable.',404);
+  const {weeks,geo='',property=''}=body;
+  if(![4,6,8,12,24].includes(weeks)||!['','FR','US'].includes(geo)||!['','youtube'].includes(property))throw new RadarError('Période, zone ou type de recherche invalide.');
+  const scope=await providerScope();
+  if(!scope||!(await credential(scope,'searchapi'))?.encrypted)return {status:'not-configured'};
+  const key=await readKey(scope,'searchapi');
+  const term=text(work.title.replaceAll(',',' '),100);
+  const title=term.includes(' ')?term:'"'+term+'" '+text(work.author.replaceAll(',',' '),90);
+  const compare=text(body.compare,80).replace(/[\r\n,]+/g,' ').replace(/\s+/g,' ').trim();
+  const terms=[title];
+  if(compare&&clean(compare)!==clean(title))terms.push(compare);
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([terms,weeks,geo,property])));
+  const cacheKey=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
+  const cache=(action,body={})=>db('/rest/v1/rpc/fsts_trends_history_cache',{body:{p_scope:scope.id,p_action:action,p_key:cacheKey,...body}});
+  const claim=await cache('claim',{p_refresh:body.refresh===true});
+  if(claim.status!=='collect')return claim;
+  const lease={p_lease:claim.lease};
+  try {
+    await reserve(scope,'searchapi');
+    const data=await searchTrendsHistory(key,{terms,...trendsRange(weeks),geo,property});
+    return await cache('save',{...lease,p_payload:data});
+  } catch(error) {
+    await cache('release',lease).catch(()=>{});
+    if(claim.data)return {status:'stale',data:claim.data,collected_at:claim.collected_at,message:error instanceof RadarError||error instanceof ProviderError?error.message:'Actualisation indisponible.'};
+    throw error;
+  }
+}
 const dailyArticles=[...new Set(catalogue.map(work=>work.article).filter(Boolean))].sort();
 async function collectDaily(request) {
   const token=request.headers.get('X-Collection-Token')||'';
@@ -556,7 +594,7 @@ export async function handle(request) {
     if(request.method==='GET'&&action==='gipsy-history')return respond(Object.values((await workspace(owner)).state.discovery)
       .filter(record=>record.source==='gipsy').map(({query,collected_at})=>({query,collected_at}))
       .sort((a,b)=>b.collected_at.localeCompare(a.collected_at)));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy','gipsy-signals','gipsy-adaptation','gipsy-tags'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy','gipsy-signals','trends-history','gipsy-adaptation','gipsy-tags'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
@@ -592,6 +630,7 @@ export async function handle(request) {
     if(action==='gipsy-tags')return respond(await updateFictionTags(owner,body));
     const current=await workspace(owner);
     if(action==='gipsy')return respond(await runGipsy(owner,current,body));
+    if(action==='trends-history')return respond(await workTrends(current,body));
     if(action==='gipsy-signals')return respond(await workSignals(owner,current,body));
     if(action==='gipsy-adaptation')return respond(await runAdaptation(owner,current,body));
     if(action==='youtube-search')return respond(await runYouTubeSearch(owner,current.state,body));

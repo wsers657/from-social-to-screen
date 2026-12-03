@@ -158,10 +158,11 @@ restent dans leurs unités respectives.
   direct, puis affiche les directs francophones et leurs spectateurs au moment
   du relevé. L’administrateur saisit le Client ID et le Client Secret dans
   Connexions. Ces identifiants sont chiffrés côté serveur.
-- **Google Trends** : flux public des recherches du moment en France et
-  graphique Google Trends par œuvre, sur le Web ou dans YouTube, via
-  l’intégration publique. Les indices restent hébergés par Google. Lors
-  du contrôle, Google a renvoyé HTTP 429 sur le graphique intégré.
+- **Google Trends** : le flux public reste celui des recherches du moment en France.
+  L’historique chiffré des œuvres utilise SearchAPI dès qu’un administrateur
+  enregistre sa clé dans **Compte → Connexions → Google Trends · SearchAPI**.
+  Le cadre Google public, sujet à des réponses HTTP 429, se charge à la demande.
+  Les indices de 0 à 100 sont relatifs à la recherche et distincts du score exponentiel.
 - **TMDB/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
   opérationnel pour ces services ; les emplacements ne sont pas des intégrations.
 
@@ -2099,3 +2100,11 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - Vérifications de livraison : 229 entrées Wikimedia candidates, 29 ajouts au fichier catalogue avant déduplication, 100 œuvres distinctes affichées, 68 séries et 11 806 points quotidiens dans l’instantané public. Le premier cycle Supabase déclenché manuellement a obtenu dix réponses HTTP 200 et 1 411 observations récentes dans les 68 séries. Elles recouvrent des journées de l’archive et ne s’additionnent pas au total affiché. La tâche est active. Une exécution à l’heure prévue reste à observer.
 - Les fiches interrogent les vidéos YouTube de l’œuvre sur 26 semaines, sans restriction France. Le Radar général garde sa recherche de 7 jours. Seules les références correspondant au titre et à un crédit ou au contexte d’une publication en ligne sont affichées. Ce sont des compteurs de vidéos au moment du relevé. DeepSeek reste séparé sur demande pour l’avis d’adaptation. Les seules clés configurées sur le projet au contrôle sont YouTube et DeepSeek.
 - À 1 440 px et 390 px, test réel sur Cursed Princess Club : 182 relevés Wikipédia, quatre vidéos liées affichées après connexion, pente −2,6 % par semaine, score −0,2 point et R² 0,10 sur quatre semaines. Changement de période, observation par jour, navigation et déconnexion vérifiés. Google a répondu HTTP 429 au graphique embarqué, y compris avec l’origine du site en requête directe. Le flux des recherches du moment répond séparément. Version Edge vérifiée : 23.
+
+### 04/12/2026 — Historique Google Trends par SearchAPI
+
+- Alternative au graphique public qui renvoie HTTP 429. `backend/edge/collectors.js` appelle l’API documentée SearchAPI pour obtenir des relevés datés. `backend/edge/radar.js` autorise seulement les fiches reconnues et les périodes, zones et types proposés dans le site. La clé partagée est chiffrée côté serveur, transmise en en-tête et gérée dans `frontend/connections.js`. Documentation : https://www.searchapi.io/docs/google-trends.
+- `database/20261204115500_searchapi_trends_history.sql` : résultat réutilisé trois jours par tous les membres pour les mêmes critères, un seul appel simultané par recherche, conservation jusqu’à trente jours et plafond du radar de dix appels partagés par jour. Actualiser permet de relancer. En cas d’erreur amont, le relevé précédent reste consultable lorsque disponible.
+- `frontend/fiction-charts.js` : après connexion, la fiche demande l’historique à l’ouverture. Un bouton applique les changements de période, de zone ou de type de recherche et compare deux termes dans la même requête. La courbe et le tableau gardent les indices sur 100 ; les valeurs indiquées « < 1 » laissent un trou. Il n’y a pas d’interpolation sur les périodes sans mesure. L’intégration publique reste disponible à la demande.
+- `tests/test_gipsy.js` vérifie le contrat d’appel, les valeurs zéro ou inférieures à un, les périodes et le 429 avec réponses simulées de test. L’environnement et le projet consultés ne contiennent aucune clé SearchAPI ; les indices réels de ce fournisseur restent à vérifier après saisie.
+- Migration Supabase appliquée et fonction Radar v24 déployée. Le test SQL transactionnel a vérifié la réservation, le refus d’un appel concurrent, la réutilisation et les droits de la fonction ; aucune donnée de test conservée. Dans Edge à 1 440 et 390 px, les courbes et la comparaison de deux termes ont été vérifiées avec des réponses de test isolées. L’absence de clé a été vérifiée sur l’API déployée depuis un compte membre, puis le compte de contrôle a été déconnecté.

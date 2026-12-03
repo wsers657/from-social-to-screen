@@ -15,6 +15,32 @@ async function getJSON(url,options={}) {
   if(!data)throw new ProviderError('La source a renvoyé une réponse inexploitable.');
   return {data,partial:response.status===206};
 }
+export async function searchTrendsHistory(key,{terms,start,end,geo='',property=''}) {
+  const params=new URLSearchParams({engine:'google_trends',data_type:'TIMESERIES',
+    q:terms.join(','),time:start+' '+end,tz:'0'});
+  if(geo)params.set('geo',geo);
+  if(property)params.set('gprop',property);
+  const {data}=await getJSON('https://www.searchapi.io/api/v1/search?'+params,{headers:{Authorization:'Bearer '+key}});
+  if(data.error)throw new ProviderError('SearchAPI n’a pas pu récupérer l’historique Google Trends.');
+  const timeline=data.interest_over_time?.timeline_data;
+  if(timeline!==undefined&&!Array.isArray(timeline))throw new ProviderError('Historique retourné par SearchAPI illisible.');
+  const series=new Map(terms.map(term=>[term,new Map()]));
+  let belowOne=false;
+  for(const entry of (timeline||[]).slice(0,400)) {
+    if(!/^\d{10}$/.test(String(entry.timestamp))||!Array.isArray(entry.values))continue;
+    const day=date(Number(entry.timestamp)*1000);
+    if(day<start||day>end)continue;
+    for(const result of entry.values) {
+      const points=series.get(result.query);
+      if(!points)continue;
+      if(/^\s*<\s*1/.test(result.value||'')){belowOne=true;continue;}
+      const value=result.extracted_value;
+      if(Number.isFinite(value)&&value>=0&&value<=100)points.set(day,value);
+    }
+  }
+  return {start,end,geo,property,belowOne,series:[...series].map(([label,points])=>({label,points:[...points].sort()}))};
+}
+
 export async function collectWikipedia(subject,current,asOf) {
   const end=date(Date.parse(asOf+'T00:00:00Z')-DAY);
   const start=date(Date.parse(end+'T00:00:00Z')-(current?.points?.length?14:365)*DAY);

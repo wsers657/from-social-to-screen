@@ -37,9 +37,14 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
         <label>Zone<select data-trends-geo><option value="">Monde</option><option value="FR">France</option><option value="US">États-Unis</option></select></label>
         <label>Comparer à un autre terme<input data-trends-compare type="search" maxlength="80"></label>
       </div>
-      <div class="button-row"><button type="button" class="text-button" data-embed-trends>Masquer la courbe Google Trends</button>
-        <a data-trends-explore target="_blank" rel="noopener noreferrer">Ouvrir l’analyse Google Trends</a></div>
-      <p class="muted small">Indice relatif de Google de 0 à 100 pour les termes, la zone et la période sélectionnés. Si Google ne fournit pas le graphique intégré, le lien ouvre la même analyse.</p>
+      <div class="button-row">
+        ${currentUser?'<button type="button" class="secondary-button" data-load-trends>Afficher l’historique</button>':''}
+        <button type="button" class="text-button" data-embed-trends>Afficher le graphique public</button>
+        <a data-trends-explore target="_blank" rel="noopener noreferrer">Ouvrir sur Google Trends</a>
+      </div>
+      <p class="muted small">Indice d’intérêt de 0 à 100 calculé pour la période et les termes sélectionnés.</p>
+      <p class="muted small" role="status" data-trends-status></p>
+      <div data-trends-history></div>
       <div data-trends-widget></div>
     </section>
     <section class="gipsy-proof"><div class="fiction-heading"><h3>Sources croisées</h3>
@@ -52,7 +57,11 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
   const source=control('[data-chart-series]'),graphic=control('[data-chart-graphic]'),weeksControl=control('[data-chart-weeks]');
   const frame=control('[data-trends-widget]'),embedButton=control('[data-embed-trends]'),explore=control('[data-trends-explore]');
   const cadence=control('[data-chart-cadence]');
-  let embedded=true;
+  const load=control('[data-load-trends]'),trendsStatus=control('[data-trends-status]'),trendsChart=control('[data-trends-history]');
+  const compareControl=control('[data-trends-compare]');
+  let embedded=false,loadedOptions=null,activeRequest=0;
+  const trendsOptions=()=>({weeks:Number(weeksControl.value),geo:control('[data-trends-geo]').value,
+    property:control('[data-trends-property]').value,compare:compareControl.value.trim()});
   function paintChart() {
     const weeks=Number(weeksControl.value),curves=fictionCurves(work,asOf,weeks);
     const previous=source.value,defaultValue=curves.length>1?'compare':curves[0]?.series.source;
@@ -88,8 +97,8 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
 
   function updateTrends() {
     const title=work.title.trim(),term=title.includes(' ')?title:'"'+title+'" '+work.author;
-    const links=trendsURLs([term,control('[data-trends-compare]').value],asOf,Number(weeksControl.value),
-      {geo:control('[data-trends-geo]').value,property:control('[data-trends-property]').value});
+    const {weeks,geo,property,compare}=trendsOptions();
+    const links=trendsURLs([term,compare],asOf,weeks,{geo,property});
     explore.href=links.explore;
     if(!embedded)return;
     const iframe=document.createElement('iframe');
@@ -99,13 +108,66 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     iframe.src=links.embed;
     frame.replaceChildren(iframe);
   }
+  function changeTrendsOptions() {
+    ++activeRequest;
+    loadedOptions=null;
+    trendsChart.replaceChildren();
+    if(load) {
+      load.disabled=false;
+      load.textContent='Afficher l’historique';
+      trendsStatus.textContent='Les filtres ont changé. Affichez l’historique pour les appliquer.';
+    }
+    updateTrends();
+  }
+  async function loadTrends(refresh=false) {
+    if(!load||!currentUser)return;
+    const user=currentUser.id,options=trendsOptions(),request=++activeRequest;
+    load.disabled=true;
+    trendsStatus.textContent='Chargement de l’historique Google Trends…';
+    try {
+      const result=await radarRequest('trends-history',{workId:adaptationWorkId(work),...options,refresh});
+      if(!panel.isConnected||request!==activeRequest||user!==currentUser?.id)return;
+      if(result.status==='not-configured') {
+        trendsStatus.textContent='L’historique intégré attend l’activation de SearchAPI par un administrateur.';
+        return;
+      }
+      if(result.status==='running'&&!result.data) {
+        trendsStatus.textContent='Un autre membre a lancé cette collecte. Réessayez dans quelques instants.';
+        return;
+      }
+      const series=(result.data?.series||[]).filter(item=>item.points.length).map((item,index)=>({
+        ...item,source:'trends-history-'+index,unit:'Indice Google Trends sur 100',
+        cadence:item.points.length>1&&item.points.slice(1).every(([day],i)=>timestamp(day)-timestamp(item.points[i][0])>=7*DAY)?'weekly':'daily',
+        color:colors[index%colors.length]
+      }));
+      loadedOptions=JSON.stringify(options);
+      load.textContent='Actualiser l’historique';
+      if(!series.some(item=>item.points.length>=2)) {
+        trendsChart.replaceChildren();
+        trendsStatus.textContent='Google Trends a renvoyé trop peu de valeurs pour tracer cette courbe sur la période choisie.';
+        return;
+      }
+      const {start,end,belowOne}=result.data;
+      const days=Math.round((timestamp(end)-timestamp(start))/DAY)+1;
+      const plot=chartMarkup(series,[],{asOf:end,days});
+      trendsChart.innerHTML=plot+`<details class="gipsy-measures"><summary>Consulter les valeurs Google Trends</summary>
+        <div class="table-scroll">${observationTable(series,days,end)}</div></details>`;
+      const quality=belowOne?' Les valeurs indiquées « < 1 » restent absentes de la courbe.':'';
+      const cached=result.status==='cached'||result.status==='stale'||result.status==='running';
+      const freshness=result.message?' '+result.message:'';
+      trendsStatus.textContent=`Google Trends via SearchAPI · ${dayLabel(start)} – ${dayLabel(end)}${cached?' · relevé conservé':''}.${quality}${freshness}`;
+    } catch(error) {
+      if(request===activeRequest&&panel.isConnected)trendsStatus.textContent=error.message;
+    } finally {if(request===activeRequest)load.disabled=false;}
+  }
   source.addEventListener('change',paintChart);
   cadence.addEventListener('change',paintChart);
-  weeksControl.addEventListener('change',()=>{paintChart();updateTrends();});
-  for(const selector of ['[data-trends-geo]','[data-trends-property]','[data-trends-compare]'])control(selector).addEventListener('change',updateTrends);
+  weeksControl.addEventListener('change',()=>{paintChart();changeTrendsOptions();});
+  for(const selector of ['[data-trends-geo]','[data-trends-property]','[data-trends-compare]'])control(selector).addEventListener('change',changeTrendsOptions);
+  load?.addEventListener('click',()=>loadTrends(loadedOptions===JSON.stringify(trendsOptions())));
   embedButton.addEventListener('click',()=>{
     embedded=!embedded;
-    embedButton.textContent=embedded?'Masquer la courbe Google Trends':'Afficher la courbe Google Trends';
+    embedButton.textContent=embedded?'Masquer le graphique public':'Afficher le graphique public';
     if(embedded)updateTrends();
     else frame.replaceChildren();
   });
@@ -154,6 +216,8 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
   updateTrends();
   paintSources();
   if(button)collect();
+  if(load)loadTrends();
+  else trendsStatus.textContent='Connectez-vous pour charger les indices dans la fiche.';
 
 }
 
