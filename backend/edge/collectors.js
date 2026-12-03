@@ -1,5 +1,5 @@
 // Appels fournisseurs exclusivement côté serveur. Aucun retry aveugle ou scraping de page.
-import { DAY, date } from './model.js';
+import { DAY, date, topicKey } from './model.js';
 export class ProviderError extends Error { constructor(message,status=502){super(message);this.status=status;} }
 const agent={'User-Agent':'FromSocialToScreen/1.0 (https://wsers657.github.io/from-social-to-screen/)'};
 async function getJSON(url,options={}) {
@@ -118,4 +118,57 @@ export async function searchOriane(key,query,offset=0,limit=30) {
   const total=data.metadata?.pagination?.totalCount;
   return {query,records,total_announced:Number.isFinite(total)?total:null,rows_scanned:data.data.results.length,
     next_offset:data.data.results.length===limit&&offset+limit<300?offset+limit:null,partial,collected_at:new Date().toISOString(),provenance:'provider_api'};
+}
+
+let twitchAuth;
+async function twitchToken(config) {
+  const {clientId,clientSecret}=config;
+  if(twitchAuth?.clientId===clientId&&twitchAuth.clientSecret===clientSecret&&
+      (!twitchAuth.expires||twitchAuth.expires>Date.now()))return twitchAuth.request;
+  const session={clientId,clientSecret,expires:0};
+  twitchAuth=session;
+  session.request=(async()=>{
+    const body=new URLSearchParams({client_id:clientId,client_secret:clientSecret,grant_type:'client_credentials'});
+    const {data}=await getJSON('https://id.twitch.tv/oauth2/token',{method:'POST',body});
+    if(typeof data.access_token!=='string'||!Number.isFinite(data.expires_in)||data.expires_in<=0)throw new ProviderError('Jeton Twitch indisponible.');
+    session.expires=Date.now()+Math.min(data.expires_in*900,3000000);
+    return data.access_token;
+  })().catch(error=>{
+    if(twitchAuth===session)twitchAuth=null;
+    throw error;
+  });
+  return session.request;
+}
+
+export async function searchTwitch(config,query,aliases=[]) {
+  const token=await twitchToken(config);
+  const headers={'Authorization':'Bearer '+token,'Client-Id':config.clientId};
+  const helix=async (path,params)=>{
+    try {
+      const {data}=await getJSON('https://api.twitch.tv/helix/'+path+'?'+new URLSearchParams(params),{headers});
+      if(!Array.isArray(data.data))throw new ProviderError('Réponse Twitch sans résultats exploitables.');
+      return data.data;
+    } catch(error) {
+      if(error.status===403&&twitchAuth?.clientId===config.clientId)twitchAuth=null;
+      throw error;
+    }
+  };
+  const categories=await helix('search/categories',{query,first:'25'});
+  const terms=new Set([query,...aliases].map(topicKey).filter(Boolean));
+  const category=categories.find(item=>/^\d{1,20}$/.test(item.id)&&terms.has(topicKey(item.name)));
+  const params=new URLSearchParams({language:'fr',first:'12'});
+  if(category)params.set('game_id',category.id);
+  else {
+    const channels=await helix('search/channels',{query,live_only:'true',first:'25'});
+    for(const channel of channels.filter(item=>item.is_live&&item.broadcaster_language==='fr'&&/^\d{1,20}$/.test(item.id)).slice(0,12)) {
+      params.append('user_id',channel.id);
+    }
+  }
+  const rows=category||params.has('user_id')?await helix('streams',params):[];
+  const streams=rows.filter(row=>row.language==='fr'&&/^[a-zA-Z0-9_]{1,25}$/.test(row.user_login||'')).map(row=>({
+    url:'https://www.twitch.tv/'+row.user_login,title:row.title,channel:row.user_name,
+    category:row.game_name,viewers:Number.isSafeInteger(row.viewer_count)&&row.viewer_count>=0?row.viewer_count:null,
+    started_at:row.started_at
+  }));
+  return {category:category?.name||null,streams,collected_at:new Date().toISOString()};
 }

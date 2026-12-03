@@ -12,6 +12,9 @@ try {
  await db.exec(fs.readFileSync('database/'+correction,'utf8'));
  const sharedAdmin=fs.readdirSync('database').find(n=>n.endsWith('_radar_shared_admin.sql'));
  await db.exec(fs.readFileSync('database/'+sharedAdmin,'utf8'));
+ const twitch=fs.readdirSync('database').find(n=>n.endsWith('_twitch_shared_connection.sql'));
+ await db.query(`select public.fsts_radar_credentials('${a}','oriane','save','encrypted-previous')`);
+ await db.exec(fs.readFileSync('database/'+twitch,'utf8'));
  assert.equal((await db.query('select public.fsts_radar_admin_id() as id')).rows[0].id,null);
  await db.exec(`insert into fsts_private.radar_admin(user_id) values('${a}')`);
  await db.exec('set role service_role');
@@ -36,9 +39,14 @@ try {
  assert.equal((await db.query(`update public.fsts_radar_workspace set state='{}' where user_id='${a}' returning user_id`)).rows.length,0);
  await assert.rejects(db.query('select * from fsts_private.radar_credentials'));
  await assert.rejects(db.query(`select public.fsts_radar_credentials('${a}','youtube','read')`));
+ await assert.rejects(db.query(`select public.fsts_radar_credentials('${a}','twitch','read')`));
  await db.exec('reset role;set role service_role');
  await db.query(`select public.fsts_radar_credentials('${a}','youtube','save','encrypted-fixture')`);
  assert.equal((await db.query(`select public.fsts_radar_credentials('${a}','youtube','read') as data`)).rows[0].data.encrypted,'encrypted-fixture');
+ await db.query(`select public.fsts_radar_credentials('${a}','twitch','save','encrypted-twitch')`);
+ assert.equal((await db.query(`select public.fsts_radar_credentials('${a}','twitch','read') as data`)).rows[0].data.encrypted,'encrypted-twitch');
+ assert.equal((await db.query(`select public.fsts_radar_credentials('${a}','oriane','read') as data`)).rows[0].data.encrypted,'encrypted-previous');
+ assert.equal((await db.query(`select public.fsts_radar_reserve('${a}','twitch',1) as allowed`)).rows[0].allowed,true);
  for(let i=0;i<9;i++)assert.equal((await db.query(`select public.fsts_radar_reserve('${a}','wikipedia',10) as allowed`)).rows[0].allowed,i<8);
  assert.equal((await db.query(`select public.fsts_radar_reserve('${b}','wikipedia',1) as allowed`)).rows[0].allowed,true);
  await db.exec(`reset role;delete from auth.users where id='${a}'`);

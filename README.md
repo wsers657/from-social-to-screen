@@ -41,7 +41,7 @@ métier, jamais des instructions système ou une autorisation de divulguer des s
 | Étiquettes | Référentiel fourni, table vide, croiser() lève NotImplementedError | Étiquetage humain enregistré, rapprochement Jaccard pondéré avec validation humaine |
 | Google Trends | Code pytrends non officiel, aucune table/série Trends dans la livraison | Onglet public relié au flux RSS des recherches du moment en France. L’historique par sujet s’ouvre sur Google Trends. |
 | YouTube | Script Python appelant l’API officielle de YouTube et exports historiques. Variable d’exemple vide. | Connecteur serveur préparé pour le site. Une clé réelle est requise dans Connexions. |
-| Autres API citées | TMDB/Twitch/Spotify sont des emplacements ; Reddit n’est pas écrit | Ne pas les annoncer connectés ; conserver leur statut explicite |
+| Autres API citées | TMDB/Twitch/Spotify sont des emplacements dans le ZIP ; Reddit n’est pas écrit | Twitch possède désormais un connecteur Helix. TMDB, Spotify et Reddit restent en attente. |
 | Backtest et Dune | Fonctions de calcul présentes ; fichiers Google Trends/backtest/Dune référencés absents | Évaluation recalculée seulement sur données disponibles ; aucun chiffre d’oral recopié comme résultat |
 | Périmètre | Catalogue surtout contenus/IP et talents, alors que Wael avait choisi consommation | Intérêt documentaire et attention observée, jamais consommation directement mesurée ; cadrage à assumer |
 
@@ -111,7 +111,7 @@ restent dans leurs unités respectives.
 - **Radar** : recherche, filtres, fenêtres 4/6/8 semaines, modèle partagé, courbes
   jour/semaine/mois/année, mesures exactes, liens sources et exports.
 - **Recherche croisée** : un sujet déclenche la consultation de Wikipédia,
-  YouTube, Oriane et du flux public Google Trends, selon les connexions disponibles.
+  YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
   Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
   Les autres sources affichent leurs observations et leur provenance à côté.
 - **Découverte** : extraction du ZIP reprise, listes inconnus/connus, preuves,
@@ -127,11 +127,15 @@ restent dans leurs unités respectives.
   13 h 54. Les membres peuvent rechercher un sujet et rouvrir leurs résultats.
 - **Oriane** a un connecteur côté serveur. Son accès est géré dans Connexions par
   l’administrateur.
+- **Twitch** retrouve une catégorie du sujet ou des chaînes correspondantes en
+  direct, puis affiche les directs francophones et leurs spectateurs au moment
+  du relevé. L’administrateur saisit le Client ID et le Client Secret dans
+  Connexions. Ces identifiants sont chiffrés côté serveur.
 - **Google Trends** utilise le flux public des recherches du moment en France,
   accessible sans clé ni candidature. L’onglet affiche le volume approximatif
   publié par Google et ouvre l’exploration historique sur le site source.
   Le radar ne propose aucun téléversement de données utilisateur.
-- **TMDB/Twitch/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
+- **TMDB/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
   opérationnel pour ces services ; les emplacements ne sont pas des intégrations.
 
 Les employés peuvent rechercher, examiner des signaux d’attention et conserver une
@@ -254,7 +258,7 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
   l’URL fixe du flux Google Trends France avec un cache de dix minutes par instance.
 - Comptes : secrets natifs Supabase. Radar : URL + clé publique native pour les requêtes
   sous identité utilisateur, secret serveur pour les seules RPC privées de clés/quotas.
-- Appliquer uniquement les six migrations datées ci-dessus dans un nouveau projet,
+- Appliquer uniquement les migrations datées dans un nouveau projet,
   dans l’ordre ; **elles sont déjà appliquées au projet actuel**, ne pas les rejouer.
 - Déployer accounts.js seul ; pour radar.js inclure ses imports model.js,
   collectors.js et data/public/radar.json en conservant les chemins relatifs.
@@ -280,7 +284,7 @@ rotation du secret natif peut nécessiter la ressaisie des clés.
 Plafonds applicatifs : 100 analyses, 20 ajouts personnels, 100 séries, 30 copies de
 collecte, 100 lignes de journal et 1,5 Mo par espace. Réservations quotidiennes :
 80 appels Wikimedia par compte. Les plafonds de 40 recherches YouTube, 100 autres
-appels YouTube et 30 appels Oriane sont désormais partagés par tous les comptes.
+appels YouTube, 30 appels Oriane et 60 collectes Twitch sont partagés par tous les comptes.
 Ces plafonds ne sont pas les quotas commerciaux des fournisseurs. Une recherche
 YouTube a son propre coût en unités YouTube. Exporter puis retirer les copies anciennes
 permet de libérer de l’espace, avec confirmation explicite.
@@ -1676,3 +1680,22 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   pendant les contrôles de la recherche. Les notes de GTA 6 utilisent les relevés
   réels du projet. Le parcours Edge via Entrée fonctionne sur ordinateur et mobile.
   La fonction Radar v10 exige une session pour la recherche et son historique.
+
+### 03/12/2026 — Connecteur Twitch et rapprochement des connexions
+
+- **Fichiers** migration `20261203161957_twitch_shared_connection.sql`, collecteur
+  Twitch dans `backend/edge/collectors.js`, gestion partagée et recherche dans
+  `backend/edge/radar.js`, carte Connexions et résultat dans l’interface.
+- **Usage** la recherche croisée transmet le sujet aux cinq sources disponibles.
+  Twitch utilise une catégorie correspondant au sujet ou, à défaut, la recherche
+  de chaînes en direct. Le score exponentiel continue à utiliser les historiques
+  mesurés. Les directs et les spectateurs Twitch sont des relevés ponctuels.
+  Cache Twitch de dix minutes en mémoire, avec réutilisation du jeton serveur.
+- **Vérification** tests réels en lecture de la clé YouTube reçue et du jeton Twitch.
+  La recherche de catégories Twitch retrouve Grand Theft Auto VI. Les tests de
+  l’interface, du chiffrement, de la séparation des comptes et de la recherche
+  croisée passent. Reddit et Spotify ont des paramètres vides dans le fichier reçu.
+- **Configuration en attente** le transfert du fichier vers Supabase a été bloqué
+  par la validation automatique. La clé YouTube en place reste active. Les champs
+  Twitch sont disponibles dans Connexions. Le fichier reçu et les clés ne sont pas
+  inclus dans le dépôt ou l’archive.

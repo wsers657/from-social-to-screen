@@ -1,8 +1,9 @@
 // API de veille : flux public Google Trends, routes privées authentifiées et données sous RLS.
 import seed from '../../data/public/radar.json' with { type: 'json' };
 import { date, clean, topicKey } from './model.js';
-import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane } from './collectors.js';
+import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch } from './collectors.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
+const credentialProviders=['youtube','oriane','twitch'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
 class RadarError extends Error {constructor(message,status=400){super(message);this.status=status;}}
 const trendsURL='https://trends.google.com/trending/rss?geo=FR';
@@ -58,7 +59,7 @@ async function reserve(owner,kind,cost=1) {
   if(await db('/rest/v1/rpc/fsts_radar_reserve',{body:{p_owner:owner.id,p_kind:kind,p_cost:cost}})!==true)throw new RadarError('Plafond quotidien de collecte atteint pour cette source.',429);
 }
 async function credential(owner,provider,action='read',encrypted=null) {
-  if(!['youtube','oriane'].includes(provider))throw new RadarError('Connecteur inconnu.');
+  if(!credentialProviders.includes(provider))throw new RadarError('Connecteur inconnu.');
   return db('/rest/v1/rpc/fsts_radar_credentials',{body:{p_owner:owner.id,p_provider:provider,p_action:action,p_encrypted:encrypted}});
 }
 async function encryptionKey(owner) {
@@ -89,11 +90,27 @@ function requireAdmin(owner,scope) {
 }
 async function connections(owner,scope) {
   const result={can_manage:owner.id===scope?.id};
-  for(const provider of ['youtube','oriane']) {
+  for(const provider of credentialProviders) {
     const row=scope&&await credential(scope,provider);
     result[provider]={present:Boolean(row?.encrypted),last_success_at:row?.last_success_at||null};
   }
   return result;
+}
+function credentialValue(provider,input) {
+  if(provider==='twitch') {
+    const clientId=text(input.clientId,128),clientSecret=text(input.clientSecret,128);
+    if(!/^[a-zA-Z0-9]{10,128}$/.test(clientId)||!/^[a-zA-Z0-9]{10,128}$/.test(clientSecret)||
+      clientId!==input.clientId?.trim()||clientSecret!==input.clientSecret?.trim())throw new RadarError('Identifiants Twitch incomplets ou invalides.');
+    return JSON.stringify({clientId,clientSecret});
+  }
+  if(typeof input.key!=='string'||input.key.trim().length<10||input.key.length>2000||/[\r\n]/.test(input.key))throw new RadarError('Clé invalide.');
+  return input.key.trim();
+}
+async function probeCredential(scope,source,value) {
+  if(source==='youtube'){await reserve(scope,'youtube');await youtubeDiscovery(value,date(Date.now()),1);}
+  else if(source==='oriane'){await reserve(scope,'oriane');await searchOriane(value,'culture',0,1);}
+  else if(source==='twitch'){await reserve(scope,'twitch');await searchTwitch(JSON.parse(value),'Fortnite');}
+  else throw new RadarError('Connecteur inconnu.');
 }
 function subjectFor(state,id) {
   const subject=seed.subjects.find(s=>s.id===id)||state.tracked[id];
@@ -178,6 +195,31 @@ function orianePreview(result) {
   const records=Array.isArray(result.records)?result.records:[];
   return {...result,loaded:records.length,records:records.slice(0,12).map(record=>({...record,excerpt:text(record.excerpt,360)}))};
 }
+const twitchLookups=new Map();
+async function lookupTwitch(query,subject,force) {
+  const scope=await providerScope();
+  const config=await readKey(scope,'twitch');
+  const key=topicKey(query);
+  const cached=twitchLookups.get(key);
+  if(cached?.config===config) {
+    if(cached.pending)return cached.pending;
+    if(!force&&cached.expires>Date.now())return {...cached.data,status:'cached'};
+  }
+  const entry={config};
+  if(!twitchLookups.has(key)&&twitchLookups.size>=64)twitchLookups.delete(twitchLookups.keys().next().value);
+  twitchLookups.set(key,entry);
+  entry.pending=(async()=>{
+    await reserve(scope,'twitch');
+    const aliases=[subject?.article,...(subject?.aliases||[])].filter(Boolean);
+    entry.data=await searchTwitch(JSON.parse(config),query,aliases);
+    entry.expires=Date.now()+600000;
+    return {...entry.data,status:'collected'};
+  })().catch(error=>{
+    if(twitchLookups.get(key)===entry)twitchLookups.delete(key);
+    throw error;
+  }).finally(()=>{entry.pending=null;});
+  return entry.pending;
+}
 async function saveCrossSearch(owner,key,snapshot) {
   // Relecture et fusion des relevés si une autre page a écrit pendant la collecte.
   for(let attempt=0;attempt<2;attempt++) {
@@ -198,7 +240,7 @@ async function runCrossSearch(owner,current,body) {
   const priorWiki=wikiSeries?{series:wikiSeries,article:subject?.article||stored?.wikipedia?.article,collected_at:wikiSeries.collected_at}:stored?.wikipedia;
   const knownOriane=subject&&current.state.discovery['oriane:'+subject.id];
   const priorOriane=recentCapture(stored?.oriane,knownOriane&&orianePreview(knownOriane));
-  const [wikipedia,youtube,oriane]=await Promise.all([
+  const [wikipedia,youtube,oriane,twitch]=await Promise.all([
     sourceResult(async()=>{
       if(priorWiki&&!force)return {...priorWiki,status:priorWiki.series?'cached':'not-found'};
       const knownArticle=subject?.article||priorWiki?.article;
@@ -215,7 +257,8 @@ async function runCrossSearch(owner,current,body) {
       const apiKey=await readKey(scope,'oriane');
       await reserve(scope,'oriane');
       return {...orianePreview(await searchOriane(apiKey,query)),status:'collected'};
-    },priorOriane)
+    },priorOriane),
+    sourceResult(()=>lookupTwitch(query,subject,force))
   ]);
   let saved=false,saveError='';
   const wikiCapture=wikipedia.status==='unavailable'?priorWiki:wikipedia;
@@ -228,7 +271,7 @@ async function runCrossSearch(owner,current,body) {
   } catch(error) {
     saveError=error instanceof RadarError?error.message:'Enregistrement indisponible.';
   }
-  return {query,aliases:subject?.aliases||[],wikipedia,youtube,oriane,saved,saveError};
+  return {query,aliases:subject?.aliases||[],wikipedia,youtube,oriane,twitch,saved,saveError};
 }
 export async function handle(request) {
   const origin=request.headers.get('Origin');
@@ -259,21 +302,16 @@ export async function handle(request) {
     if(action==='configure') {
       const scope=await providerScope();
       requireAdmin(owner,scope);
-      if(!['youtube','oriane'].includes(body.provider))throw new RadarError('Connecteur inconnu.');
+      if(!credentialProviders.includes(body.provider))throw new RadarError('Connecteur inconnu.');
       if(body.remove===true)await credential(scope,body.provider,'remove');
-      else {
-        if(typeof body.key!=='string'||body.key.trim().length<10||body.key.length>2000||/[\r\n]/.test(body.key))throw new RadarError('Clé invalide.');
-        await credential(scope,body.provider,'save',await encrypt(scope,body.key.trim()));
-      }
+      else await credential(scope,body.provider,'save',await encrypt(scope,credentialValue(body.provider,body)));
       return respond(await connections(owner,scope));
     }
     if(action==='test') {
       const scope=await providerScope();
       requireAdmin(owner,scope);
       source=body.provider;
-      if(source==='youtube'){await reserve(scope,'youtube');await youtubeDiscovery(await readKey(scope,source),date(Date.now()),1);}
-      else if(source==='oriane'){await reserve(scope,'oriane');await searchOriane(await readKey(scope,source),'culture',0,1);}
-      else throw new RadarError('Connecteur inconnu.');
+      await probeCredential(scope,source,await readKey(scope,source));
       await credential(scope,source,'success');
       await log(owner,source,'ok','Accès vérifié par une réponse réelle.');
       return respond(await connections(owner,scope));

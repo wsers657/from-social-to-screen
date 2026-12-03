@@ -1,6 +1,6 @@
 // Modèle partagé par le navigateur et le serveur. Méthode de l'équipe, garde-fous explicités.
 export const DAY = 86400000;
-export const SOURCES = { wikipedia: 'Wikipédia', youtube: 'YouTube', google_trends: 'Google Trends' };
+export const SOURCES = { wikipedia: 'Wikipédia', youtube: 'YouTube', google_trends: 'Google Trends', twitch: 'Twitch' };
 export const STRENGTH = ['aucune', 'faible', 'moyenne', 'forte'];
 export const clean = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 export const topicKey = value => String(value ?? '').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');

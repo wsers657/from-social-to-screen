@@ -10,16 +10,23 @@ const assert=require('node:assert/strict');
   const {modelSeries,momentumScore}=await import('../backend/edge/model.js');
   const bytes=new TextEncoder();
   const key=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',bytes.encode('fsts-radar-credentials-v1|'+owner+'|'+secret)),'AES-GCM',false,['encrypt']);
-  const iv=new Uint8Array(12);
-  const encrypted=Buffer.from(iv).toString('base64')+'.'+Buffer.from(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes.encode('provider-key-for-local-test'))).toString('base64');
+  async function seal(value) {
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,bytes.encode(value));
+    return Buffer.from(iv).toString('base64')+'.'+Buffer.from(ciphertext).toString('base64');
+  }
+  const encrypted=await seal('provider-key-for-local-test');
+  const twitchId='clientidfortests',twitchSecret='clientsecretfortests';
+  const twitchEncrypted=await seal(JSON.stringify({clientId:twitchId,clientSecret:twitchSecret}));
   const spaces=new Map();
   const searches=new Map();
   const calls={wiki:0,resolve:0,yt:0,oriane:0};
+  const twitchCalls={token:0,categories:0,streams:0,channels:0};
   let orianeDown=false,patchConflict=false;
   const readSpace=id=>spaces.get(id)||{state:{saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}},revision:0,updated_at:null};
   const json=Response.json;
   global.fetch=async (target,options={})=>{
-    const url=new URL(target),path=url.pathname,body=options.body?JSON.parse(options.body):{};
+    const url=new URL(target),path=url.pathname,body=typeof options.body==='string'?JSON.parse(options.body):{};
     const token=options.headers?.Authorization||'';
     const id=token.endsWith('b'.repeat(48))?other:owner;
     if(url.origin===service) {
@@ -27,7 +34,7 @@ const assert=require('node:assert/strict');
       if(path==='/rest/v1/fsts_radar_workspace')return json([readSpace(id)]);
       if(path.endsWith('/fsts_radar_admin_id'))return json(owner);
       if(path.endsWith('/fsts_radar_reserve'))return json(true);
-      if(path.endsWith('/fsts_radar_credentials'))return json({encrypted});
+      if(path.endsWith('/fsts_radar_credentials'))return json({encrypted:body.p_provider==='twitch'?twitchEncrypted:encrypted});
       if(path.endsWith('/fsts_radar_patch')) {
         const row=structuredClone(readSpace(id));
         if(patchConflict) {
@@ -77,6 +84,33 @@ const assert=require('node:assert/strict');
       if(orianeDown)return json({},{status:503});
       return json({data:{results:[{url:'https://www.tiktok.com/@exemple/video/123',platform:'tiktok',publishedAt:'2026-12-02T00:00:00Z',caption:'GTA 6'}]},metadata:{pagination:{totalCount:30}}});
     }
+    if(url.hostname==='id.twitch.tv'&&path==='/oauth2/token') {
+      twitchCalls.token++;
+      assert.equal(options.body.get('client_secret'),twitchSecret);
+      return json({access_token:'token-fixture',expires_in:3600});
+    }
+    if(url.hostname==='api.twitch.tv') {
+      assert.equal(options.headers['Client-Id'],twitchId);
+      assert.equal(options.headers.Authorization,'Bearer token-fixture');
+      if(path.endsWith('/search/categories')) {
+        twitchCalls.categories++;
+        const data=url.searchParams.get('query')==='GTA 6'?
+          [{id:'32982',name:'Grand Theft Auto V'},{id:'1867279146',name:'Grand Theft Auto VI'}]:[];
+        return json({data});
+      }
+      if(path.endsWith('/search/channels')) {
+        twitchCalls.channels++;
+        assert.equal(url.searchParams.get('live_only'),'true');
+        return json({data:[{id:'123',is_live:true,broadcaster_language:'fr'},{id:'456',is_live:true,broadcaster_language:'en'}]});
+      }
+      if(path.endsWith('/streams')) {
+        twitchCalls.streams++;
+        assert.equal(url.searchParams.get('language'),'fr');
+        if(url.searchParams.has('game_id'))assert.equal(url.searchParams.get('game_id'),'1867279146');
+        else assert.deepEqual(url.searchParams.getAll('user_id'),['123']);
+        return json({data:[{user_login:'canal_test',user_name:'Canal test',language:'fr',viewer_count:124,title:'Direct',started_at:'2026-12-03T10:00:00Z'}]});
+      }
+    }
     throw Error('Route de test inattendue : '+url.hostname+path);
   };
   const request=(query,refresh=false,authorization='a'.repeat(48))=>handle(new Request(service+'/functions/v1/radar/'+(query?'cross-search':'cross-searches'),{
@@ -92,11 +126,16 @@ const assert=require('node:assert/strict');
   assert.equal(first.youtube.data.evidence[0].views,100);
   assert.equal(first.oriane.loaded,1);
   assert.equal(first.oriane.total_announced,30);
+  assert.equal(first.twitch.category,'Grand Theft Auto VI');
+  assert.equal(first.twitch.streams[0].viewers,124);
+  assert.ok(!JSON.stringify(first).includes(twitchSecret));
   assert.equal(first.saved,true);
   assert.deepEqual(calls,{wiki:0,resolve:0,yt:1,oriane:1});
   const reopened=await (await request('GTA VI')).json();
   assert.equal(reopened.youtube.status,'cached');
   assert.equal(reopened.oriane.status,'cached');
+  assert.equal(reopened.twitch.status,'cached');
+  assert.deepEqual(twitchCalls,{token:1,categories:1,streams:1,channels:0});
   assert.equal(reopened.saved,false);
   assert.deepEqual(calls,{wiki:0,resolve:0,yt:1,oriane:1});
   assert.deepEqual(await (await request(null,false,'b'.repeat(48))).json(),[]);
@@ -111,7 +150,9 @@ const assert=require('node:assert/strict');
   assert.equal((await (await request('gta6')).json()).oriane.status,'cached');
   const arbitrary=await (await request('Patte Blanche')).json();
   assert.equal(arbitrary.wikipedia.article,'Patte blanche');
+  assert.equal(arbitrary.twitch.streams[0].url,'https://www.twitch.tv/canal_test');
+  assert.deepEqual(twitchCalls,{token:1,categories:3,streams:3,channels:1});
   assert.deepEqual(calls,{wiki:2,resolve:1,yt:3,oriane:3});
   assert.equal(Object.keys(readSpace(owner).state.tracked).length,0);
-  console.log('Recherche croisée : notes, preuves, alias, cache, échecs partiels et historique privé vérifiés.');
+  console.log('Recherche croisée : notes, Twitch, cache, échecs partiels et historique privé vérifiés.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
