@@ -5,6 +5,7 @@ import {discover} from './discovery.js';
 import {initializeDetails} from './details.js';
 import {initializeConnections} from './connections.js';
 import {initializeYouTubeSearch} from './youtube-search.js';
+import {initializeGoogleTrends} from './google-trends.js';
 const blank=()=>({state:{saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}},revision:0,updated_at:null});
 export function initializeRadar() {
   const state={seed:null,workspace:blank(),connections:{},subjects:[],series:{},items:[],discovery:[],asOf:date(Date.now()),tab:'tracked',filtered:[],loading:true,privateLoaded:false,bulk:false,stop:false};
@@ -12,6 +13,7 @@ export function initializeRadar() {
   const context={state,applyWorkspace,loadWorkspace,loadConnections,refreshSubject,refreshDiscovery};
   const detailUI=initializeDetails(context);connectionUI=initializeConnections(context);
   const searchUI=initializeYouTubeSearch();
+  const trendsUI=initializeGoogleTrends();
   const toolbar=$('radar-query').closest('.radar-toolbar');
   const filterControls=[...toolbar.querySelectorAll('[data-filter-for]')];
   const filterMenus=filterControls.filter(control=>control.matches('details'));
@@ -202,7 +204,7 @@ export function initializeRadar() {
     const dates=[state.seed.collected_at,...Object.values(state.series).map(s=>s.collected_at)].filter(Boolean).sort();
     if(!state.bulk)$('data-caption').textContent='Dernière collecte disponible le '+dayLabel(dates.at(-1))+'.';
     renderLead();renderSubjects();renderDiscovery();renderSaved();connectionUI.render();
-    $('export-radar').hidden=state.tab==='search';
+    $('export-radar').hidden=state.tab==='search'||state.tab==='trends';
     $('export-radar').disabled=!state.filtered.length;
     $('radar-category').disabled=state.tab==='discovery';$('model-window').disabled=state.tab==='discovery';
     $('radar-level').closest('label').hidden=state.tab!=='tracked';
@@ -224,15 +226,17 @@ export function initializeRadar() {
   }
   for(const id of ['radar-query','radar-category','radar-source','radar-level','discovery-known','discovery-status','discovery-domain'])$(id).addEventListener('input',render);
   $('model-window').addEventListener('change',()=>{mergeData();render();});
-  const tabs=['tracked','discovery','search'];
+  const tabs=['tracked','discovery','search','trends'];
   for(const tab of tabs)$('tab-'+tab).addEventListener('click',()=>{
     state.tab=tab;
     for(const name of tabs) {
       $(name+'-panel').hidden=name!==tab;
       $('tab-'+name).setAttribute('aria-pressed',String(name===tab));
     }
-    toolbar.hidden=tab==='search';
+    toolbar.hidden=tab==='search'||tab==='trends';
+    $('export-radar').hidden=toolbar.hidden;
     if(tab==='search')searchUI.open();
+    if(tab==='trends')trendsUI.open();
     render();
   });
   $('reload-data').addEventListener('click',async()=>{await loadData();if(currentUser)await loadWorkspace();});
