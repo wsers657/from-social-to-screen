@@ -54,9 +54,9 @@ ceux proposés par l’équipe, pas une validation externe.
 
 Site : https://wsers657.github.io/from-social-to-screen/ ; dépôt `wsers657/from-social-to-screen`.
 Projet Supabase `xlknwceaigsmhzsthldv`, organisation « BDD mediawan », Paris `eu-west-3`,
-créé au tarif annoncé 0 $/mois confirmé par Wael. Fonction `accounts` version 1 vérifiée
-le 27/11 : inscription, connexion, renouvellement et déconnexion réels. Recontrôler l’état
-actuel avant déploiement ; ne supprimer aucun utilisateur existant.
+créé au tarif annoncé 0 $/mois confirmé par Wael. Fonction `accounts` v2 active depuis le 03/12. L’inscription, la connexion et la
+veille ont été vérifiées en ligne à la livraison initiale. La reprise par cookie
+a été contrôlée depuis le navigateur avec le parcours de test décrit au journal.
 
 Wael renseignera les clés dans **Connexions**. Aucune clé YouTube/Oriane n’est fournie
 par le ZIP. Un `.env` local ignoré sera préparé avec valeurs vides ; aucune clé n’est
@@ -1435,7 +1435,11 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Raison** permettre la reprise de session après fermeture du navigateur. L’option
   « Rester connecté sur cet appareil » est proposée à la connexion et à l’inscription.
 - **Vérification** tests de la session standard, du cookie HttpOnly avec rotation,
-  des origines autorisées et du retrait du cookie à la déconnexion. Contrôle du
-  déploiement et du navigateur à compléter.
+  des origines autorisées et du retrait du cookie à la déconnexion. Fonction
+  Accounts v2 déployée et vérifiée en ligne (prévol 204, renouvellement sans session
+  refusé en 401 et cookie expiré). Depuis la page publique `51e7753`, Edge reprend
+  la session après fermeture complète puis efface le cookie à la déconnexion.
+  Le navigateur a utilisé un service Auth simulé pour l’essai, sans créer de
+  compte Supabase de contrôle. Les fichiers publics correspondent à l’export.
 - **Limite** le navigateur doit accepter les cookies partitionnés. L’option repose
   sur un cookie de 30 jours et ne stocke aucun mot de passe.
