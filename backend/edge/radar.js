@@ -3,8 +3,9 @@ import seed from '../../data/public/radar.json' with { type: 'json' };
 import { date, clean, topicKey } from './model.js';
 import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch } from './collectors.js';
 import {editorialEvidence,editorialFingerprint,editorialMatches,evaluateEditorial,testDeepSeek} from './editorial.js';
+import {gipsySearch,gipsyRanking,testPerplexity} from './gipsy.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
-const credentialProviders=['youtube','oriane','twitch','deepseek'];
+const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
 class RadarError extends Error {constructor(message,status=400){super(message);this.status=status;}}
 const trendsURL='https://trends.google.com/trending/rss?geo=FR';
@@ -122,6 +123,7 @@ async function probeCredential(scope,source,value) {
   else if(source==='oriane'){await reserve(scope,'oriane');await searchOriane(value,'culture',0,1);}
   else if(source==='twitch'){await reserve(scope,'twitch');await searchTwitch(JSON.parse(value),'Fortnite');}
   else if(source==='deepseek')await testDeepSeek(value);
+  else if(source==='perplexity'){await reserve(scope,'perplexity');await testPerplexity(value);}
   else throw new RadarError('Connecteur inconnu.');
 }
 function subjectFor(state,id) {
@@ -282,7 +284,7 @@ async function runEditorial(owner,scope,storageKey,query,youtube,oriane) {
   }
 }
 
-async function runCrossSearch(owner,current,body,editorialScope) {
+async function runCrossSearch(owner,current,body,editorialScope,persist=true) {
   const {query,key,subject}=searchTopic(body.query,current.state);
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
   const storageKey='cross:'+Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -317,7 +319,7 @@ async function runCrossSearch(owner,current,body,editorialScope) {
   const orianeCapture=oriane.status==='unavailable'?priorOriane:oriane;
   const shouldSave=stored?wikipedia.status==='collected'||(wikipedia.status==='not-found'&&force)||oriane.status==='collected':
     Boolean(wikiCapture||orianeCapture||youtube.collected_at);
-  if(shouldSave)try {
+  if(shouldSave&&persist)try {
     await saveCrossSearch(owner,storageKey,{source:'cross-search',query,collected_at:new Date().toISOString(),wikipedia:wikiCapture||null,oriane:orianeCapture||null});
     saved=true;
   } catch(error) {
@@ -325,6 +327,55 @@ async function runCrossSearch(owner,current,body,editorialScope) {
   }
   const editorial=editorialScope?await sourceResult(()=>runEditorial(owner,editorialScope,storageKey,query,youtube,oriane)):null;
   return {query,aliases:subject?.aliases||[],wikipedia,youtube,oriane,twitch,saved,saveError,editorial};
+}
+
+const gipsyPending=new Map();
+function gipsyResult(snapshot,weeks,cached) {
+  const {query,collected_at,diagnostics,signals}=snapshot;
+  return {query,collected_at,diagnostics,signals,ranked:gipsyRanking(snapshot,weeks),cached};
+}
+function exactTitle(value,title) {
+  return clean(title).length>=4&&` ${clean(value)} `.includes(` ${clean(title)} `);
+}
+async function runGipsy(owner,current,body) {
+  const query=text(body.query,100),weeks=[4,6,8].includes(body.weeks)?body.weeks:6;
+  const keyBytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(clean(query)));
+  const storageKey='gipsy:'+Array.from(new Uint8Array(keyBytes),byte=>byte.toString(16).padStart(2,'0')).join('');
+  const scope=await providerScope();
+  const rights=await permissions(owner,scope);
+  const [perplexity,deepseek]=rights.can_manage?await Promise.all([
+    readKey(scope,'perplexity').catch(()=>null),readKey(scope,'deepseek').catch(()=>null)
+  ]):[null,null];
+  const enriched=Boolean(perplexity&&deepseek);
+  const prior=current.state.discovery[storageKey];
+  if(!body.refresh&&prior?.enriched===enriched&&Date.now()-Date.parse(prior.collected_at)<86400000)return gipsyResult(prior,weeks,true);
+  const pendingKey=owner.id+':'+storageKey;
+  if(!gipsyPending.has(pendingKey))gipsyPending.set(pendingKey,(async()=>{
+    const asOf=date(Date.now());
+    await reserve(owner,'wikipedia',8);
+    const [result,cross,rss]=await Promise.all([
+      gipsySearch({query,asOf,perplexity,deepseek,prior,allowEnrichment:rights.can_manage,reserve:(kind,cost)=>reserve(scope,kind,cost)}),
+      runCrossSearch(owner,current,{query:query||'webtoon',refresh:body.refresh===true},null,false).catch(()=>null),
+      fetchTrends().catch(()=>null)
+    ]);
+    const signals=['youtube','oriane','twitch'].map(source=>({source,status:cross?.[source]?.status||'unavailable',message:cross?.[source]?.message||''}));
+    signals.push({source:'Google Trends',status:rss?'loaded':'unavailable',message:''});
+    const searchTitles=rss?[...rss.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<title>([^<]+)<\/title>/gi)].map(match=>match[1]):[];
+    const works=result.works.map(work=>({...work,signals:[
+      ...(cross?.youtube?.data?.evidence||[]).filter(video=>exactTitle(video.title,work.title)).slice(0,3)
+        .map(video=>({source:'YouTube',title:video.title,url:video.url,value:Number.isFinite(video.views)?video.views:null,unit:'vues de la vidéo'})),
+      ...(cross?.oriane?.records||[]).filter(post=>exactTitle(post.excerpt,work.title)).slice(0,2)
+        .map(post=>({source:'Oriane',title:text(post.excerpt,140),url:post.url})),
+      ...(cross?.twitch?.streams||[]).filter(stream=>exactTitle(stream.title,work.title)).slice(0,2)
+        .map(stream=>({source:'Twitch',title:stream.title,url:stream.url,value:stream.viewers,unit:'spectateurs au relevé'})),
+      ...searchTitles.filter(title=>exactTitle(title,work.title)).slice(0,1).map(title=>({source:'Google Trends',title,url:'https://trends.google.com/trending?geo=FR'}))
+    ]}));
+    const snapshot={source:'gipsy',query,asOf,collected_at:new Date().toISOString(),enriched,works,genres:result.genres,diagnostics:result.diagnostics,signals};
+    try {await patch(owner,'discovery',storageKey,snapshot);}
+    catch {snapshot.diagnostics.push('Ce relevé n’a pas pu être enregistré dans votre compte.');}
+    return snapshot;
+  })().finally(()=>gipsyPending.delete(pendingKey)));
+  return gipsyResult(await gipsyPending.get(pendingKey),weeks,false);
 }
 export async function handle(request) {
   const origin=request.headers.get('Origin');
@@ -346,7 +397,10 @@ export async function handle(request) {
     if(request.method==='GET'&&action==='team-members')return respond(await teamMembers(owner));
     if(request.method==='GET'&&action==='youtube-searches')return respond(await savedSearch(owner,'history'));
     if(request.method==='GET'&&action==='cross-searches')return respond(crossHistory((await workspace(owner)).state));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method==='GET'&&action==='gipsy-history')return respond(Object.values((await workspace(owner)).state.discovery)
+      .filter(record=>record.source==='gipsy').map(({query,collected_at})=>({query,collected_at}))
+      .sort((a,b)=>b.collected_at.localeCompare(a.collected_at)));
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
@@ -380,6 +434,7 @@ export async function handle(request) {
       return respond(await connections(owner,scope));
     }
     const current=await workspace(owner);
+    if(action==='gipsy')return respond(await runGipsy(owner,current,body));
     if(action==='youtube-search')return respond(await runYouTubeSearch(owner,current.state,body));
     if(action==='cross-search') {
       const scope=body.evaluate===true?await providerScope():null;

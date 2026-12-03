@@ -114,6 +114,12 @@ restent dans leurs unités respectives.
   YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
   Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
   Les autres sources affichent leurs observations et leur provenance à côté.
+- **Gipsy** : recherche de récits originaux avec auteur crédité, classement par
+  genre, classement lexical des sous-genres et fiches d’œuvres. Le catalogue
+  initial contient 16 œuvres issues de sources publiques et 7 adaptations confirmées.
+  Les projets annoncés et les œuvres déjà adaptées sont visibles dans la sélection
+  correspondante. **Connexions → Perplexity** active la découverte sur les
+  plateformes indexées et le contrôle des nouvelles fiches par DeepSeek.
 - **Pertinence Mediawan** : DeepSeek est configurable dans **Connexions** pour
   les administrateurs. Une fois la clé renseignée, cochez le filtre dans **Recherche
   croisée** puis lancez une recherche. Le filtre affiche uniquement les contenus
@@ -180,6 +186,7 @@ frontend/                    interface HTML/CSS/JS, sans framework
   details.js                 courbes, preuves, analyses, étiquettes et ajouts
   connections.js             connexions partagées et gestion des membres par le propriétaire
   youtube-search.js          recherche, résultats conservés et actualisation explicite
+  gipsy.js                   recherche de récits, filtres et affichage genre → sous-genre → œuvre
   charts.js, ui.js            graphiques SVG et composants utilitaires
 backend/
   app.py                     aperçu local restreint : fichiers publics et santé
@@ -187,6 +194,7 @@ backend/
   edge/radar.js              API authentifiée, persistance, clés et quotas
   edge/collectors.js         vrais appels Wikimedia / YouTube / Oriane
   edge/editorial.js          règles Mediawan et analyse des preuves par DeepSeek
+  edge/gipsy.js              recherche Perplexity, contrôle et historiques par genre
   edge/model.js              formule unique : navigateur ET serveur
   edge/discovery.js          mots-clés, candidats et garde-fous
   autres modules Python      HISTORIQUES, conservés, non utilisés par le site actuel
@@ -199,6 +207,7 @@ scripts/
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
 
 data/public/radar.json       observations et référentiel importés, zéro simulation
+data/public/gipsy.json       œuvres créditées, sources et adaptations documentées
   autres JSON                HISTORIQUES, pas chargés par le radar actuel
 database/
   20261127105943_*.sql        garde-fou des inscriptions, appliqué
@@ -210,6 +219,7 @@ database/
   20261203171709_*.sql        stockage privé et plafond DeepSeek, appliqué
   20261203173804_*.sql        rôles privés et liste des membres, appliqué
   20261203174131_*.sql        rattachement d’un compte existant à l’équipe, appliqué
+  20261203175751_*.sql        clé privée et quota Perplexity, appliqué
   001_accounts_*.sql          HISTORIQUE, non appliqué : ne pas appliquer tel quel
 tests/                       modèle, SQL, API, preview et tests historiques conservés
 README.md                    besoin, état réel, lancement et journal unique
@@ -275,7 +285,8 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
 - Appliquer uniquement les migrations datées dans un nouveau projet,
   dans l’ordre ; **elles sont déjà appliquées au projet actuel**, ne pas les rejouer.
 - Déployer accounts.js seul ; pour radar.js inclure ses imports model.js,
-  collectors.js, editorial.js et data/public/radar.json en conservant les chemins relatifs.
+  collectors.js, editorial.js, gipsy.js et les catalogues `data/public/radar.json`
+  et `data/public/gipsy.json` en conservant les chemins relatifs.
 - Changer de projet impose les deux URL meta de frontend/index.html, la CSP de
   backend/app.py et scripts/build_pages.py, les origines des deux Edge Functions,
   puis redéploiement et tests de comptes/RLS. Aucun secret à placer dans le HTML.
@@ -317,6 +328,7 @@ node tests/test_radar.js
 node tests/test_radar_storage.js
 node tests/test_youtube_search.js
 node tests/test_cross_search.js
+node tests/test_gipsy.js
 python scripts/build_pages.py
 ```
 
@@ -1760,3 +1772,30 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Limite** la création des quatre comptes avec le mot de passe commun a été
   bloquée par la validation automatique. Aucun identifiant personnel ni mot de
   passe provisoire n’est inclus dans le dépôt ou l’export.
+
+### 03/12/2026 — Gipsy, des genres aux œuvres
+
+- **Fichiers** `data/public/gipsy.json`, `backend/edge/gipsy.js`, le routeur et le
+  client Gipsy, Connexions, l’export Pages, la migration Perplexity et les tests.
+- **Collecte** le catalogue d’amorçage comprend des œuvres originales créditées
+  de WEBTOON, Wattpad, Royal Road et Tapas. Gipsy consulte les sources du Radar
+  disponibles sur la requête ; les fiches n’affichent que les mentions correspondant
+  au titre. Les volumes ponctuels sont documentés et conservés dans leur unité.
+- **Élargissement** avec une clé Perplexity et l’accès DeepSeek, la recherche peut
+  examiner jusqu’à 60 liens initiaux, soumettre jusqu’à 42 fiches distinctes au
+  contrôle et vérifier jusqu’à huit œuvres par recherche. Les nombres sont des bornes,
+  pas des résultats garantis. Plafond applicatif de 80 appels Perplexity par jour et
+  quota DeepSeek partagé. Le même relevé est réutilisé 24 heures par compte, sauf
+  actualisation explicite. Pistes, références adaptées et droits restent distincts.
+- **Modèle** l’ajustement réutilise la méthode exponentielle sur les consultations
+  hebdomadaires de la page Wikipédia anglophone de chaque genre, sur 4, 6 ou 8
+  semaines. Ce périmètre mesure l’attention pour ces pages. Les vues YouTube, les
+  mentions et les compteurs d’œuvres ne sont pas additionnés ni injectés dans ce score.
+  Les sous-genres utilisent une correspondance lexicale avec la requête, puis les
+  fiches donnent l’auteur, la source et les preuves d’adaptation disponibles.
+- **Vérification** 16 fiches, 7 adaptations confirmées, 8 séries Wikimedia réelles
+  de 6 semaines sur le contrôle du 03/12. Tests du rejet des dérivés non retenus,
+  des homonymes, de la provenance et du score. Radar v17 actif et route privée
+  vérifiée sans session. Les appels Perplexity et DeepSeek du nouveau parcours ont
+  été testés avec des réponses simulées. La recherche enrichie en direct exige une
+  clé Perplexity ; les intégrations natives Wattpad, WEBTOON et TMDB restent à obtenir.

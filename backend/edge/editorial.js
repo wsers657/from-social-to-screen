@@ -59,16 +59,18 @@ export async function testDeepSeek(key) {
   if(balance.is_available!==true)throw new ProviderError('La clé répond, mais le solde API DeepSeek est insuffisant.',402);
 }
 
+export async function deepSeekJSON(key,prompt,input,maxTokens=1100) {
+  const result=await requestDeepSeek(key,'/chat/completions',{model,thinking:{type:'disabled'},max_tokens:maxTokens,
+    response_format:{type:'json_object'},messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify(input)}]});
+  const choice=result.choices?.[0];
+  if(choice?.finish_reason!=='stop')throw new ProviderError('DeepSeek n’a pas rendu de verdict exploitable.',502);
+  try {return JSON.parse(choice.message.content);}catch {throw new ProviderError('Réponse DeepSeek inexploitable.',502);}
+}
+
 export async function evaluateEditorial(key,query,evidence) {
   const pieces=evidence.map(({id,title,excerpt,source})=>({id,title,excerpt,source}));
-  const result=await requestDeepSeek(key,'/chat/completions',{model,thinking:{type:'disabled'},max_tokens:1100,
-    response_format:{type:'json_object'},messages:[{role:'system',content:instructions},
-      {role:'user',content:JSON.stringify({sujet:query,contenus:pieces})}]});
-  const choice=result.choices?.[0];
+  const {retenus:retained}=await deepSeekJSON(key,instructions,{sujet:query,contenus:pieces});
   const invalid=()=>new ProviderError('DeepSeek n’a pas rendu de verdict exploitable.',502);
-  if(choice?.finish_reason!=='stop')throw invalid();
-  let retained;
-  try {retained=JSON.parse(choice.message.content).retenus;}catch {throw invalid();}
   if(!Array.isArray(retained)||retained.length>evidence.length)throw invalid();
   const ids=new Set();
   return retained.map(row=>{

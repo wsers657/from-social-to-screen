@@ -17,6 +17,8 @@ try {
  await db.exec(fs.readFileSync('database/'+twitch,'utf8'));
  const editorial=fs.readdirSync('database').find(n=>n.endsWith('_deepseek_editorial.sql'));
  await db.exec(fs.readFileSync('database/'+editorial,'utf8'));
+ const gipsy=fs.readdirSync('database').find(n=>n.endsWith('_gipsy_perplexity.sql'));
+ await db.exec(fs.readFileSync('database/'+gipsy,'utf8'));
  const team=fs.readdirSync('database').find(n=>n.endsWith('_radar_team_permissions.sql'));
  await db.exec(fs.readFileSync('database/'+team,'utf8'));
  const enrollment=fs.readdirSync('database').find(n=>n.endsWith('_radar_existing_team_member.sql'));
@@ -77,6 +79,7 @@ try {
  await db.query(`select public.fsts_radar_credentials('${a}','deepseek','save','encrypted-deepseek')`);
  assert.equal((await db.query(`select public.fsts_radar_credentials('${a}','deepseek','read') as data`)).rows[0].data.encrypted,'encrypted-deepseek');
  for(let i=0;i<13;i++)assert.equal((await db.query(`select public.fsts_radar_reserve('${a}','deepseek',1) as allowed`)).rows[0].allowed,i<12);
+ for(let i=0;i<9;i++)assert.equal((await db.query(`select public.fsts_radar_reserve('${a}','perplexity',10) as allowed`)).rows[0].allowed,i<8);
  for(let i=0;i<9;i++)assert.equal((await db.query(`select public.fsts_radar_reserve('${a}','wikipedia',10) as allowed`)).rows[0].allowed,i<8);
  assert.equal((await db.query(`select public.fsts_radar_reserve('${b}','wikipedia',1) as allowed`)).rows[0].allowed,true);
  await db.exec(`reset role;delete from auth.users where id='${a}'`);
