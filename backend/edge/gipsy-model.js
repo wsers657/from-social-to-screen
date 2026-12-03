@@ -33,6 +33,10 @@ export function storyKey(work) {
   } catch {return work.title;}
 }
 
+export function adaptationWorkId(work) {
+  return JSON.stringify([storyKey(work),clean(work.title)]);
+}
+
 export function mergeFictionEvidence(catalog,evidence) {
   const works=new Map(catalog.map(work=>[storyKey(work),work]));
   for(const entry of [...(evidence?.catalog||[]),...(evidence?.watchlist||[])]) {

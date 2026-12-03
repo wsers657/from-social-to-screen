@@ -1,6 +1,6 @@
 import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,dayLabel,pct,link} from './ui.js';
-import {gipsyRanking,mergeFictionEvidence,metricLabels} from './gipsy-model.js';
+import {adaptationWorkId,gipsyRanking,mergeFictionEvidence,metricLabels} from './gipsy-model.js';
 
 const adaptationLabels={confirmed:'Adaptée',announced:'Adaptation annoncée',optioned:'Droits d’adaptation acquis',not_found:'Aucune adaptation repérée dans les sources consultées'};
 
@@ -34,7 +34,7 @@ function renderWork(work) {
     ${counterLabels.length?`<p class="muted small">${esc(counterLabels.join(' · '))} · page consultée le ${dayLabel(counters.date)} · ${link(counters.url,'Voir les compteurs')}</p>`:''}
     ${work.note?`<p>${esc(work.note)}</p>`:''}
     <p>${link(work.source,'Œuvre et crédits')}${work.origin?.url?' · '+link(work.origin.url,'Origine : '+work.origin.title):''}${adaptation?.url?' · '+link(adaptation.url,'Preuve audiovisuelle'):''}</p>
-    ${renderMeasure(work.measures)}</details>`;
+    ${renderMeasure(work.measures)}<section class="gipsy-opinion" data-opinion="${esc(adaptationWorkId(work))}"></section></details>`;
 }
 
 function renderGroups(groups) {
@@ -62,24 +62,72 @@ function renderWatchlist(works) {
   }).join('');
 }
 
+const techniques={animation:'Animation',live_action:'Prises de vues réelles',hybride:'Acteurs et séquences animées'};
+const screenFormats={serie:'Série',film:'Film'};
+const verdicts={favorable:'Piste prometteuse',a_creuser:'À approfondir',faible:'Potentiel limité',insuffisant:'Données insuffisantes'};
+const youthAges=['6+','6-9','9-12','6-15','10-15','13-15'];
+
+function opinionText(result) {
+  const age=result.publicAge==='6+'?'Famille, dès 6 ans':result.publicAge?.includes('-')?result.publicAge.replace('-','–')+' ans':result.publicAge?result.publicAge+' ans':'À déterminer';
+  const medium=[screenFormats[result.format],techniques[result.technique]].filter(Boolean).join(' · ');
+  const genre=[result.genre,result.subgenre].filter(Boolean).join(' · ');
+  return `<p><strong>${esc(verdicts[result.verdict])}</strong>${result.evaluated?` · DeepSeek · ${dayLabel(result.date)}`:''}</p>
+    <dl><dt>Format conseillé</dt><dd>${esc(medium||'À déterminer')}</dd>
+      ${result.alternative?`<dt>Autre piste</dt><dd>${esc(techniques[result.alternative])}</dd>`:''}
+      <dt>Genre envisagé</dt><dd>${esc(genre||'À déterminer')}</dd>
+      <dt>Public conseillé</dt><dd>${esc(age)}${youthAges.includes(result.publicAge)?' · Piste jeunesse':''}</dd></dl>
+    ${result.rating?`<p class="muted small">${link(result.rating.url,'Âge indiqué sur l’œuvre originale')} · ${fmt(result.rating.minimum)} ans et plus</p>`:''}
+    <p>${esc(result.reason)}</p><p class="muted small"><strong>À vérifier</strong> · ${esc(result.caveat)}</p>
+    <p class="muted small">${link(result.reference,'Activité Mediawan correspondante')} · Avis éditorial à valider.${result.evaluated&&!result.saved?' Avis disponible pour cette session.':''}</p>`;
+}
+
 export function initializeGipsy() {
   const form=$('gipsy-form'),output=$('gipsy-results'),status=$('gipsy-status');
   const query=$('gipsy-query'),window=$('gipsy-window'),mode=$('gipsy-mode'),refresh=$('gipsy-refresh');
   const history=$('gipsy-history'),historyLabel=$('gipsy-history-label');
-  let latest=null,publicCatalog,generation=0;
+  let latest=null,publicCatalog,generation=0,opinions=new Map();
 
   function render() {
     if(!latest)return;
     const result=gipsyRanking(latest,Number(window.value),mode.value);
     if(mode.value!=='trending') {
       output.innerHTML=`<section class="gipsy-genre"><h3>Références éditoriales</h3>${result.library.map(renderWork).join('')||'<p class="empty">Aucune référence pour cette recherche.</p>'}</section>`;
+      paintOpinions();
       return;
     }
     const empty=query.value.trim()&&!result.eligible?'Aucune fiction originale correspondante.'
       :result.measured?'Aucune croissance d’audience confirmée dans cette sélection.':'Historique d’audience insuffisant pour calculer une tendance sur cette fenêtre.';
     output.innerHTML=`<h3>Tendances d’audience mesurées</h3>
       ${renderGroups(result.groups)||`<p class="empty">${empty}</p>`}${renderWatchlist(result.watchlist)}`;
+    paintOpinions();
   }
+
+  function paintOpinions(only) {
+    for(const panel of output.querySelectorAll('[data-opinion]')) {
+      const id=panel.dataset.opinion;
+      if(only&&only!==id)continue;
+      const state=opinions.get(id);
+      panel.innerHTML=`<h5>Potentiel d’adaptation</h5><div aria-live="polite">${state?.result?opinionText(state.result):
+        currentUser?`<button class="text-button" type="button" data-request-opinion ${state?.busy?'disabled':''}>${state?.busy?'DeepSeek analyse…':'Évaluer avec DeepSeek'}</button>
+        ${state?.error?`<p class="muted small">${esc(state.error)}</p>`:''}`:'<p class="muted small"><a href="#account">Connectez-vous</a> pour évaluer le format et le public avec DeepSeek.</p>'}</div>`;
+    }
+  }
+
+  output.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-request-opinion]');
+    if(!button||!currentUser)return;
+    const id=button.closest('[data-opinion]').dataset.opinion,active=opinions;
+    if(active.get(id)?.busy)return;
+    active.set(id,{busy:true});
+    paintOpinions(id);
+    try {
+      const result=await radarRequest('gipsy-adaptation',{workId:id});
+      active.set(id,{result});
+    } catch (error) {
+      active.set(id,{error:error.message});
+    }
+    if(active===opinions)paintOpinions(id);
+  });
 
   async function loadPublic() {
     if(!publicCatalog)publicCatalog=Promise.all([
@@ -138,6 +186,7 @@ export function initializeGipsy() {
   document.addEventListener('accountchange',()=>{
     refresh.hidden=!currentUser;
     latest=null;
+    opinions=new Map();
     output.replaceChildren();
     historyLabel.hidden=true;
     search();

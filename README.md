@@ -128,6 +128,10 @@ restent dans leurs unités respectives.
 - **Corpus de démonstration** : les 26 sujets de départ gardent leurs fiches et
   leurs historiques, regroupés par catégorie dans un volet. Les futures collectes
   de l’accueil sont réservées aux fictions en ligne.
+- **Potentiel d’adaptation** : dans chaque fiche, un membre connecté peut
+  lancer un avis DeepSeek sur le potentiel, le genre, le public conseillé et
+  le format, dont animation, prises de vues réelles et hybride. La note
+  d’audience est indépendante. L’avis est conservé dans la veille privée.
 - **Pertinence Mediawan** : DeepSeek est configurable dans **Connexions** pour
   les administrateurs. Une fois la clé renseignée, cochez le filtre dans **Recherche
   croisée** puis lancez une recherche. Le filtre affiche uniquement les contenus
@@ -201,7 +205,8 @@ backend/
   edge/accounts.js           fonction Supabase de comptes déjà existante
   edge/radar.js              API authentifiée, persistance, clés et quotas
   edge/collectors.js         vrais appels Wikimedia / YouTube / Oriane
-  edge/editorial.js          règles Mediawan et analyse des preuves par DeepSeek
+  edge/editorial.js          règles Mediawan et appel JSON partagé DeepSeek
+  edge/adaptation.js         preuves et avis sur le format, le genre et le public
   edge/gipsy.js              recherche Perplexity, contrôle et historiques par genre
   edge/gipsy-model.js        calcul partagé au niveau des œuvres, sous-genres et genres
   edge/model.js              formule unique : navigateur ET serveur
@@ -1923,3 +1928,41 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   y compris la lecture des compteurs et l’ouverture de Reborn Rich depuis les
   références. Le test du modèle vérifie la séparation des plateformes,
   l’absence de score sans série et le rejet d’un faux positif lexical.
+
+
+### 03/12/2026 — Potentiel d’adaptation avec DeepSeek
+
+- **Fichiers** `backend/edge/adaptation.js`, route `gipsy-adaptation` du Radar,
+  fiche Gipsy, résumés factuels dans le catalogue et le relevé, tests Radar.
+- **Usage** connectez-vous, ouvrez une fiche puis « Évaluer avec DeepSeek ».
+  L’avis présente un verdict, un genre et un sous-genre, un film ou une série,
+  la technique conseillée (animation, prises de vues réelles, ou hybride),
+  une alternative si elle est justifiée, le public conseillé et un point à
+  vérifier. Les cibles jeunesse étayées sont signalées. L’âge éditorial est
+  distinct du classement de la publication d’origine, affiché avec sa source.
+- **Preuves** résumés reformulés d’après les fiches WEBTOON et Royal Road pour
+  les 19 pistes et trois titres de la sélection initiale. Les nouvelles
+  œuvres qualifiées par Perplexity peuvent fournir un extrait de leur fiche
+  officielle. Les œuvres sans synopsis sont signalées avec des données
+  insuffisantes, sans consommer d’appel. La clé partagée DeepSeek reste
+  chiffrée côté serveur. Les 12 appels quotidiens existants restent partagés
+  avec les autres analyses. Perplexity est facultatif pour évaluer une fiche.
+- **Périmètre** [animation Mediawan Kids & Family](https://www.mediawan.com/en/animation),
+  [fiction Mediawan](https://www.mediawan.com/fr/fiction) et cinéma du groupe.
+  L’avis ignore les compteurs d’audience. L’état connu des adaptations continue
+  de venir des preuves éditoriales et reste distinct de l’avis. Aucune
+  validation des droits, du budget ou de la classification audiovisuelle.
+- **Conservation** le serveur vérifie la session, identifie l’œuvre dans le
+  catalogue ou dans les propres résultats de recherche du compte, puis
+  réutilise le résultat tant que les preuves et les consignes restent
+  identiques. Jusqu’à 40 avis dans une seule entrée de veille privée,
+  sauvegardée avec révision et reprise en cas de conflit. Aucune migration.
+- **Vérification locale** le test de la route couvre l’absence de session,
+  l’identifiant inconnu, la clé absente, l’usage par un membre ordinaire,
+  la fusion après conflit, l’appel commun à deux demandes et l’âge minimal.
+- **Vérification en ligne** Radar v20 actif. Avec un compte de test temporaire,
+  DeepSeek a évalué *Runt* et proposé une série d’animation pour les 10–15 ans,
+  à approfondir. L’avis a été enregistré et le second accès a restitué le même
+  avis. Session révoquée et compte de test retiré. Accès anonyme refusé.
+  Les 56 tests Python passent. La fiche et le lien de connexion ont été
+  contrôlés dans Edge à 1 440 et 390 px, sans débordement.

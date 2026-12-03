@@ -4,6 +4,7 @@ import { date, clean, topicKey } from './model.js';
 import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch } from './collectors.js';
 import {editorialEvidence,editorialFingerprint,editorialMatches,evaluateEditorial,testDeepSeek} from './editorial.js';
 import {gipsySearch,testPerplexity} from './gipsy.js';
+import {adaptationFingerprint,evaluateAdaptation,findAdaptationWork} from './adaptation.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
 const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
@@ -385,6 +386,48 @@ async function runGipsy(owner,current,body) {
   })().finally(()=>gipsyPending.delete(pendingKey)));
   return gipsyResult(await gipsyPending.get(pendingKey),false);
 }
+const adaptationCache='gipsy-adaptations';
+const adaptationPending=new Map();
+
+async function saveAdaptation(owner,workId,fingerprint,opinion) {
+  for(let attempt=0;attempt<3;attempt++) {
+    const current=await workspace(owner);
+    const entries=current.state.discovery[adaptationCache]?.entries||{};
+    const retained=Object.entries(entries).filter(([id])=>id!==workId)
+      .sort(([,a],[,b])=>b.opinion.date.localeCompare(a.opinion.date)).slice(0,39);
+    retained.push([workId,{fingerprint,opinion}]);
+    try {
+      await patch(owner,'discovery',adaptationCache,{source:adaptationCache,entries:Object.fromEntries(retained)},current.revision);
+      return true;
+    } catch(error) {
+      if(error.status!==409)throw error;
+    }
+  }
+  return false;
+}
+
+async function runAdaptation(owner,current,body) {
+  if(typeof body.workId!=='string'||body.workId.length>500)throw new RadarError('Œuvre invalide.');
+  const work=findAdaptationWork(body.workId,current.state.discovery);
+  if(!work)throw new RadarError('Œuvre introuvable dans le radar.',404);
+  const fingerprint=await adaptationFingerprint(work);
+  const previous=current.state.discovery[adaptationCache]?.entries?.[body.workId];
+  if(previous?.fingerprint===fingerprint)return {...previous.opinion,saved:true};
+  const pendingKey=owner.id+':'+fingerprint;
+  if(!adaptationPending.has(pendingKey))adaptationPending.set(pendingKey,(async()=>{
+    let key=null;
+    if(work.synopsis?.trim()) {
+      const scope=await providerScope();
+      key=await readKey(scope,'deepseek');
+      await reserve(scope,'deepseek');
+    }
+    const opinion={...await evaluateAdaptation(key,work),date:new Date().toISOString()};
+    const saved=opinion.evaluated&&await saveAdaptation(owner,body.workId,fingerprint,opinion).catch(()=>false);
+    return {...opinion,saved};
+  })().finally(()=>adaptationPending.delete(pendingKey)));
+  return await adaptationPending.get(pendingKey);
+}
+
 export async function handle(request) {
   const origin=request.headers.get('Origin');
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'};
@@ -408,7 +451,7 @@ export async function handle(request) {
     if(request.method==='GET'&&action==='gipsy-history')return respond(Object.values((await workspace(owner)).state.discovery)
       .filter(record=>record.source==='gipsy').map(({query,collected_at})=>({query,collected_at}))
       .sort((a,b)=>b.collected_at.localeCompare(a.collected_at)));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy','gipsy-adaptation'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
@@ -443,6 +486,7 @@ export async function handle(request) {
     }
     const current=await workspace(owner);
     if(action==='gipsy')return respond(await runGipsy(owner,current,body));
+    if(action==='gipsy-adaptation')return respond(await runAdaptation(owner,current,body));
     if(action==='youtube-search')return respond(await runYouTubeSearch(owner,current.state,body));
     if(action==='cross-search') {
       const scope=body.evaluate===true?await providerScope():null;

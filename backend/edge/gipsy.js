@@ -79,7 +79,7 @@ function matchWorks(works,pieces) {
     seen.add(clean(title));
     const format=piece.url.includes('webtoons.com')?'Webtoon':piece.url.includes('wattpad.com')?'Wattpad':
       ['Webtoon','Webroman'].includes(work.format)?work.format:'Récit en ligne';
-    return [{title,author,genre:work.genre,subgenre,format,source:piece.url,keywords:clip(work.keywords,120),note:clip(work.note,270)}];
+    return [{title,author,genre:work.genre,subgenre,format,source:piece.url,synopsis:piece.snippet,keywords:clip(work.keywords,120),note:clip(work.note,270)}];
   }).slice(0,30);
 }
 

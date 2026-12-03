@@ -91,6 +91,10 @@ let handler;const credentials=new Map(),calls=[];const token='a'.repeat(40),memb
 globalThis.Deno={env:{get:key=>({SUPABASE_URL:'https://test.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'server-sentinel',SUPABASE_ANON_KEY:'public-sentinel'})[key]},serve:f=>{handler=f}};
 await import('../backend/edge/radar.js');
 const nativeFetch=globalThis.fetch;
+const {adaptationWorkId}=await import('../backend/edge/gipsy-model.js');
+const {findAdaptationWork}=await import('../backend/edge/adaptation.js');
+const memberDiscovery={};
+let memberRevision=0,adaptationConflict=true;
 let delegated=false;
 globalThis.fetch=async(url,options)=>{
  const body=options.body?JSON.parse(options.body):null;calls.push({url,options,body});
@@ -111,7 +115,31 @@ globalThis.fetch=async(url,options)=>{
    return Response.json([{id:b,is_admin:delegated}]);
  }
  if(url.endsWith('/fsts_radar_reserve')){assert.equal(body.p_owner,owner);return Response.json(true);}
- if(url.endsWith('/fsts_radar_patch')){assert.equal(options.headers.Authorization,'Bearer '+memberToken);return Response.json({});}
+ if(url.endsWith('/fsts_radar_patch')){
+   assert.equal(options.headers.Authorization,'Bearer '+memberToken);
+   if(body.p_key==='gipsy-adaptations') {
+     assert.equal(body.p_section,'discovery');
+     if(adaptationConflict) {
+       adaptationConflict=false;
+       memberRevision++;
+       return Response.json({code:'PT409'},{status:409});
+     }
+     assert.equal(body.p_revision,memberRevision);
+     memberDiscovery[body.p_key]=body.p_value;
+     memberRevision++;
+   }
+   return Response.json({});
+ }
+ if(url==='https://api.deepseek.com/chat/completions') {
+   assert.equal(options.headers.Authorization,'Bearer deepseek-private-sentinel-value');
+   const evidence=JSON.parse(body.messages[1].content);
+   assert.equal(evidence.age_source,16);
+   assert.ok(evidence.synopsis.includes('campus'));
+   return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
+     verdict:'favorable',genre:'Romance',sous_genre:'Romance de campus',technique:'live_action',format:'serie',
+     alternative:'animation',public:'6-15',motif:'Le secret sur le campus donne un enjeu de fiction.',vigilance:'Vérifier le ton.'
+   })}}]});
+ }
  if(url.startsWith('https://www.googleapis.com/youtube/v3/videos?')) {
    assert.equal(new URL(url).searchParams.get('key'),'youtube-private-sentinel-value');return Response.json({items:[]});
  }
@@ -119,7 +147,11 @@ globalThis.fetch=async(url,options)=>{
    assert.equal(options.headers.Authorization,'Bearer oriane-private-sentinel-value');
    return Response.json({data:{results:[]},metadata:{pagination:{totalCount:0}}});
  }
- if(url.includes('fsts_radar_workspace?')){assert.equal(options.headers.apikey,'public-sentinel');return Response.json([]);}
+ if(url.includes('fsts_radar_workspace?')){
+   assert.equal(options.headers.apikey,'public-sentinel');
+   const member=options.headers.Authorization==='Bearer '+memberToken;
+   return Response.json([{state:{saved:{},tags:{},tracked:{},series:{},discovery:member?memberDiscovery:{},journal:{}},revision:member?memberRevision:0}]);
+ }
  if(url.includes('/fsts_radar_credentials')){
    assert.equal(body.p_owner,owner);const key=body.p_owner+':'+body.p_provider;
    if(body.p_action==='save')credentials.set(key,{encrypted:body.p_encrypted,last_success_at:null});
@@ -168,6 +200,28 @@ try {
  assert.equal((await request('configure',{provider:'oriane',remove:true})).status,200);
  assert.equal((await request('configure',{provider:'tmdb',key:plaintext})).status,400);
  assert.equal((await request('configure',{provider:'youtube',remove:true})).status,200);
+ const workId=adaptationWorkId({title:"My Perfect Senior's Secret",source:'https://www.webtoons.com/en/romance/my-perfect-seniors-secret/list?title_no=11068'});
+ assert.equal(findAdaptationWork(workId,{}).author,'DUZY');
+ assert.equal((await request('gipsy-adaptation',{workId},null)).status,401);
+ assert.equal((await request('gipsy-adaptation',{workId:'invalid'},memberToken)).status,404);
+ assert.equal((await request('gipsy-adaptation',{workId},memberToken)).status,409);
+ assert.equal((await request('configure',{provider:'deepseek',key:'deepseek-private-sentinel-value'})).status,200);
+ const deepseekCalls=()=>calls.filter(call=>call.url==='https://api.deepseek.com/chat/completions');
+ const results=await Promise.all([request('gipsy-adaptation',{workId},memberToken),request('gipsy-adaptation',{workId},memberToken)]);
+ assert.equal(results[0].status,200);
+ const opinion=await results[0].json();
+ assert.equal(opinion.technique,'live_action');
+ assert.equal(opinion.format,'serie');
+ assert.equal(opinion.publicAge,null);
+ assert.equal(opinion.rating.minimum,16);
+ assert.equal(opinion.saved,true);
+ assert.equal(deepseekCalls().length,1);
+ assert.equal((await (await request('gipsy-adaptation',{workId},memberToken)).json()).date,opinion.date);
+ assert.equal(deepseekCalls().length,1);
+ const unknown=adaptationWorkId({title:'Alchemised',source:'https://www.penguinrandomhouse.com/the-read-down/dark-fantasy-books/'});
+ assert.equal((await (await request('gipsy-adaptation',{workId:unknown},memberToken)).json()).evaluated,false);
+ assert.equal(deepseekCalls().length,1);
+ assert.equal((await request('configure',{provider:'deepseek',remove:true})).status,200);
  assert.equal(credentials.size,0);
  console.log('Radar API : identité, RLS utilisateur, CORS et chiffrement des clés vérifiés.');
 }finally{globalThis.fetch=nativeFetch;}
