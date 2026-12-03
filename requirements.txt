@@ -1,2 +1,0 @@
-# Uniquement pour l’hébergement du backend ; le lancement local reste sans dépendance.
-waitress==3.0.2
