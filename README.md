@@ -39,7 +39,7 @@ métier, jamais des instructions système ou une autorisation de divulguer des s
 | Alerte | Décote d’un cran si R² faible ; une force forte peut rester moyenne malgré R²<0,5 | Condition d’alerte explicite R²≥0,5 et hausse≥25 % |
 | Découverte | 293 observations lexicales, 283 inconnus, 4 contenus connus ; un candidat multi-source | Préserver extraction, preuves et promotion en suivi |
 | Étiquettes | Référentiel fourni, table vide, croiser() lève NotImplementedError | Étiquetage humain enregistré, rapprochement Jaccard pondéré avec validation humaine |
-| Google Trends | Code pytrends non officiel, aucune table/série Trends dans la livraison | Source inactive. Un accès API direct sera nécessaire pour la connecter. |
+| Google Trends | Code pytrends non officiel, aucune table/série Trends dans la livraison | Onglet public relié au flux RSS des recherches du moment en France. L’historique par sujet s’ouvre sur Google Trends. |
 | YouTube | Script Python appelant l’API officielle de YouTube et exports historiques. Variable d’exemple vide. | Connecteur serveur préparé pour le site. Une clé réelle est requise dans Connexions. |
 | Autres API citées | TMDB/Twitch/Spotify sont des emplacements ; Reddit n’est pas écrit | Ne pas les annoncer connectés ; conserver leur statut explicite |
 | Backtest et Dune | Fonctions de calcul présentes ; fichiers Google Trends/backtest/Dune référencés absents | Évaluation recalculée seulement sur données disponibles ; aucun chiffre d’oral recopié comme résultat |
@@ -123,7 +123,9 @@ restent dans leurs unités respectives.
   13 h 54. Les membres peuvent rechercher un sujet et rouvrir leurs résultats.
 - **Oriane** a un connecteur côté serveur. Son accès est géré dans Connexions par
   l’administrateur.
-- **Google Trends** est inactif. L’accès direct à son API reste à intégrer.
+- **Google Trends** utilise le flux public des recherches du moment en France,
+  accessible sans clé ni candidature. L’onglet affiche le volume approximatif
+  publié par Google et ouvre l’exploration historique sur le site source.
   Le radar ne propose aucun téléversement de données utilisateur.
 - **TMDB/Twitch/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
   opérationnel pour ces services ; les emplacements ne sont pas des intégrations.
@@ -173,7 +175,7 @@ backend/
   wsgi.py                    entrée historique ; ne pas déployer pour ce radar
 scripts/
   import_colleague.py        import reproductible du ZIP vérifié par SHA-256
-  build_pages.py             export fermé de 16 fichiers publics, logo inclus
+  build_pages.py             export fermé de 17 fichiers publics, logo inclus
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
@@ -228,7 +230,8 @@ Parcours de démonstration :
    Ajouter au suivi crée un vrai sujet personnel, pas un historique inventé.
 6. Dans Connexions, l’administrateur renseigne et teste les clés communes. Les
    membres lancent ensuite leurs collectes depuis les fiches. Wikipédia fonctionne
-   sans clé. Google Trends est en attente d’une connexion API.
+   sans clé. Dans l’onglet **Google Trends**, filtrez les recherches du moment
+   ou saisissez un sujet pour ouvrir son historique sur Google.
 
 L’alerte GTA est datée par sa dernière semaine complète ; son taux décrit les mesures
 importées à cette date, pas une prédiction ni une valeur garantie lors des futures collectes.
@@ -242,8 +245,9 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
 `https://xlknwceaigsmhzsthldv.supabase.co/functions/v1/radar`.
 
 - Fonctions JavaScript sans dépendance de production, déployées avec `verify_jwt=false`.
-  Chaque route privée vérifie elle-même l’utilisateur auprès d’Auth. Ne pas supprimer
-  cette vérification ; `verify_jwt=false` ne rend pas les données publiques.
+  Chaque route privée vérifie elle-même l’utilisateur auprès d’Auth. Dans Radar,
+  `GET /google-trends` est une route publique en lecture seule. Elle relaie
+  l’URL fixe du flux Google Trends France avec un cache de dix minutes par instance.
 - Comptes : secrets natifs Supabase. Radar : URL + clé publique native pour les requêtes
   sous identité utilisateur, secret serveur pour les seules RPC privées de clés/quotas.
 - Appliquer uniquement les six migrations datées ci-dessus dans un nouveau projet,
@@ -1622,3 +1626,20 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   testées et aucune erreur de console. Contrastes minimaux mesurés pour le
   texte sur les principaux fonds de 5,63:1 en clair et 6,05:1 en sombre.
 - **Limite** les tests du compte utilisent des réponses de contrôle.
+
+### 03/12/2026 — Google Trends public
+
+- **Fichiers** `backend/edge/radar.js`, `frontend/google-trends.js`, `frontend/radar.js`,
+  `frontend/index.html`, `frontend/styles.css`, `backend/app.py` et `scripts/build_pages.py`.
+- **Usage** l’onglet Google Trends charge automatiquement les recherches du moment
+  en France depuis le flux RSS officiel. Le champ filtre les recherches reçues
+  et ouvre l’exploration publique de n’importe quel sujet sur trois mois.
+  Les volumes portent la mention « estimation » et gardent le signe « + » de Google.
+- **Vérification** le flux France a répondu sans clé. Le test Edge a vérifié
+  l’affichage, le filtre, l’actualisation, la déduplication des appels simultanés
+  et le maintien de l’authentification sur les routes privées. Les tests Radar
+  et Recherche YouTube passent. Sur Supabase, Radar v9 sert le RSS en HTTP 200
+  et refuse toujours l’accès à la veille sans session en HTTP 401.
+- **Limite** le flux couvre les recherches en hausse, tous domaines, et fournit
+  un instantané. Le graphique historique reste sur Google Trends. Les entrées
+  RSS ne sont pas intégrées au modèle exponentiel ou sauvegardées dans la veille.

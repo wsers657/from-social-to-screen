@@ -1,10 +1,24 @@
-// API de veille : identité vérifiée à chaque appel, données utilisateur sous RLS, secrets chiffrés.
+// API de veille : flux public Google Trends, routes privées authentifiées et données sous RLS.
 import seed from '../../data/public/radar.json' with { type: 'json' };
 import { date, clean } from './model.js';
 import { ProviderError,collectWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane } from './collectors.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
 class RadarError extends Error {constructor(message,status=400){super(message);this.status=status;}}
+const trendsURL='https://trends.google.com/trending/rss?geo=FR';
+let trendsCache,trendsRequest;
+async function fetchTrends() {
+  if(trendsCache?.expires>Date.now())return trendsCache.xml;
+  if(!trendsRequest)trendsRequest=(async()=>{
+    const response=await fetch(trendsURL,{redirect:'error',signal:AbortSignal.timeout(8000)});
+    if(!response.ok||!response.headers.get('Content-Type')?.includes('xml'))throw new RadarError('Le flux Google Trends est indisponible.',502);
+    const xml=await response.text();
+    if(xml.length>400000||!/<rss(?:\s|>)/.test(xml))throw new RadarError('Flux Google Trends inattendu.',502);
+    trendsCache={xml,expires:Date.now()+600000};
+    return xml;
+  })().finally(()=>{trendsRequest=null;});
+  return trendsRequest;
+}
 const env=name=>Deno.env.get(name);
 const secret=()=>env('SUPABASE_SERVICE_ROLE_KEY')||JSON.parse(env('SUPABASE_SECRET_KEYS')||'{}').default;
 const publicKey=()=>env('SUPABASE_ANON_KEY')||JSON.parse(env('SUPABASE_PUBLISHABLE_KEYS')||'{}').default;
@@ -155,8 +169,12 @@ export async function handle(request) {
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   let owner,source;
   try {
-    owner=await identity(request);
     const action=new URL(request.url).pathname.split('/').at(-1);
+    if(request.method==='GET'&&action==='google-trends') {
+      const xml=await fetchTrends();
+      return new Response(xml,{headers:{...headers,'Content-Type':'application/rss+xml; charset=utf-8'}});
+    }
+    owner=await identity(request);
     if(request.method==='GET'&&action==='workspace')return respond(await workspace(owner));
     if(request.method==='GET'&&action==='connections')return respond(await connections(owner,await providerScope()));
     if(request.method==='GET'&&action==='youtube-searches')return respond(await savedSearch(owner,'history'));

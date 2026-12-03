@@ -38,6 +38,7 @@ ASSETS = {
     '/radar.js': ('frontend/radar.js', 'text/javascript; charset=utf-8'),
     '/ui.js': ('frontend/ui.js', 'text/javascript; charset=utf-8'),
     '/youtube-search.js': ('frontend/youtube-search.js', "text/javascript; charset=utf-8"),
+    '/google-trends.js': ('frontend/google-trends.js', "text/javascript; charset=utf-8"),
     '/charts.js': ('frontend/charts.js', 'text/javascript; charset=utf-8'),
     '/details.js': ('frontend/details.js', 'text/javascript; charset=utf-8'),
     '/connections.js': ('frontend/connections.js', 'text/javascript; charset=utf-8'),
