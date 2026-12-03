@@ -13,7 +13,7 @@ const { PGlite } = require('../.tools/postgres/node_modules/@electric-sql/pglite
   const token = 'a'.repeat(40);
   globalThis.fetch = async (url, options) => {
     const body = options.body ? JSON.parse(options.body) : undefined;
-    calls.push({ url, body, headers: options.headers });
+    calls.push({ url, body, headers: options.headers, method: options.method });
     if (failure) throw Error('server-sentinel-key provider internal failure');
     if (url.includes('/rpc/')) return Response.json(!blocked);
     if (url.endsWith('/admin/users')) return duplicate ? Response.json({ error_code: 'email_exists' }, { status: 422 }) : Response.json(user);
@@ -78,6 +78,14 @@ const { PGlite } = require('../.tools/postgres/node_modules/@electric-sql/pglite
     assert.equal(logout.status, 200);
     assert.match(logout.headers.get('Set-Cookie'), /Max-Age=0/);
     assert.ok(calls.at(-1).url.endsWith('logout?scope=local'));
+    const change = { currentPassword: 'long-password-123', password: 'a-different-password-456' };
+    assert.equal((await request('password', change)).status, 401);
+    assert.equal((await request('password', { ...change, password: change.currentPassword }, token)).status, 400);
+    assert.equal((await request('password', change, token)).status, 200);
+    const changed = calls.find(call => call.url.endsWith('/user') && call.method === 'PUT');
+    assert.deepEqual(changed.body, { current_password: change.currentPassword, password: change.password });
+    assert.equal(changed.headers.Authorization, 'Bearer ' + token);
+    assert.deepEqual(calls.find(call => call.url.endsWith('fsts_radar_team_password_done')).body, { p_user: user.id });
     failure = true;
     const unavailable = await request('login', { email: 'qa@example.com', password: 'long-password-123' });
     assert.equal(unavailable.status, 503); assert.ok(!(await unavailable.text()).includes('server-sentinel-key'));

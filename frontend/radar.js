@@ -276,7 +276,7 @@ export function initializeRadar() {
   });
   $('export-watch').addEventListener('click',()=>download('ma-veille-'+state.asOf+'.json',{as_of:state.asOf,saved:state.workspace.state.saved,tags:state.workspace.state.tags,subjects:state.subjects.filter(s=>state.workspace.state.saved[s.id])}));
   $('add-subject').addEventListener('click',detailUI.addSubject);
-  $('open-method').addEventListener('click',()=>{if($('menu-button').getAttribute('aria-expanded')==='true')$('menu-button').click();$('method-dialog').showModal();});
+  $('open-method').addEventListener('click',()=>{$('account-menu').open=false;$('method-dialog').showModal();});
   $('evaluate-model').addEventListener('click',event=>action(event.currentTarget,async()=>{
     await new Promise(resolve=>requestAnimationFrame(resolve));
     const available=Object.values(state.series).filter(s=>s.source==='wikipedia');
@@ -292,6 +292,7 @@ export function initializeRadar() {
     if(button.dataset.closeDialog)$(button.dataset.closeDialog).close();
   });
   document.addEventListener('workspaceupdate',event=>{if(currentUser?.id===event.detail.owner)applyWorkspace(event.detail.workspace);});
+  document.addEventListener('permissionsupdate',()=>loadConnections().catch(error=>notify(error.message)));
   document.addEventListener('accountchange',()=>{
     privateSequence++;detailUI.close();connectionUI.reset();state.workspace=blank();state.connections={};state.privateLoaded=false;mergeData();render();if(currentUser)loadWorkspace();
   });

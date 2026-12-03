@@ -48,6 +48,7 @@ const assert=require('node:assert/strict');
       if(path==='/auth/v1/user')return json({id});
       if(path==='/rest/v1/fsts_radar_workspace')return json([readSpace(id)]);
       if(path.endsWith('/fsts_radar_admin_id'))return json(owner);
+      if(path.endsWith('/fsts_radar_team_status'))return json({});
       if(path.endsWith('/fsts_radar_reserve'))return json(true);
       if(path.endsWith('/fsts_radar_credentials'))return json({encrypted:body.p_provider==='twitch'?twitchEncrypted:encrypted});
       if(path.endsWith('/fsts_radar_patch')) {

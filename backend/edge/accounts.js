@@ -92,7 +92,7 @@ export async function handle(request) {
   try {
     if (request.method === 'GET' && action === 'me') return respond({ user: publicUser(await upstream('/auth/v1/user', { token: bearer(request) })) });
     if (request.method !== 'POST') return respond({ error: 'Route introuvable.' }, 404);
-    if (!['login', 'register', 'refresh', 'logout'].includes(action)) return respond({ error: 'Route introuvable.' }, 404);
+    if (!['login', 'register', 'refresh', 'logout', 'password'].includes(action)) return respond({ error: 'Route introuvable.' }, 404);
     const data = await payload(request);
     if (action === 'logout') {
       await upstream('/auth/v1/logout?scope=local', { body: {}, token: bearer(request) });
@@ -106,6 +106,18 @@ export async function handle(request) {
       await throttle(action, refresh_token);
       const result = await upstream('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token } });
       return cookieRefresh ? signIn(result, true) : respond(sessionResult(result));
+    }
+    if (action === 'password') {
+      const token = bearer(request);
+      const user = publicUser(await upstream('/auth/v1/user', { token }));
+      if (typeof data.currentPassword !== 'string' || typeof data.password !== 'string' ||
+        [data.currentPassword, data.password].some(value => value.length < 12 || value.length > 128) ||
+        data.password === data.currentPassword) throw new AccountError('Choisissez un mot de passe différent, de 12 à 128 caractères.');
+      await throttle('login', user.email);
+      await upstream('/auth/v1/user', { method: 'PUT', token, body: { current_password: data.currentPassword, password: data.password } });
+      await upstream('/rest/v1/rpc/fsts_radar_team_password_done', { body: { p_user: user.id } });
+      const result = await upstream('/auth/v1/token?grant_type=password', { body: { email: user.email, password: data.password } });
+      return signIn(result, data.remember === true);
     }
     const email = typeof data.email === 'string' ? data.email.trim().toLowerCase() : '';
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AccountError('Renseignez une adresse e-mail valide.');

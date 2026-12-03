@@ -34,6 +34,8 @@ async function db(path,{body,access,method}={}) {
   catch {throw new RadarError('Le stockage est indisponible. Aucune sauvegarde de secours effectuée.',503);}
   const data=await response.json().catch(()=>({}));
   if(!response.ok) {
+    if(data.message==='team account not found')throw new RadarError('Aucun compte membre du Radar ne correspond à cette adresse.',404);
+    if(data.message==='member unavailable for promotion')throw new RadarError('Ce membre doit remplacer son mot de passe provisoire avant de devenir administrateur.',409);
     if(data.code==='PT409'||data.code==='40001'||response.status===409)throw new RadarError('La veille a changé dans un autre onglet. Rechargez avant d’enregistrer.',409);
     if([401,403].includes(response.status))throw new RadarError('Votre session ne permet pas cette opération. Reconnectez-vous.',response.status);
     if(data.message?.includes('workspace limit'))throw new RadarError('Limite de votre espace atteinte : retirez des éléments avant de continuer.',413);
@@ -86,11 +88,19 @@ async function providerScope() {
   const id=await db('/rest/v1/rpc/fsts_radar_admin_id',{body:{}});
   return id?{id}:null;
 }
-function requireAdmin(owner,scope) {
-  if(owner.id!==scope?.id)throw new RadarError('Accès réservé à l’administrateur.',403);
+async function permissions(owner,scope) {
+  if(owner.id===scope?.id)return {can_manage:true,can_delegate:true,password_pending:false};
+  const team=await db('/rest/v1/rpc/fsts_radar_team_status',{body:{p_user:owner.id}});
+  return {can_manage:team?.is_admin===true,can_delegate:false,password_pending:team?.password_pending===true};
+}
+async function requireAdmin(owner,scope) {
+  if(!(await permissions(owner,scope)).can_manage)throw new RadarError('Accès réservé aux administrateurs.',403);
+}
+function teamMembers(owner,body={}) {
+  return db('/rest/v1/rpc/fsts_radar_team_members',{body:{p_actor:owner.id,...body}});
 }
 async function connections(owner,scope) {
-  const result={can_manage:owner.id===scope?.id};
+  const result=await permissions(owner,scope);
   for(const provider of credentialProviders) {
     const row=scope&&await credential(scope,provider);
     result[provider]={present:Boolean(row?.encrypted),last_success_at:row?.last_success_at||null};
@@ -247,7 +257,7 @@ async function updateEditorial(owner,storageKey,update) {
   }
 }
 
-async function runEditorial(owner,storageKey,query,youtube,oriane) {
+async function runEditorial(owner,scope,storageKey,query,youtube,oriane) {
   const evidence=editorialEvidence(youtube,oriane);
   if(!evidence.length)return {status:'empty',matches:[]};
   const fingerprint=await editorialFingerprint(query,evidence);
@@ -259,8 +269,8 @@ async function runEditorial(owner,storageKey,query,youtube,oriane) {
   });
   if(claimed)return claimed;
   try {
-    const key=await readKey(owner,'deepseek');
-    await reserve(owner,'deepseek');
+    const key=await readKey(scope,'deepseek');
+    await reserve(scope,'deepseek');
     const retained=await evaluateEditorial(key,query,evidence);
     const verdict={fingerprint,retained,evaluated_at:new Date().toISOString()};
     const saved=await updateEditorial(owner,storageKey,previous=>previous?.pending?.lease===lease?{write:verdict,result:true}:{});
@@ -272,7 +282,7 @@ async function runEditorial(owner,storageKey,query,youtube,oriane) {
   }
 }
 
-async function runCrossSearch(owner,current,body) {
+async function runCrossSearch(owner,current,body,editorialScope) {
   const {query,key,subject}=searchTopic(body.query,current.state);
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
   const storageKey='cross:'+Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -313,7 +323,7 @@ async function runCrossSearch(owner,current,body) {
   } catch(error) {
     saveError=error instanceof RadarError?error.message:'Enregistrement indisponible.';
   }
-  const editorial=body.evaluate===true?await sourceResult(()=>runEditorial(owner,storageKey,query,youtube,oriane)):null;
+  const editorial=editorialScope?await sourceResult(()=>runEditorial(owner,editorialScope,storageKey,query,youtube,oriane)):null;
   return {query,aliases:subject?.aliases||[],wikipedia,youtube,oriane,twitch,saved,saveError,editorial};
 }
 export async function handle(request) {
@@ -333,18 +343,28 @@ export async function handle(request) {
     owner=await identity(request);
     if(request.method==='GET'&&action==='workspace')return respond(await workspace(owner));
     if(request.method==='GET'&&action==='connections')return respond(await connections(owner,await providerScope()));
+    if(request.method==='GET'&&action==='team-members')return respond(await teamMembers(owner));
     if(request.method==='GET'&&action==='youtube-searches')return respond(await savedSearch(owner,'history'));
     if(request.method==='GET'&&action==='cross-searches')return respond(crossHistory((await workspace(owner)).state));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
     if(new TextEncoder().encode(raw).length>1200000)throw new RadarError('Requête trop volumineuse.',413);
     let body;try {body=JSON.parse(raw);}catch {throw new RadarError('JSON invalide.');}
     if(!body||typeof body!=='object'||Array.isArray(body))throw new RadarError('Objet JSON requis.');
+    if(action==='team-members') {
+      if(typeof body.email==='string') {
+        const email=body.email.trim().toLowerCase();
+        if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new RadarError('Renseignez une adresse e-mail valide.');
+        return respond(await db('/rest/v1/rpc/fsts_radar_team_add',{body:{p_actor:owner.id,p_email:email}}));
+      }
+      if(typeof body.memberId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.memberId)||typeof body.isAdmin!=='boolean')throw new RadarError('Membre ou rôle invalide.');
+      return respond(await teamMembers(owner,{p_member:body.memberId,p_is_admin:body.isAdmin}));
+    }
     if(action==='configure') {
       const scope=await providerScope();
-      requireAdmin(owner,scope);
+      await requireAdmin(owner,scope);
       if(!credentialProviders.includes(body.provider))throw new RadarError('Connecteur inconnu.');
       if(body.remove===true)await credential(scope,body.provider,'remove');
       else await credential(scope,body.provider,'save',await encrypt(scope,credentialValue(body.provider,body)));
@@ -352,7 +372,7 @@ export async function handle(request) {
     }
     if(action==='test') {
       const scope=await providerScope();
-      requireAdmin(owner,scope);
+      await requireAdmin(owner,scope);
       source=body.provider;
       await probeCredential(scope,source,await readKey(scope,source));
       await credential(scope,source,'success');
@@ -362,8 +382,9 @@ export async function handle(request) {
     const current=await workspace(owner);
     if(action==='youtube-search')return respond(await runYouTubeSearch(owner,current.state,body));
     if(action==='cross-search') {
-      if(body.evaluate===true)requireAdmin(owner,await providerScope());
-      return respond(await runCrossSearch(owner,current,body));
+      const scope=body.evaluate===true?await providerScope():null;
+      if(body.evaluate===true)await requireAdmin(owner,scope);
+      return respond(await runCrossSearch(owner,current,body,scope));
     }
     if(action==='patch') {
       if(!Number.isInteger(body.revision)||body.revision<0)throw new RadarError('Révision de veille requise.');

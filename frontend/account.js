@@ -199,6 +199,29 @@ export function initializeAccount() {
       else message(error.message, true);
     } finally { busy(false); }
   });
+  $('temporary-password').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!session || !currentUser) return;
+    const form = event.currentTarget;
+    const password = $('new-password').value;
+    if (password !== $('confirm-new-password').value) { message('Les deux nouveaux mots de passe doivent être identiques.', true); return; }
+    const currentPassword = $('current-password').value;
+    const version = generation;
+    const submit = event.submitter;
+    submit.disabled = true;
+    try {
+      await withCookieLock(async () => {
+        const result = await call('password', { currentPassword, password, remember: session.remembered === true }, session.access_token);
+        if (version !== generation) return;
+        accept(result, true);
+        form.reset();
+        form.hidden = true;
+        message('Ton mot de passe a été modifié.');
+        document.dispatchEvent(new Event('permissionsupdate'));
+      });
+    } catch (error) { if (version === generation) message(error.message, true); }
+    finally { submit.disabled = false; }
+  });
   try {
     const stored = JSON.parse(sessionStorage.getItem(storageKey));
     if (validSession(stored) && (!stored.remembered || stored.device === deviceMarker())) session = stored;

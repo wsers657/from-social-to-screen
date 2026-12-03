@@ -4,7 +4,7 @@ const {PGlite}=require('../.tools/postgres/node_modules/@electric-sql/pglite');
 (async()=>{
 const db=new PGlite();const a='11111111-1111-1111-1111-111111111111',b='22222222-2222-2222-2222-222222222222';
 try {
- await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;insert into auth.users values('${a}'),('${b}');`);
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb);create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;grant usage on schema auth to authenticated;insert into auth.users(id) values('${a}'),('${b}');`);
  await db.exec(fs.readFileSync('database/20261127105943_account_registration_limits.sql','utf8'));
  const migration=fs.readdirSync('database').find(n=>n.endsWith('_radar_workspace.sql'));
  await db.exec(fs.readFileSync('database/'+migration,'utf8'));
@@ -17,15 +17,40 @@ try {
  await db.exec(fs.readFileSync('database/'+twitch,'utf8'));
  const editorial=fs.readdirSync('database').find(n=>n.endsWith('_deepseek_editorial.sql'));
  await db.exec(fs.readFileSync('database/'+editorial,'utf8'));
+ const team=fs.readdirSync('database').find(n=>n.endsWith('_radar_team_permissions.sql'));
+ await db.exec(fs.readFileSync('database/'+team,'utf8'));
+ const enrollment=fs.readdirSync('database').find(n=>n.endsWith('_radar_existing_team_member.sql'));
+ await db.exec(fs.readFileSync('database/'+enrollment,'utf8'));
+ const c='33333333-3333-4333-8333-333333333333';
+ const d='44444444-4444-4444-8444-444444444444';
+ await db.query('insert into auth.users(id) values($1)',[c]);
+ await db.query('insert into auth.users(id,email,raw_user_meta_data) values($1,$2,$3)',[d,'d@example.test',{name:'Membre D'}]);
+ await db.query('insert into fsts_private.radar_team (user_id,display_name,email) values($1,$2,$3),($4,$5,$6)',[b,'Membre B','b@example.test',c,'Membre C','c@example.test']);
  assert.equal((await db.query('select public.fsts_radar_admin_id() as id')).rows[0].id,null);
  await db.exec(`insert into fsts_private.radar_admin(user_id) values('${a}')`);
  await db.exec('set role service_role');
  assert.equal((await db.query('select public.fsts_radar_admin_id() as id')).rows[0].id,a);
+ await assert.rejects(db.query('select public.fsts_radar_team_members($1)',[b]),/owner required/);
+ await assert.rejects(db.query('select public.fsts_radar_team_members($1,$2,true)',[a,b]),/unavailable for promotion/);
+ for(const member of [b,c]) {
+   await db.query('select public.fsts_radar_team_password_done($1)',[member]);
+   await db.query('select public.fsts_radar_team_members($1,$2,true)',[a,member]);
+ }
+ assert.equal((await db.query('select public.fsts_radar_team_members($1) as members',[a])).rows[0].members.filter(m=>m.is_admin).length,2);
+ await assert.rejects(db.query('select public.fsts_radar_team_members($1,$2,false)',[b,c]),/owner required/);
+ await db.query('select public.fsts_radar_team_members($1,$2,false)',[a,b]);
+ assert.equal((await db.query('select public.fsts_radar_team_status($1) as rights',[b])).rows[0].rights.is_admin,false);
+ await assert.rejects(db.query('select public.fsts_radar_team_add($1,$2)',[b,'d@example.test']),/owner required/);
+ await assert.rejects(db.query('select public.fsts_radar_team_add($1,$2)',[a,'unknown@example.test']),/team account not found/);
+ const roster=(await db.query('select public.fsts_radar_team_add($1,$2) as members',[a,'d@example.test'])).rows[0].members;
+ assert.deepEqual(roster.find(m=>m.id===d),{id:d,name:'Membre D',email:'d@example.test',is_admin:false,password_pending:false});
  await assert.rejects(db.exec(`update fsts_private.radar_admin set user_id='${b}'`),/permission denied/);
  await db.exec('reset role');
 
  await db.exec(`set role authenticated;set request.jwt.claim.sub='${a}'`);
  await assert.rejects(db.query('select public.fsts_radar_admin_id()'),/permission denied/);
+ await assert.rejects(db.query('select public.fsts_radar_team_members($1)',[a]),/permission denied/);
+ await assert.rejects(db.query('select public.fsts_radar_team_add($1,$2)',[a,'d@example.test']),/permission denied/);
  const first=(await db.query(`select public.fsts_radar_patch('saved','s01','{"note":"private A","decision":"À explorer"}'::jsonb,0) as data`)).rows[0].data;
  const logged=(await db.query(`select public.fsts_radar_patch('journal','latest:wikipedia','{"status":"error"}'::jsonb,null) as data`)).rows[0].data;
  assert.equal(logged.revision,1);
@@ -63,6 +88,7 @@ let handler;const credentials=new Map(),calls=[];const token='a'.repeat(40),memb
 globalThis.Deno={env:{get:key=>({SUPABASE_URL:'https://test.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'server-sentinel',SUPABASE_ANON_KEY:'public-sentinel'})[key]},serve:f=>{handler=f}};
 await import('../backend/edge/radar.js');
 const nativeFetch=globalThis.fetch;
+let delegated=false;
 globalThis.fetch=async(url,options)=>{
  const body=options.body?JSON.parse(options.body):null;calls.push({url,options,body});
  if(url.endsWith('/auth/v1/user')) {
@@ -73,6 +99,13 @@ globalThis.fetch=async(url,options)=>{
  }
  if(url.endsWith('/fsts_radar_admin_id')) {
    assert.equal(options.headers.apikey,'server-sentinel');return Response.json(owner);
+ }
+ if(url.endsWith('/fsts_radar_team_status'))return Response.json({is_admin:delegated});
+ if(url.endsWith('/fsts_radar_team_add'))return body.p_actor===owner&&body.p_email==='member@example.test'?Response.json([{id:b}]):Response.json({code:'PT403'},{status:403});
+ if(url.endsWith('/fsts_radar_team_members')) {
+   if(body.p_actor!==owner)return Response.json({code:'PT403'},{status:403});
+   if(body.p_member===b)delegated=body.p_is_admin;
+   return Response.json([{id:b,is_admin:delegated}]);
  }
  if(url.endsWith('/fsts_radar_reserve')){assert.equal(body.p_owner,owner);return Response.json(true);}
  if(url.endsWith('/fsts_radar_patch')){assert.equal(options.headers.Authorization,'Bearer '+memberToken);return Response.json({});}
@@ -115,6 +148,17 @@ try {
  assert.equal((await request('configure',{provider:'youtube',key:plaintext,user_id:a,can_manage:true},memberToken)).status,403);
  assert.equal((await request('configure',{provider:'youtube',remove:true},memberToken)).status,403);
  assert.equal((await request('test',{provider:'youtube'},memberToken)).status,403);
+ assert.equal((await request('team-members',undefined,memberToken)).status,403);
+ assert.equal((await request('team-members',{email:' Member@Example.test '})).status,200);
+ assert.equal((await request('team-members',{email:'member@example.test'},memberToken)).status,403);
+ assert.equal((await request('team-members',{memberId:b,isAdmin:true})).status,200);
+ const adminLinks=await (await request('connections',undefined,memberToken)).json();
+ assert.equal(adminLinks.can_manage,true);
+ assert.equal(adminLinks.can_delegate,false);
+ assert.equal((await request('configure',{provider:'youtube',key:plaintext},memberToken)).status,200);
+ assert.equal((await request('team-members',{memberId:b,isAdmin:false},memberToken)).status,403);
+ assert.equal((await request('team-members',{memberId:b,isAdmin:false})).status,200);
+ assert.equal((await request('configure',{provider:'youtube',key:plaintext},memberToken)).status,403);
  assert.equal((await request('refresh',{source:'youtube',discovery:true},memberToken)).status,200);
  assert.equal((await request('configure',{provider:'oriane',key:'oriane-private-sentinel-value'})).status,200);
  assert.equal((await request('oriane',{subject:'s15'},memberToken)).status,200);

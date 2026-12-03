@@ -115,7 +115,7 @@ restent dans leurs unités respectives.
   Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
   Les autres sources affichent leurs observations et leur provenance à côté.
 - **Pertinence Mediawan** : DeepSeek est configurable dans **Connexions** pour
-  l’administrateur. Une fois la clé renseignée, cochez le filtre dans **Recherche
+  les administrateurs. Une fois la clé renseignée, cochez le filtre dans **Recherche
   croisée** puis lancez une recherche. Le filtre affiche uniquement les contenus
   retenus et leur justification. L’activation exige une clé API DeepSeek et un
   solde disponible. Le test de connexion vérifie les deux sans lancer d’analyse.
@@ -126,6 +126,10 @@ restent dans leurs unités respectives.
 - **Compte** : inscription, connexion, renouvellement et déconnexion vérifiés.
   L’option « Rester connecté sur cet appareil » permet de revenir après fermeture
   du navigateur. Les adresses e-mail ne sont pas vérifiées par envoi de message.
+- **Administration** : depuis l’icône du compte en haut à droite, le propriétaire
+  accède à **Mon compte → Membres et permissions**. Il peut rattacher un compte déjà
+  inscrit par e-mail, puis accorder ou retirer ses droits. Les administrateurs
+  accèdent aux connexions communes et au filtre DeepSeek.
 - **Wikipédia** : API publique vérifiée en ligne ; collecte à la demande d’un sujet ou
   du classement. Historique initial commun, nouvelles observations privées.
 - **YouTube** fonctionne avec la clé partagée. Réponse réelle confirmée le 03/12 à
@@ -168,13 +172,13 @@ validation des adresses, supervision et garanties d’exploitation) reste un aut
 
 ```text
 frontend/                    interface HTML/CSS/JS, sans framework
-  index.html                 Radar, Ma veille, Connexions et Compte
+  index.html                 navigation haute, Radar, Ma veille, Connexions et Compte
   styles.css                 identité Mediawan, thèmes clair/sombre et adaptation mobile
   app.js                     navigation, menu mobile et clavier
   account.js                 session et client du compte Supabase
   radar.js                   données publiques/privées, recherche, listes, export
   details.js                 courbes, preuves, analyses, étiquettes et ajouts
-  connections.js             réglages de clés partagées réservés à l’administrateur
+  connections.js             connexions partagées et gestion des membres par le propriétaire
   youtube-search.js          recherche, résultats conservés et actualisation explicite
   charts.js, ui.js            graphiques SVG et composants utilitaires
 backend/
@@ -204,6 +208,8 @@ database/
   20261203130216_*.sql        recherches YouTube privées, appliqué
   20261203130231_*.sql        purge périodique des réponses expirées, appliqué
   20261203171709_*.sql        stockage privé et plafond DeepSeek, appliqué
+  20261203173804_*.sql        rôles privés et liste des membres, appliqué
+  20261203174131_*.sql        rattachement d’un compte existant à l’équipe, appliqué
   001_accounts_*.sql          HISTORIQUE, non appliqué : ne pas appliquer tel quel
 tests/                       modèle, SQL, API, preview et tests historiques conservés
 README.md                    besoin, état réel, lancement et journal unique
@@ -243,7 +249,8 @@ Parcours de démonstration :
 4. Ajouter des étiquettes ; seules les associations validées humainement sont retenues.
 5. Dans Découverte, choisir Candidats et examiner les preuves de Star Wars: Starfighter.
    Ajouter au suivi crée un vrai sujet personnel, pas un historique inventé.
-6. Dans Connexions, l’administrateur renseigne et teste les clés communes. Les
+6. Dans le menu Compte en haut à droite, **Connexions** permet aux administrateurs
+   de renseigner et tester les clés communes. Les
    membres lancent ensuite leurs collectes depuis les fiches. Wikipédia fonctionne
    sans clé. Dans l’onglet **Google Trends**, filtrez les recherches du moment
    ou saisissez un sujet pour ouvrir son historique sur Google.
@@ -282,9 +289,11 @@ conservation de l’état précédent. Les journaux n’incrémentent pas la ré
 Le retrait d’un sujet personnel et de ses références est atomique dans son seul espace.
 Les clés partagées sont chiffrées AES-GCM dans fsts_private sous le compte
 administrateur. Le navigateur reçoit l’état des sources et le droit de les régler.
-L’UUID admin est attribué au compte existant via `fsts_private.radar_admin`. La table
-et sa RPC sont inaccessibles aux membres. Lors d’une reprise, un opérateur Supabase
-renseigne le compte désigné après vérification de son identité. Les collectes, notes
+L’UUID du propriétaire est attribué au compte existant via `fsts_private.radar_admin`.
+Il est seul à pouvoir administrer la liste et les rôles dans `fsts_private.radar_team`.
+Un administrateur délégué règle les mêmes connexions partagées. Les tables et les
+RPC de gestion des rôles restent privées et les contrôles sont faits côté serveur.
+Les collectes, notes
 et étiquettes sont enregistrées dans la veille personnelle du membre qui agit. La
 rotation du secret natif peut nécessiter la ressaisie des clés.
 
@@ -292,7 +301,7 @@ Plafonds applicatifs : 100 analyses, 20 ajouts personnels, 100 séries, 30 copie
 collecte, 100 lignes de journal et 1,5 Mo par espace. Réservations quotidiennes :
 80 appels Wikimedia par compte. Les plafonds de 40 recherches YouTube, 100 autres
 appels YouTube, 30 appels Oriane et 60 collectes Twitch sont partagés par tous les comptes.
-DeepSeek est réservé à l’administrateur pour cette version, avec 12 nouvelles
+DeepSeek est réservé aux administrateurs, avec un total partagé de 12 nouvelles
 évaluations par jour. Les verdicts compatibles avec les mêmes preuves réutilisent
 la copie enregistrée, y compris quand aucun contenu n’est retenu.
 Ces plafonds ne sont pas les quotas commerciaux des fournisseurs. Une recherche
@@ -1732,3 +1741,22 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   a refusé une demande sans session (HTTP 401). Les droits directs sur les clés
   restent réservés au serveur. Aucun verdict réel publié. La validation en direct
   demande une clé API DeepSeek et un solde utilisable. [Documentation de l’API](https://api-docs.deepseek.com/).
+
+### 03/12/2026 — Navigation haute et délégation administrateur
+
+- **Fichiers** `frontend/index.html`, `styles.css`, `app.js`, `account.js`,
+  `connections.js`, `radar.js`, les deux Edge Functions, les migrations de
+  l’équipe et les tests de comptes et de stockage.
+- **Usage** la barre haute remplace le volet latéral. **Ma veille** est centrée
+  et **Connexions** se trouve dans le menu Compte. Le propriétaire administre les
+  rôles dans **Mon compte → Membres et permissions**. Le rattachement exige un
+  compte déjà inscrit. Les administrateurs délégués utilisent les mêmes clés
+  et quotas. Les espaces de veille restent individuels.
+- **Vérification** tests avec deux administrateurs délégués dans le même espace,
+  retrait des droits, accès direct refusé, changement de mot de passe et export
+  statique. Les fonctions Accounts v3 et Radar v16 ainsi que les deux migrations
+  sont déployées. La modification du mot de passe est vérifiée en test avec un
+  service simulé.
+- **Limite** la création des quatre comptes avec le mot de passe commun a été
+  bloquée par la validation automatique. Aucun identifiant personnel ni mot de
+  passe provisoire n’est inclus dans le dépôt ou l’export.
