@@ -1417,6 +1417,9 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Vérification** 56 tests Python et suites JavaScript du modèle et de la veille
   réussis. L’ancienne route renvoie 404 dans le test d’API authentifié. L’aperçu
   refuse l’ancien POST et le fichier du parseur. La fonction Radar v6 est active.
+  Les 14 fichiers publics correspondent à l’export Pages `48ce2da`. Le parseur
+  retiré renvoie 404. Le parcours en ligne passe sur ordinateur et mobile sans
+  formulaire de fichier. L’archive de livraison est actualisée.
 - **Limites** Google Trends reste inactif en attente d’un accès API direct. Le
   corpus initial vérifié sert d’historique. Les modules anciens et les données
   privées en base sont préservés.
