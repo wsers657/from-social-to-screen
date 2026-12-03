@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def build_delivery():
     files = [ROOT / name for name in ("README.md", "AGENTS.md", "CLAUDE.md", ".env.example", ".gitignore", "requirements.txt")]
-    for directory, suffixes in {"backend": {".py", ".js"}, "frontend": {".html", ".css", ".js"}, "tests": {".py", ".js"}, "database": {".sql"}}.items():
+    for directory, suffixes in {"backend": {".py", ".js"}, "frontend": {".html", ".css", ".js", ".svg"}, "tests": {".py", ".js"}, "database": {".sql"}}.items():
         files.extend(path for path in (ROOT / directory).rglob("*") if path.is_file() and path.suffix in suffixes)
     files.extend((ROOT / "data/public").glob("*.json"))
     files.extend((ROOT / "scripts").glob("*.py"))

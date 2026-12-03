@@ -156,7 +156,7 @@ backend/
   wsgi.py                    entrée historique ; ne pas déployer pour ce radar
 scripts/
   import_colleague.py        import reproductible du ZIP vérifié par SHA-256
-  build_pages.py             export fermé de 15 fichiers publics
+  build_pages.py             export fermé de 16 fichiers publics et un logo facultatif
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
@@ -182,7 +182,7 @@ de `backend/app.py` n’expose aucune de leurs routes de compte ou collecte. Le 
 actuel utilise exclusivement les fonctions Supabase `accounts` et `radar`.
 `data/private/`, `.env`, `.tools/`, `tmp/`, les originaux fournis et les données de compte
 ne sont jamais exportés sur Pages. La branche main contient la source ; gh-pages
-contient seulement les 15 fichiers générés, sans route serveur Python.
+contient les 16 fichiers de l’export et le logo s’il a été fourni.
 
 ## Lancer et démontrer
 
@@ -1508,3 +1508,10 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   des observations utilisées par le modèle, sa date et un accès à la fiche.
   Le bandeau conserve les quatre indicateurs avec une présentation compacte.
 - **À compléter** promotion et noms de l’équipe, balisés dans le pied de page.
+
+### 03/12/2026 — Favicon et emplacement du logo
+
+- **Fichiers** `frontend/assets/radar.svg`, HTML, aperçu et export statique.
+- **Usage** le favicon représente un radar. Déposer le SVG officiel dans
+  `frontend/assets/logo-mediawan.svg` puis relancer l’export. Le crédit texte
+  « Mediawan × Albert School » s’affiche tant que le fichier est absent.

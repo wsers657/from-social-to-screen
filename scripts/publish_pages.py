@@ -8,13 +8,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
-from build_pages import build_pages, PUBLIC_FILES
+from build_pages import build_pages, expected_files, public_files, LOGO_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER, REPOSITORY = "wsers657", "from-social-to-screen"
 DESCRIPTION = "From Social to Screen : prototype public de veille culturelle pour le cas Mediawan × Albert School."
 STATE = ROOT / "output/github-pages-publication.json"
-ALLOWED = PUBLIC_FILES
 BRANCH = "gh-pages"
 
 
@@ -63,8 +62,8 @@ def git(*args):
 
 def publish(api):
     export = build_pages()
-    files = list(export.iterdir())
-    if {item.name for item in files} != ALLOWED or any(not item.is_file() for item in files):
+    allowed = expected_files()
+    if public_files(export) != allowed:
         raise RuntimeError("Liste de publication inattendue.")
     base = f"/repos/{OWNER}/{REPOSITORY}"
     repo = api.call(base)
@@ -87,12 +86,12 @@ def publish(api):
             raise RuntimeError("La branche publique a changé. Relire ses modifications et exécuter git fetch origin avant publication.")
         parent = api.call(base+"/git/commits/"+parent_sha)
         old_tree = api.call(base+"/git/trees/"+parent["tree"]["sha"]+"?recursive=1")
-        if old_tree.get("truncated") or any(item["path"] not in ALLOWED | {"csv.js"} for item in old_tree["tree"] if item["type"]=="blob"):
+        if old_tree.get("truncated") or any(item["path"] not in allowed | {"csv.js",LOGO_FILE} for item in old_tree["tree"] if item["type"]=="blob"):
             raise RuntimeError("Fichiers étrangers dans la branche publique. Écriture refusée.")
     else:
         # La nouvelle branche publique part du commit source, sans modifier main.
         parent_sha = source_commit
-    entries = [{"path":item.name,"mode":"100644","type":"blob","content":item.read_text(encoding="utf-8")} for item in sorted(files)]
+    entries = [{"path":name,"mode":"100644","type":"blob","content":(export/name).read_text(encoding="utf-8")} for name in sorted(allowed)]
     # Arbre fermé : aucun fichier serveur, document fourni, secret ou compte exporté.
     tree = api.call(base+"/git/trees","POST",{"tree":entries})
     commit = api.call(base+"/git/commits","POST",{"message":"Publish working cultural radar from "+source_commit[:12],"tree":tree["sha"],"parents":[parent_sha]})
@@ -101,7 +100,7 @@ def publish(api):
     else:
         api.call(base+"/git/refs","POST",{"ref":"refs/heads/"+BRANCH,"sha":commit["sha"]})
     state={"repository":repo["html_url"],"repository_id":repo["id"],"commit":commit["sha"],"source_commit":source_commit,"branch":BRANCH,
-        "published_files":sorted(ALLOWED),"index_sha256":hashlib.sha256((export/"index.html").read_text(encoding="utf-8").encode("utf-8")).hexdigest(),
+        "published_files":sorted(allowed),"index_sha256":hashlib.sha256((export/"index.html").read_text(encoding="utf-8").encode("utf-8")).hexdigest(),
         "requested_at":datetime.now(timezone.utc).isoformat(),"status":"code uploaded; Pages setup pending"}
     save_state(state)
     if pages is None:
