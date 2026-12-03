@@ -67,8 +67,10 @@ serveur et n’exposer au client que leur présence et le résultat des appels.
 
 Schibsted Grotesk donne un tracé plus net aux titres et s’accorde avec DM Sans.
 DM Sans garde les tableaux et les textes lisibles à petite taille. Le monogramme
-fourni par Wael figure en navigation et dans le favicon. La palette blanc, gris
-et graphite reprend les tons de la navigation du [site Mediawan](https://www.mediawan.com/fr).
+fourni par Wael figure en navigation et dans le favicon. La palette reprend le
+graphite `#1d1d1d`, le blanc `#fdfdfd` et le beige doré `#b8ad96` de la capture
+Mediawan fournie. En thème clair, un doré plus profond améliore la lisibilité
+des liens et des états actifs sur les surfaces claires.
 Les points de source et les séries conservent leurs couleurs distinctes.
 Les variantes claire et sombre partagent les mêmes variables `light-dark()` dans
 `frontend/styles.css`. Les transitions sont désactivées si le navigateur demande
@@ -1799,3 +1801,13 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   vérifiée sans session. Les appels Perplexity et DeepSeek du nouveau parcours ont
   été testés avec des réponses simulées. La recherche enrichie en direct exige une
   clé Perplexity ; les intégrations natives Wattpad, WEBTOON et TMDB restent à obtenir.
+
+### 03/12/2026 — Palette graphite et beige doré Mediawan
+
+- **Fichiers** `frontend/styles.css` et ce README.
+- **Choix** barre haute graphite, contrôles beige doré, surfaces blanc chaud en
+  clair et charbon en sombre. Le doré souligne les états actifs, l’encadré À la une
+  et les scores Gipsy. Les teintes ont été approchées à partir de la capture fournie.
+- **Vérification** dans Edge à 1 440 et 390 px en clair et sombre, sans
+  débordement horizontal ni exception JavaScript. Le texte d’accent sur la
+  surface de l’encadré atteint un contraste de 6,39:1 en clair et 9,78:1 en sombre.

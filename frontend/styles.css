@@ -1,25 +1,28 @@
-/* Blanc, gris et noir du monogramme Mediawan. Les séries gardent leurs couleurs. */
+/* Palette Mediawan : graphite, blanc et beige doré. */
 :root {
   color-scheme:light dark;
-  --background:light-dark(#f5f5f7,#151516);
-  --surface:light-dark(#fff,#212122);
-  --surface-2:light-dark(#eaeaec,#2d2d2f);
+  --mediawan-graphite:#1d1d1d;
+  --mediawan-white:#fdfdfd;
+  --mediawan-gold:#b8ad96;
+  --background:light-dark(#f6f4ef,#151413);
+  --surface:light-dark(var(--mediawan-white),var(--mediawan-graphite));
+  --surface-2:light-dark(#eeebe4,#2c2925);
   --radius-card:14px;
   --radius-pill:999px;
-  --text:light-dark(#1b1b1b,#f5f5f7);
-  --muted:light-dark(#53535a,#bdbdc4);
-  --field-line:light-dark(#777780,#8f8f98);
-  --accent:light-dark(#262629,#e0e0e4);
-  --accent-text:light-dark(#29292e,#ededf0);
-  --selected:light-dark(#dddde1,#3a3a3f);
-  --button:light-dark(#1b1b1b,#ededf0);
-  --button-hover:light-dark(#39393e,#d5d5dc);
-  --button-text:light-dark(#fff,#1b1b1b);
+  --text:light-dark(var(--mediawan-graphite),var(--mediawan-white));
+  --muted:light-dark(#57524a,#c6beb1);
+  --field-line:light-dark(#847760,#9b8c73);
+  --accent:light-dark(#8a754f,var(--mediawan-gold));
+  --accent-text:light-dark(#6f5b39,#d1c4a9);
+  --selected:light-dark(#e8e0d1,#3c352b);
+  --button:light-dark(var(--mediawan-graphite),var(--mediawan-gold));
+  --button-hover:light-dark(#35312b,#d1c4a9);
+  --button-text:light-dark(#eee4d0,var(--mediawan-graphite));
   --negative:light-dark(#a53844,#ffabae);
   --c1:light-dark(#2444cb,#aabaff);
   --c2:light-dark(#a44023,#ffad91);
   --c3:light-dark(#007456,#79d5b9);
-  --chart-fit:light-dark(#676770,#acacb4);
+  --chart-fit:light-dark(#8a754f,var(--mediawan-gold));
   --heading-font: "Schibsted Grotesk", "DM Sans", Arial, sans-serif;
   --body-font:"DM Sans",Arial,sans-serif;
 }
@@ -45,7 +48,15 @@ h3 { font-size:1rem; font-weight:650; }
 .skip-link { position:fixed; top:-100px; left:16px; z-index:100; padding:12px 16px; background:var(--surface); color:var(--text); border:0; border-radius:var(--radius-card); }
 .skip-link:focus { top:12px; }
 /* Navigation : accueil à gauche, veille centrée, compte à droite. */
-.topbar { min-height:76px; padding:16px 36px; display:grid; grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr); align-items:center; gap:12px; background:var(--surface); }
+.topbar {
+  --surface:var(--mediawan-graphite);
+  --surface-2:#2c2925;
+  --text:var(--mediawan-white);
+  --muted:var(--mediawan-gold);
+  --accent:var(--mediawan-gold);
+  --accent-text:#e7dac0;
+  min-height:76px; padding:16px 36px; display:grid; grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr); align-items:center; gap:12px; background:var(--surface);
+}
 .brand,.top-navigation a { display:inline-flex; align-items:center; gap:10px; min-height:44px; width:fit-content; color:var(--text); text-decoration:none; }
 .brand-logo { display:block; border-radius:var(--radius-pill); flex:none; }
 .brand-name { font-family:var(--heading-font); font-weight:700; font-size:1.12rem; letter-spacing:-0.01em; }
@@ -53,8 +64,10 @@ h3 { font-size:1rem; font-weight:650; }
 .top-navigation a:hover,.top-navigation a[aria-current] { color:var(--accent-text); text-decoration:underline; text-underline-offset:6px; }
 .nav-count { font-size:.8125rem; }
 .header-actions { display:flex; justify-self:end; align-items:center; gap:8px; }
+.header-actions :is(.icon-button,.account-link) { color:var(--muted); }
 .account-link { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; border:0; border-radius:var(--radius-pill); color:var(--text); text-decoration:none; }
 .account-link:hover,.account-menu[open] .account-link,.icon-button:hover { color:var(--accent-text); background:var(--surface-2); }
+.header-actions .icon-button:hover,.header-actions .account-link:hover { color:var(--accent-text); }
 .account-menu { position:relative; }
 .account-menu summary::-webkit-details-marker { display:none; }
 .account-menu-items { position:absolute; right:0; top:calc(100% + 6px); z-index:12; display:grid; min-width:225px; padding:6px; border-radius:var(--radius-card); background:var(--surface-2); box-shadow:0 10px 24px #0003; }
@@ -193,6 +206,7 @@ tbody tr:hover,tbody tr:focus-within { background:var(--surface-2); }
 .cross-results { display:grid; gap:16px; margin-top:16px; }
 .gipsy-results { display:grid; gap:14px; margin-top:18px; }
 .gipsy-genre { padding:16px; border-radius:var(--radius-card); background:var(--surface-2); }
+.gipsy-genre .panel-heading > span { color:var(--accent-text); font-variant-numeric:tabular-nums; }
 .gipsy-subgenre { margin-top:16px; }
 .gipsy-work { padding:8px 0; }
 .gipsy-work p,.gipsy-measures { margin-top:6px; }
