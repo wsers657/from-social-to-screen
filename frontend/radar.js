@@ -1,5 +1,5 @@
 import {currentUser,radarRequest} from './account.js';
-import {$,esc,fmt,quality,pct,plural,trendLabel,sourceLabel,measureLabel,dayLabel,table,csv,download,notify,action} from './ui.js';
+import {$,esc,fmt,quality,pct,plural,trendLabel,sourceLabel,measureLabel,dayLabel,shortDayLabel,table,csv,download,notify,action} from './ui.js';
 import {buildRadar,date,clean,SOURCES,evaluateHistory} from './model.js';
 import {discover} from './discovery.js';
 import {initializeDetails} from './details.js';
@@ -12,6 +12,60 @@ export function initializeRadar() {
   const context={state,applyWorkspace,loadWorkspace,loadConnections,refreshSubject,refreshDiscovery};
   const detailUI=initializeDetails(context);connectionUI=initializeConnections(context);
   const searchUI=initializeYouTubeSearch();
+  const toolbar=$('radar-query').closest('.radar-toolbar');
+  const filterControls=[...toolbar.querySelectorAll('[data-filter-for]')];
+  const filterMenus=filterControls.filter(control=>control.matches('details'));
+  function syncFilterControls() {
+    for(const control of filterControls) {
+      const select=$(control.dataset.filterFor);
+      control.hidden=select.closest('label').hidden;
+      const summary=control.querySelector('summary');
+      if(summary) {
+        summary.setAttribute('aria-disabled',String(select.disabled));
+        if(select.disabled||control.hidden)control.open=false;
+        const selected=select.selectedOptions[0];
+        control.querySelector('.filter-value').textContent=selected?.value?selected.textContent:'';
+        const choices=control.querySelector('.filter-options');
+        const options=Array.from(select.options,option=>
+          `<button class="filter-chip" type="button" data-filter-value="${esc(option.value)}">${esc(option.textContent)}</button>`
+        ).join('');
+        if(choices.dataset.options!==options) {
+          choices.innerHTML=options;
+          choices.dataset.options=options;
+        }
+      }
+      for(const button of control.querySelectorAll('button')) {
+        button.disabled=select.disabled;
+        button.setAttribute('aria-pressed',String(button.dataset.filterValue===select.value));
+      }
+    }
+  }
+  document.addEventListener('click',event=>{
+    for(const menu of filterMenus)if(!menu.contains(event.target))menu.open=false;
+  });
+  toolbar.addEventListener('keydown',event=>{
+    const menu=event.target.closest('details[open]');
+    if(event.key!=='Escape'||!menu)return;
+    menu.open=false;
+    menu.querySelector('summary').focus();
+    event.preventDefault();
+  });
+  toolbar.addEventListener('click',event=>{
+    if(event.target.closest('summary[aria-disabled="true"]')) {
+      event.preventDefault();
+      return;
+    }
+    const button=event.target.closest('[data-filter-value]');
+    if(!button)return;
+    const control=button.closest('[data-filter-for]');
+    const select=$(control.dataset.filterFor);
+    if(control.matches('details')) {
+      control.open=false;
+      control.querySelector('summary').focus();
+    }
+    select.value=button.dataset.filterValue;
+    select.dispatchEvent(new Event(select.id==='model-window'?'change':'input',{bubbles:true}));
+  });
   function mergeData() {
     if(!state.seed)return;
     state.asOf=date(Date.now());
@@ -66,6 +120,7 @@ export function initializeRadar() {
     return state.items.filter(s=>(!query||clean([s.name,s.category,...(s.aliases||[])].join(' ')).includes(query))&&(!category||s.category===category)&&(!source||s.models.some(m=>m.source===source))&&(!level||level==='alert'&&s.alert||level==='reinforced'&&s.confidence.sources.length>=2||level==='missing'&&!s.models.some(m=>m.valid)));
   }
   const chips=sources=>`<div class="source-chips">${sources.map(source=>`<span class="source-chip ${esc(source)}">${esc(SOURCES[source])}</span>`).join('')}</div>`;
+  const shortDate=day=>`<time class="short-date" datetime="${esc(day)}">${esc(shortDayLabel(day,state.asOf))}</time>`;
   function renderSubjects() {
     const subjects=filteredSubjects(),selectedSource=$('radar-source').value;
     if(state.tab==='tracked')state.filtered=subjects;
@@ -76,7 +131,7 @@ export function initializeRadar() {
       const model=eligible.sort((a,b)=>Number(b.alert)-Number(a.alert)||b.rate*b.r2-a.rate*a.r2)[0];
       const pending=subject.models.find(m=>!m.valid&&(!selectedSource||m.source===selectedSource));
       const saved=Boolean(state.workspace.state.saved[subject.id]);
-      return `<tr><td class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button><span class="cell-meta">${esc(subject.category)}</span></td><td>${model?`<span class="source-chip ${esc(model.source)}">${esc(SOURCES[model.source])}</span><span class="cell-meta">au ${dayLabel(model.date)}${model.stale?' · ancien':''}</span>`:`<span class="muted">${esc(measureLabel(pending))}</span>`}</td><td class="numeric">${model?`<strong class="${model.rate>=0?'positive':'negative'}">${pct(model.rate)}</strong><span class="cell-meta">${esc(trendLabel(model))}</span>`:'Non calculable'}</td><td class="numeric">${model?quality(model.r2):'—'}</td><td><span class="pill ${subject.alert?'alert':'neutral'}">${esc(sourceLabel(subject.confidence))}</span>${subject.confidence.sources.length?`<span class="cell-meta">${subject.confidence.sources.map(s=>esc(SOURCES[s])).join(' + ')}</span>`:''}</td><td><button class="save-button" type="button" data-save-subject="${esc(subject.id)}" aria-label="${saved?'Retirer de':'Ajouter à'} ma veille : ${esc(subject.name)}" aria-pressed="${saved}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button></td></tr>`;
+      return `<tr role="row"><td role="cell" class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button><span class="cell-meta">${esc(subject.category)}</span></td><td role="cell">${model?`<span class="source-chip ${esc(model.source)}">${esc(SOURCES[model.source])}</span><span class="cell-meta">au ${shortDate(model.date)}${model.stale?' · ancien':''}</span>`:`<span class="muted">${esc(measureLabel(pending))}</span>`}</td><td role="cell" class="numeric">${model?`<strong class="${model.rate>=0?'positive':'negative'}">${pct(model.rate)}</strong><span class="cell-meta">${esc(trendLabel(model))}</span>`:'Non calculable'}</td><td role="cell" class="numeric">${model?quality(model.r2):'—'}</td><td role="cell"><span class="source-summary">${esc(sourceLabel(subject.confidence))}</span>${subject.confidence.sources.length?`<span class="cell-meta">${subject.confidence.sources.map(s=>esc(SOURCES[s])).join(' + ')}</span>`:''}</td><td role="cell"><button class="save-button" type="button" data-save-subject="${esc(subject.id)}" aria-label="${saved?'Retirer de':'Ajouter à'} ma veille : ${esc(subject.name)}" aria-pressed="${saved}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button></td></tr>`;
     }),'Sujets suivis et sources qui montent'):empty('Aucun sujet pour ces filtres.','Essayez un autre mot-clé ou une catégorie plus large.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
   }
   function renderDiscovery() {
@@ -88,7 +143,7 @@ export function initializeRadar() {
     }
     if(state.tab==='discovery')state.filtered=rows;
     $('discovery-caption').textContent=(known?plural(rows.length,'contenu déjà suivi','contenus déjà suivis'):plural(rows.length,'mot-clé inconnu','mots-clés inconnus'))+'.';
-    $('discovery-results').innerHTML=rows.length?table(['Mot-clé','Statut','Sources','Premier repérage','Jours','Détails'],rows.map(row=>`<tr><td class="subject-name"><button type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">${esc(row.name)}</button><span class="cell-meta">${esc(row.domain)}</span></td><td><span class="pill ${row.status==='candidat'?'candidate':'neutral'}">${known?'Déjà suivi':esc(row.status)}</span></td><td>${chips(row.sources)}</td><td>${dayLabel(row.first)}</td><td class="numeric">${row.days}</td><td><button class="text-button" type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">Ouvrir</button></td></tr>`),'Mots-clés observés dans les classements'):empty('Aucune piste pour ces filtres.','Élargissez la recherche ou collectez de nouveaux classements.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
+    $('discovery-results').innerHTML=rows.length?table(['Mot-clé','Statut','Sources','Premier repérage','Jours','Détails'],rows.map(row=>`<tr role="row"><td role="cell" class="subject-name"><button type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">${esc(row.name)}</button><span class="cell-meta">${esc(row.domain)}</span></td><td role="cell"><span class="pill ${row.status==='candidat'?'candidate':'neutral'}">${known?'Déjà suivi':esc(row.status)}</span></td><td role="cell">${chips(row.sources)}</td><td role="cell">${shortDate(row.first)}</td><td role="cell" class="numeric">${row.days}</td><td role="cell"><button class="text-button" type="button" ${known?'data-open-subject':'data-open-keyword'}="${esc(known?row.known:row.key)}">Ouvrir</button></td></tr>`),'Mots-clés observés dans les classements'):empty('Aucune piste pour ces filtres.','Élargissez la recherche ou collectez de nouveaux classements.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
   }
   function empty(title,message,buttons='') {return `<div class="empty"><h3>${esc(title)}</h3><p>${esc(message)}</p>${buttons}</div>`;}
   function renderSaved() {
@@ -96,13 +151,13 @@ export function initializeRadar() {
     $('watch-count').hidden=!currentUser;$('watch-count').textContent=entries.length;
     $('export-watch').disabled=!currentUser||!entries.length;
     $('sync-workspace').disabled=!currentUser;
-    if(!currentUser){$('saved-results').innerHTML=empty('Votre sélection','Connectez-vous pour retrouver les sujets que vous suivez.','<a class="primary-button" href="#account">Ouvrir Compte</a>');$('cloud-state').textContent='Le Radar public est ouvert aux visiteurs.';return;}
+    if(!currentUser){$('saved-results').innerHTML=empty('Votre sélection','Connectez-vous pour retrouver les sujets que vous suivez.','<a class="secondary-button" href="#account">Ouvrir Compte</a>');$('cloud-state').textContent='Le Radar public est ouvert aux visiteurs.';return;}
     if(!state.privateLoaded){$('saved-results').innerHTML=empty('Chargement de votre veille…','Vos sujets arrivent…');return;}
     $('cloud-state').textContent='Votre veille est à jour'+(state.workspace.updated_at?' · dernière modification '+dayLabel(state.workspace.updated_at):'')+'.';
     $('saved-results').innerHTML=entries.length?entries.map(([id,saved])=>{
       const subject=state.items.find(s=>s.id===id);
       return `<article class="watch-card"><span class="pill ${subject?.alert?'alert':'neutral'}">${esc(saved.decision)}</span><h2>${esc(saved.name)}</h2><p class="muted small">${esc(saved.category)} · ${dayLabel(saved.saved_at)}</p>${saved.linked?.length?`<p class="muted small">Associé à ${saved.linked.map(other=>esc(state.subjects.find(s=>s.id===other)?.name||other)).join(', ')}</p>`:''}<p class="watch-note">${esc(saved.note? saved.note.slice(0,420)+(saved.note.length>420?'…':''):'Aucune analyse renseignée.')}</p><div class="button-row"><button class="secondary-button" type="button" data-open-subject="${esc(id)}">Ouvrir la fiche</button><button class="text-button danger" type="button" data-save-subject="${esc(id)}">Retirer de ma veille</button></div></article>`;
-    }).join(''):empty('Aucun sujet enregistré.','Ajoutez à votre veille les sujets que vous voulez retrouver.','<a class="primary-button" href="#home">Explorer le radar</a>');
+    }).join(''):empty('Aucun sujet enregistré.','Ajoutez à votre veille les sujets que vous voulez retrouver.','<a class="secondary-button" href="#home">Explorer le radar</a>');
   }
   function renderLead() {
     const subject=state.items.find(item=>item.alert);
@@ -115,15 +170,18 @@ export function initializeRadar() {
     $('lead-meta').textContent=`${subject.category} · ${SOURCES[model.source]} · au ${dayLabel(model.date)}`;
     $('open-lead').dataset.openSubject=subject.id;
     const values=model.window.map(([,value])=>value);
-    const min=Math.min(...values),span=Math.max(...values)-min||1;
-    const dots=values.map((value,i)=>[12+i*296/(values.length-1),105-(value-min)/span*85]);
-    const path=dots.map(point=>point.join(',')).join(' ');
+    const fitted=model.fitted.map(([,value])=>value);
+    const min=Math.min(...values,...fitted),span=Math.max(...values,...fitted)-min||1;
+    const plot=(value,i)=>[12+i*296/(values.length-1),105-(value-min)/span*85];
+    const dots=values.map(plot);
+    const path=points=>points.map(point=>point.join(',')).join(' ');
     const unit=model.source==='wikipedia'?'Consultations hebdomadaires':'Vues quotidiennes';
     $('lead-figure').innerHTML=`<svg viewBox="0 0 320 118" role="img" aria-label="${esc(unit)} : ${esc(values.map(fmt).join(', '))}">
       <path class="lead-guide" d="M12 20H308 M12 63H308 M12 105H308"/>
-      <polyline class="lead-line" points="${path}"/>
+      <polyline class="lead-line" points="${path(dots)}"/>
+      <polyline class="lead-fit" points="${path(fitted.map(plot))}"/>
       ${dots.map(([x,y])=>`<circle class="lead-point" cx="${x}" cy="${y}" r="3.5"/>`).join('')}
-    </svg><figcaption>${unit} · du ${dayLabel(model.window[0][0])} au ${dayLabel(model.date)}</figcaption>`;
+    </svg><div class="lead-dates">${shortDate(model.window[0][0])}${shortDate(model.date)}</div><figcaption>${unit} · <span class="lead-key">Ajustement</span></figcaption>`;
   }
   function render() {
     if(!state.seed)return;
@@ -147,6 +205,8 @@ export function initializeRadar() {
     $('export-radar').hidden=state.tab==='search';
     $('export-radar').disabled=!state.filtered.length;
     $('radar-category').disabled=state.tab==='discovery';$('model-window').disabled=state.tab==='discovery';
+    $('radar-level').closest('label').hidden=state.tab!=='tracked';
+    syncFilterControls();
   }
   async function loadData() {
     $('data-error').hidden=true;$('reload-data').disabled=true;
@@ -171,21 +231,26 @@ export function initializeRadar() {
       $(name+'-panel').hidden=name!==tab;
       $('tab-'+name).setAttribute('aria-pressed',String(name===tab));
     }
-    $('radar-query').closest('.radar-toolbar').hidden=tab==='search';
+    toolbar.hidden=tab==='search';
     if(tab==='search')searchUI.open();
     render();
   });
   $('reload-data').addEventListener('click',async()=>{await loadData();if(currentUser)await loadWorkspace();});
   $('sync-workspace').addEventListener('click',event=>action(event.currentTarget,loadWorkspace));
+  function wikiButtonLabel(label) {
+    const button=$('refresh-wiki');
+    button.querySelector('.sr-only').textContent=label;
+    button.setAttribute('aria-label',label);
+  }
   $('refresh-wiki').addEventListener('click',async()=>{
-    if(state.bulk){state.stop=true;$('refresh-wiki').textContent='Arrêt après ce sujet…';return;}
+    if(state.bulk){state.stop=true;wikiButtonLabel('Arrêt après ce sujet…');return;}
     if(!currentUser){location.hash='account';notify('Connectez-vous pour actualiser et conserver les mesures.');return;}
     const subjects=filteredSubjects();if(!subjects.length){notify('Aucun sujet à actualiser dans cette sélection.');return;}
-    state.bulk=true;state.stop=false;$('refresh-wiki').textContent='Arrêter après ce sujet';let success=0,failed=0,lastError='';
+    state.bulk=true;state.stop=false;wikiButtonLabel('Arrêter après ce sujet');let success=0,failed=0,lastError='';
     try {for(const [i,subject]of subjects.entries()){
       if(state.stop||!currentUser)break;$('data-caption').textContent=`Actualisation Wikipédia ${i+1}/${subjects.length} : ${subject.name}…`;
       try{await refreshSubject(subject.id,'wikipedia');success++;}catch(error){failed++;lastError=error.message;if(error.status===429||error.status===401)break;}
-    }}finally{state.bulk=false;$('refresh-wiki').textContent='Actualiser Wikipédia';render();notify(`${plural(success,'sujet actualisé','sujets actualisés')}. ${failed?plural(failed,'échec','échecs')+'. '+lastError:state.stop?'Actualisation arrêtée.':''}`);}
+    }}finally{state.bulk=false;wikiButtonLabel('Actualiser Wikipédia');render();notify(`${plural(success,'sujet actualisé','sujets actualisés')}. ${failed?plural(failed,'échec','échecs')+'. '+lastError:state.stop?'Actualisation arrêtée.':''}`);}
   });
   $('refresh-discovery').addEventListener('click',event=>action(event.currentTarget,async()=>{
     await refreshDiscovery('wikipedia');if(state.connections.youtube?.present)await refreshDiscovery('youtube');

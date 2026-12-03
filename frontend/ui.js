@@ -27,12 +27,16 @@ export function dayLabel(value) {
   const parsed=new Date(value.length===10?value+'T12:00:00Z':value);
   return Number.isNaN(parsed.getTime())?'Date inconnue':parsed.toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
 }
+export function shortDayLabel(value,reference) {
+  const label=dayLabel(value);
+  return value?.slice(0,4)===reference.slice(0,4)?label.replace(/\s\d{4}$/,''):label;
+}
 export function safeURL(value) {
   try {const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:'#';}catch{return '#';}
 }
 export function link(url,title) {return `<a href="${esc(safeURL(url))}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>`;}
 export function table(headers,rows,caption='') {
-  return rows.length?`<table>${caption?`<caption class="sr-only">${esc(caption)}</caption>`:''}<thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`:'<div class="empty"><p>Aucun résultat à afficher.</p></div>';
+  return rows.length?`<table role="table">${caption?`<caption class="sr-only">${esc(caption)}</caption>`:''}<thead role="rowgroup"><tr role="row">${headers.map(h=>`<th scope="col" role="columnheader">${esc(h)}</th>`).join('')}</tr></thead><tbody role="rowgroup">${rows.join('')}</tbody></table>`:'<div class="empty"><p>Aucun résultat à afficher.</p></div>';
 }
 export function download(name,data,type='application/json;charset=utf-8') {
   const blob=new Blob([typeof data==='string'?data:JSON.stringify(data,null,2)],{type});

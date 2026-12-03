@@ -65,9 +65,10 @@ serveur et n’exposer au client que leur présence et le résultat des appels.
 
 ### Identité visuelle
 
-Space Grotesk donne aux titres le relief d’un générique. DM Sans garde les tableaux
-et les textes lisibles à petite taille. Le bleu cathodique marque les actions et
-les signaux éditoriaux. Les fonds ivoire et indigo ardoise gardent la lecture calme.
+Les empattements de Fraunces rappellent les titres d’un magazine culturel.
+DM Sans garde les tableaux et les textes lisibles à petite taille. Le bleu
+cathodique marque les actions et les signaux éditoriaux. Les fonds ivoire et
+indigo ardoise séparent le fond de page, les panneaux et les surfaces surélevées.
 Les variantes claire et sombre partagent les mêmes variables `light-dark()` dans
 `frontend/styles.css`. Les transitions sont désactivées si le navigateur demande
 moins de mouvement.
@@ -212,8 +213,8 @@ python -m http.server 8765 --bind 127.0.0.1 --directory output/pages
 Ouvrir http://127.0.0.1:8765. `python backend/app.py` permet aussi un aperçu
 local direct. Utiliser `8766` si le premier port est pris. Les comptes et
 collectes utilisent le projet Supabase existant et demandent Internet. Les
-polices Space Grotesk et DM Sans sont chargées depuis Google Fonts. Arial sert
-à la lecture lorsque les polices web sont indisponibles.
+polices Fraunces et DM Sans sont chargées depuis Google Fonts. Georgia et Arial
+assurent respectivement le rendu de secours des titres et du texte.
 
 Parcours de démonstration :
 
@@ -1561,3 +1562,32 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   `output/radar-apres-desktop.png` et `output/radar-apres-mobile.png`.
 - **Limites** la navigation avec des comptes a été testée avec des réponses de
   contrôle. Aucun appel fournisseur n’a consommé de quota pendant la vérification.
+
+### 03/12/2026 — Allègement visuel du Radar
+
+- **Fichiers** `frontend/styles.css`, `frontend/index.html`, `frontend/radar.js` et
+  `frontend/ui.js`. Les niveaux de fond et les deux rayons communs remplacent les
+  cadres. « Ajouter un sujet » est le bouton plein du Radar. Les autres commandes
+  de son en-tête sont des icônes avec un libellé et une infobulle au survol ou au
+  clavier. Les onglets et la navigation signalent leur état actif par un trait.
+- **Filtres et tableau** les puces de bureau déclenchent les événements des
+  sélecteurs natifs, visibles sous 760 px. Le tableau défile avec la page. Les
+  lignes se mettent en grille sur mobile pour conserver les informations et la
+  commande Veille. L’année s’affiche dans les dates courtes hors année courante.
+- **À la une** la figure utilise tous les points de la fenêtre déjà retenue par
+  le modèle. Les dates encadrent la série observée et l’ajustement calculé est
+  dessiné en pointillés sur la même échelle.
+- **Mesures** `1px solid` passe de 34 occurrences à 1, réservée aux champs.
+  Les 28 déclarations d’arrondi en dur (10 valeurs distinctes) passent à zéro.
+  Deux rayons sont utilisés, 14 px pour les cartes et 999 px pour les pilules.
+- **Vérification** 56 tests Python et le test JavaScript du modèle passent.
+  Edge a chargé les deux polices et vérifié les filtres de bureau et mobiles,
+  le CSV, les fiches, le clavier et le parcours de compte. Aucune erreur
+  de console. Pas de débordement à 320, 390, 760, 761, 960, 1 280 et 1 440 px.
+  À 1 280 px, la première ligne mesure 56 px et l’en-tête du tableau reste
+  en haut quand la page défile.
+- **Captures** `output/radar-atelier-{avant,apres}-{clair,sombre}-{bureau,mobile}.png`,
+  aux largeurs de 1 440 et 390 px.
+- **Limites** les parcours de connexion, de création de compte et de déconnexion
+  utilisent des réponses de contrôle. Les mesures du radar sont celles de
+  l’instantané public du 2 décembre. Aucun quota fournisseur consommé.
