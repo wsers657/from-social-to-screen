@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
-from build_pages import build_pages, expected_files, public_files, LOGO_FILE
+from build_pages import build_pages, expected_files, public_files, RETIRED_FAVICON
 
 ROOT = Path(__file__).resolve().parents[1]
 OWNER, REPOSITORY = "wsers657", "from-social-to-screen"
@@ -86,7 +86,7 @@ def publish(api):
             raise RuntimeError("La branche publique a changé. Relire ses modifications et exécuter git fetch origin avant publication.")
         parent = api.call(base+"/git/commits/"+parent_sha)
         old_tree = api.call(base+"/git/trees/"+parent["tree"]["sha"]+"?recursive=1")
-        if old_tree.get("truncated") or any(item["path"] not in allowed | {"csv.js",LOGO_FILE} for item in old_tree["tree"] if item["type"]=="blob"):
+        if old_tree.get("truncated") or any(item["path"] not in allowed | {"csv.js",RETIRED_FAVICON} for item in old_tree["tree"] if item["type"]=="blob"):
             raise RuntimeError("Fichiers étrangers dans la branche publique. Écriture refusée.")
     else:
         # La nouvelle branche publique part du commit source, sans modifier main.

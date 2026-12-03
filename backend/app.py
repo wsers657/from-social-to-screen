@@ -41,7 +41,7 @@ ASSETS = {
     '/charts.js': ('frontend/charts.js', 'text/javascript; charset=utf-8'),
     '/details.js': ('frontend/details.js', 'text/javascript; charset=utf-8'),
     '/connections.js': ('frontend/connections.js', 'text/javascript; charset=utf-8'),
-    '/assets/radar.svg': ('frontend/assets/radar.svg', 'image/svg+xml'),
+    '/assets/logo-mediawan.svg': ('frontend/assets/logo-mediawan.svg', 'image/svg+xml'),
     '/styles.css': ('frontend/styles.css', 'text/css; charset=utf-8'),
     '/model.js': ('backend/edge/model.js', "text/javascript; charset=utf-8"),
     '/discovery.js': ('backend/edge/discovery.js', "text/javascript; charset=utf-8"),

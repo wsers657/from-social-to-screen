@@ -66,9 +66,10 @@ serveur et n’exposer au client que leur présence et le résultat des appels.
 ### Identité visuelle
 
 Schibsted Grotesk donne un tracé plus net aux titres et s’accorde avec DM Sans.
-DM Sans garde les tableaux et les textes lisibles à petite taille. Le bleu
-cathodique marque les actions et les signaux éditoriaux. Les fonds ivoire et
-indigo ardoise séparent le fond de page, les panneaux et les surfaces surélevées.
+DM Sans garde les tableaux et les textes lisibles à petite taille. Le monogramme
+fourni par Wael figure en navigation et dans le favicon. La palette blanc, gris
+et graphite reprend les tons de la navigation du [site Mediawan](https://www.mediawan.com/fr).
+Les points de source et les séries conservent leurs couleurs distinctes.
 Les variantes claire et sombre partagent les mêmes variables `light-dark()` dans
 `frontend/styles.css`. Les transitions sont désactivées si le navigateur demande
 moins de mouvement.
@@ -172,7 +173,7 @@ backend/
   wsgi.py                    entrée historique ; ne pas déployer pour ce radar
 scripts/
   import_colleague.py        import reproductible du ZIP vérifié par SHA-256
-  build_pages.py             export fermé de 16 fichiers publics et un logo facultatif
+  build_pages.py             export fermé de 16 fichiers publics, logo inclus
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
@@ -1531,9 +1532,8 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 ### 03/12/2026 — Favicon et emplacement du logo
 
 - **Fichiers** `frontend/assets/radar.svg`, HTML, aperçu et export statique.
-- **Usage** le favicon représente un radar. Déposer le SVG officiel dans
-  `frontend/assets/logo-mediawan.svg` puis relancer l’export. Le crédit texte
-  « Mediawan × Albert School » s’affiche tant que le fichier est absent.
+- **État lors de ce changement** le favicon représentait un radar et l’export
+  acceptait un logo facultatif. Voir l’entrée « Identité Mediawan » pour l’intégration.
 
 ### 03/12/2026 — Réécriture éditoriale et méthode
 
@@ -1606,3 +1606,19 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   retrouve aucune référence à l’ancienne police. Captures du haut du Radar
   à 1 440 px dans `output/radar-schibsted-{avant,apres}-{clair,sombre}-bureau.png`.
 - **Limite** le chargement des polices web dépend de Google Fonts.
+
+### 03/12/2026 — Identité Mediawan
+
+- **Fichiers** `frontend/index.html`, `frontend/styles.css`, `frontend/assets/logo-mediawan.svg`,
+  `backend/app.py`, `scripts/build_pages.py`, `scripts/publish_pages.py` et README.
+- **Raison** reprendre le monogramme fourni et les tons neutres de la navigation
+  du site Mediawan. Le PNG est incorporé à l’identique dans un cadre blanc
+  circulaire, commun à la navigation sur ordinateur et mobile et au favicon.
+  L’export obligatoire de ce fichier remplace l’ancien favicon dans les 16
+  fichiers publics.
+- **Vérification** identité du PNG contrôlée octet pour octet. Edge a vérifié le
+  chargement du logo et du favicon, les deux thèmes, les filtres, l’export,
+  les fiches et le compte. Aucun débordement de 320 à 1 440 px aux largeurs
+  testées et aucune erreur de console. Contrastes minimaux mesurés pour le
+  texte sur les principaux fonds de 5,63:1 en clair et 6,05:1 en sombre.
+- **Limite** les tests du compte utilisent des réponses de contrôle.
