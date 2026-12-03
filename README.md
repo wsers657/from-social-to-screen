@@ -65,12 +65,12 @@ serveur et n’exposer au client que leur présence et le résultat des appels.
 
 ### Identité visuelle
 
-L’habillage du radar s’inspire du [site Mediawan](https://www.mediawan.com/fr). La
-palette de l’interface utilise le graphite `#1d1d1f`, le fond clair `#f5f5f7`, l’ivoire
-`#f4f0e6` et le beige doré `#c4b897`. La navigation porte le nom du projet et le cadre
-Mediawan × Albert School. Les titres utilisent Georgia, une police système à empattements.
-Les trois couleurs des séries servent à distinguer les sources. Les thèmes clair et sombre
-sont centralisés en tête de `frontend/styles.css`.
+Space Grotesk donne aux titres le relief d’un générique. DM Sans garde les tableaux
+et les textes lisibles à petite taille. Le bleu cathodique marque les actions et
+les signaux éditoriaux. Les fonds ivoire et indigo ardoise gardent la lecture calme.
+Les variantes claire et sombre partagent les mêmes variables `light-dark()` dans
+`frontend/styles.css`. Les transitions sont désactivées si le navigateur demande
+moins de mouvement.
 
 ### Données réelles et connexions vérifiées
 
@@ -1494,3 +1494,9 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   Les fichiers publics `7e49098` correspondent à l’export. Le scénario mobile a
   été rejoué sur l’URL publique avec un fournisseur de test pour préserver le
   quota. Les vrais appels de recherche consomment le quota partagé.
+
+### 03/12/2026 — Nouveau langage visuel
+
+- **Fichiers** styles, chargement des polices et autorisations statiques.
+- **Choix** Space Grotesk pour les titres, DM Sans pour les textes, bleu cathodique
+  et neutres teintés. Une seule palette adaptative, transitions selon la préférence.

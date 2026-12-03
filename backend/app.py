@@ -255,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
             if public_origin():
                 cookie += "; Secure"
             self.send_header("Set-Cookie", cookie)
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; connect-src 'self' https://xlknwceaigsmhzsthldv.supabase.co; object-src 'none'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://xlknwceaigsmhzsthldv.supabase.co; object-src 'none'; frame-ancestors 'none'")
         self.end_headers()
         if not head:
             self.wfile.write(body)
