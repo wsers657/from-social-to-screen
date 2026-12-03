@@ -1,5 +1,5 @@
-import {DAY,date,timestamp} from './model.js';
-import {fictionCurves,fictionSubgenreCurves,signalFor} from './gipsy-model.js';
+import {DAY,date,pointsOf,timestamp} from './model.js';
+import {adaptationWorkId,fictionCurves,fictionSubgenreCurves,scoreFiction} from './gipsy-model.js';
 import {chartMarkup,observationTable} from './charts.js';
 import {dayLabel,esc,fmt,link,pct} from './ui.js';
 import {currentUser,radarRequest} from './account.js';
@@ -21,11 +21,13 @@ export function trendsURLs(terms,asOf,weeks,{geo='',property=''}={}) {
 
 export function paintFictionChart(panel,work,asOf,defaultWeeks) {
   panel.dataset.storyTitle=work.title;
+  work={...work};
   panel.innerHTML=`
     <h3>Courbe exponentielle et observations</h3>
     <div class="gipsy-chart-controls">
       <label>Période<select data-chart-weeks>${windows.map(weeks=>`<option value="${weeks}" ${weeks===defaultWeeks?'selected':''}>${weeks} semaines</option>`).join('')}</select></label>
       <label>Valeurs<select data-chart-series></select></label>
+      <label data-daily-label hidden>Fréquence<select data-chart-cadence><option value="weekly">Par semaine · modèle</option><option value="daily">Par jour · Wikipédia</option></select></label>
     </div>
     <div data-chart-graphic></div>
     <section class="gipsy-trends">
@@ -35,27 +37,33 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
         <label>Zone<select data-trends-geo><option value="">Monde</option><option value="FR">France</option><option value="US">États-Unis</option></select></label>
         <label>Comparer à un autre terme<input data-trends-compare type="search" maxlength="80"></label>
       </div>
-      <div class="button-row"><button type="button" class="text-button" data-embed-trends>Afficher la courbe Google Trends</button>
+      <div class="button-row"><button type="button" class="text-button" data-embed-trends>Masquer la courbe Google Trends</button>
         <a data-trends-explore target="_blank" rel="noopener noreferrer">Ouvrir l’analyse Google Trends</a></div>
-      <p class="muted small">Indice Google de 0 à 100 sur cette période. Ouvrez l’analyse si le graphique intégré est indisponible.</p>
+      <p class="muted small">Indice relatif de Google de 0 à 100 pour les termes, la zone et la période sélectionnés. Si Google ne fournit pas le graphique intégré, le lien ouvre la même analyse.</p>
       <div data-trends-widget></div>
     </section>
-    <div class="gipsy-proof"><h3>Vidéos YouTube</h3>
-      ${currentUser?'<button type="button" class="text-button" data-fiction-youtube>Chercher des vidéos</button>':''}
-      ${link('https://www.youtube.com/results?'+new URLSearchParams({search_query:work.title+' '+work.author}),'Voir la recherche YouTube')}
-      <div aria-live="polite" data-youtube-results></div>
-    </div>`;
+    <section class="gipsy-proof"><div class="fiction-heading"><h3>Sources croisées</h3>
+      ${currentUser?'<button type="button" class="text-button" data-refresh-signals>Actualiser les sources</button>':'<a class="text-button" href="#account">Se connecter pour croiser les sources</a>'}</div>
+      <p class="muted small">Les consultations Wikipédia, les vues par vidéo et les autres observations ont leurs propres unités. Le score indique sur quelle série il repose.</p>
+      <p class="muted small" role="status" data-signal-status></p>
+      <div class="fiction-providers" data-source-results></div>
+    </section>`;
   const control=selector=>panel.querySelector(selector);
   const source=control('[data-chart-series]'),graphic=control('[data-chart-graphic]'),weeksControl=control('[data-chart-weeks]');
   const frame=control('[data-trends-widget]'),embedButton=control('[data-embed-trends]'),explore=control('[data-trends-explore]');
-  let embedded=false;
+  const cadence=control('[data-chart-cadence]');
+  let embedded=true;
   function paintChart() {
     const weeks=Number(weeksControl.value),curves=fictionCurves(work,asOf,weeks);
     const previous=source.value,defaultValue=curves.length>1?'compare':curves[0]?.series.source;
     source.innerHTML=(curves.length>1?'<option value="compare">Comparer · indice base 100</option>':'')+curves.map(({series})=>`<option value="${esc(series.source)}">${esc(series.label)}</option>`).join('');
     source.closest('label').hidden=curves.length<2;
     source.value=curves.some(({series})=>series.source===previous)||previous==='compare'&&curves.length>1?previous:defaultValue||'';
-    const chosen=curves.filter(({series})=>source.value==='compare'||source.value===series.source);
+    control('[data-daily-label]').hidden=!work.series?.points.length;
+    const daily=cadence.value==='daily'&&work.series?.points.length;
+    source.disabled=Boolean(daily);
+    const chosen=daily?[{series:{...work.series,source:'wiki-attention',label:'Wikipédia · attention',unit:'Consultations par jour'}}]:
+      curves.filter(({series})=>source.value==='compare'||source.value===series.source);
     const observations=chosen.map(({series},index)=>({...series,color:colors[index%colors.length]}));
     const fits=chosen.map(item=>item.model).filter(Boolean);
     const earliest=date(timestamp(asOf)-(weeks*7-1)*DAY);
@@ -65,11 +73,17 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
         'Aucun historique de l’œuvre n’a été trouvé pour cette période.'}</p>`;
       return;
     }
-    const summary=signalFor(work,asOf,weeks);
-    graphic.innerHTML=(summary.model?`<p class="muted small">${esc(summary.basis==='audience'?'Audience de la plateforme':'Attention Wikipédia')} · ${esc(pct(summary.model.rate))} par semaine · R² ${fmt(summary.model.r2)}</p>`:'')
-      +chartMarkup(observations,fits,{asOf,days:weeks*7,normalized:source.value==='compare',displayBaseline:true,showFit:true})
-      +(observations.length?`<details class="gipsy-measures"><summary>Consulter les valeurs et la provenance</summary><div class="table-scroll">${observationTable(observations,weeks*7,asOf)}</div>
-       <p>${observations.filter(series=>series.url).map(series=>link(series.url,series.label)).join(' · ')}</p></details>`:'');
+    const summaries=chosen.map(({series,analysis,missing})=>{
+      const score=scoreFiction(analysis);
+      if(!score)return daily?'':`<p class="muted small">${esc(series.label)} · Score indisponible. ${esc(missing||'Relevés hebdomadaires incomplets.')}</p>`;
+      const reasons=score.reasons.length?`<ul>${score.reasons.map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul>`:'';
+      return `<div class="fiction-model-score"><p><strong>${esc(series.label)} · ${fmt(score.value)} pt</strong></p>
+        <p class="muted small">${esc(pct(analysis.rate))} par semaine · R² ${fmt(analysis.r2)} · ${fmt(analysis.volume)} sur ${analysis.points.length} semaines</p>${reasons}</div>`;
+    }).join('');
+    graphic.innerHTML=(daily?'<p class="muted small">Relevés quotidiens Wikimedia. L’ajustement se lit dans la vue par semaine.</p>':`<div class="fiction-providers">${summaries}</div>`)
+      +chartMarkup(observations,fits,{asOf,days:weeks*7,normalized:!daily&&source.value==='compare',displayBaseline:true,showFit:true})
+      +`<details class="gipsy-measures"><summary>Consulter les valeurs et la provenance</summary><div class="table-scroll">${observationTable(observations,weeks*7,asOf)}</div>
+       <p>${observations.filter(series=>series.url).map(series=>link(series.url,series.label)).join(' · ')}</p></details>`;
   }
 
   function updateTrends() {
@@ -80,11 +94,13 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     if(!embedded)return;
     const iframe=document.createElement('iframe');
     iframe.title='Intérêt de recherche sur Google Trends pour '+work.title;
+    iframe.loading='lazy';
     iframe.referrerPolicy='strict-origin-when-cross-origin';
     iframe.src=links.embed;
     frame.replaceChildren(iframe);
   }
   source.addEventListener('change',paintChart);
+  cadence.addEventListener('change',paintChart);
   weeksControl.addEventListener('change',()=>{paintChart();updateTrends();});
   for(const selector of ['[data-trends-geo]','[data-trends-property]','[data-trends-compare]'])control(selector).addEventListener('change',updateTrends);
   embedButton.addEventListener('click',()=>{
@@ -93,22 +109,52 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     if(embedded)updateTrends();
     else frame.replaceChildren();
   });
-  const button=control('[data-fiction-youtube]'),results=control('[data-youtube-results]');
-  button?.addEventListener('click',async()=>{
+  const button=control('[data-refresh-signals]'),results=control('[data-source-results]'),status=control('[data-signal-status]');
+  const names={youtube:'YouTube',twitch:'Twitch',oriane:'Oriane',trends:'Google Trends · tendances du moment en France'};
+  const units={youtube:'vues de la vidéo',twitch:'spectateurs au relevé'};
+  function paintSources(payload) {
+    const wiki=payload?.wikipedia;
+    const article=wiki?.article||work.article;
+    const href=article?'https://en.wikipedia.org/wiki/'+encodeURIComponent(article):null;
+    const wikiMessage=work.series?.points.length?` ${fmt(work.series.points.length)} relevés quotidiens, jusqu’au ${dayLabel(work.series.points.at(-1)[0])}.`:
+      wiki?.message|| (wiki?.status==='not-found'?'Aucune page de l’œuvre n’a pu être identifiée avec ses crédits.':article?'Historique indisponible.':'Historique à rechercher.');
+    results.innerHTML=`<div><h4>Wikipédia</h4><p>${esc(wikiMessage)}</p>${href?link(href,'Ouvrir la page source'):''}</div>`
+      +Object.entries(names).filter(([id])=>id!=='oriane'||payload?.oriane?.items?.length||payload?.oriane?.status==='not-found').map(([id,name])=>{
+        const item=payload?.[id];
+        const description=item?.status==='running'?'Collecte en cours.':
+          item?.message||(item?.status==='not-found'?(id==='trends'?'Le titre ne figure pas dans le flux actuel.':'Aucun résultat correspondant à l’œuvre.'):
+          item?.date?`Relevé du ${dayLabel(item.date)}.`:item?.items?.length?'Correspondance dans le flux actuel.':'Collecte à lancer.');
+        return `<div><h4>${esc(name)}</h4><p>${esc(description)}</p>
+          ${item?.items?.length?`<ul>${item.items.map(entry=>`<li>${link(entry.url,entry.title)}${Number.isFinite(entry.value)?' · '+fmt(entry.value)+' '+units[id]:''}</li>`).join('')}</ul>`:''}
+          ${item?.from?`<p class="muted small">Vidéos publiées depuis le ${dayLabel(item.from)}.</p>`:''}
+          ${id==='youtube'&&item?.candidates&&!item.items?.length?`<p>${fmt(item.candidates)} résultats écartés faute de lien vérifiable avec l’œuvre.</p>`:''}</div>`;
+      }).join('');
+  }
+  async function collect(refresh=false) {
+    if(!currentUser||button.disabled)return;
+    const owner=currentUser.id;
     button.disabled=true;
-    results.textContent='Recherche YouTube en cours…';
+    status.textContent='Recherche simultanée dans les sources…';
     try {
-      const query=(work.title+' '+work.author).slice(0,100);
-      const response=await radarRequest('youtube-search',{query});
-      if(response.status==='running'){results.textContent='Recherche déjà en cours. Réessayez dans quelques instants.';return;}
-      const videos=response.data?.evidence||[];
-      results.innerHTML=videos.length?`<p class="muted small">Vues par vidéo au relevé du ${dayLabel(response.collected_at)}.</p>
-        <ul>${videos.slice(0,10).map(video=>`<li>${link(video.url,video.title)} · ${fmt(video.views)} vues</li>`).join('')}</ul>`:'Aucune vidéo trouvée pour cette recherche.';
-    } catch (error) {results.textContent=error.message;}
-    finally {button.disabled=false;}
-  });
+      const payload=await radarRequest('gipsy-signals',{workId:adaptationWorkId(work),hasArchive:Boolean(work.series?.points.length),refresh});
+      if(!panel.isConnected||currentUser?.id!==owner)return;
+      if(payload.wikipedia?.series?.points.length) {
+        const series=payload.wikipedia.series;
+        work.series={...series,points:pointsOf({points:[...(work.series?.points||[]),...series.points]})};
+        paintChart();
+      }
+      paintSources(payload);
+      status.textContent=payload.cached?'Relevé conservé affiché.':'Recherche terminée. Les résultats sont détaillés par source.';
+    } catch (error) {
+      status.textContent=error.message;
+    } finally {button.disabled=false;}
+  }
+  button?.addEventListener('click',()=>collect(true));
   paintChart();
   updateTrends();
+  paintSources();
+  if(button)collect();
+
 }
 
 

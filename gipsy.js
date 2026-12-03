@@ -1,3 +1,4 @@
+import {pointsOf} from './model.js';
 import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,dayLabel,pct,link} from './ui.js';
 import {adaptationWorkId,canonicalFictionLabels,fictionPlatform,gipsyRanking,mergeFictionEvidence,matchesQuery,signalFor} from './gipsy-model.js';
@@ -7,6 +8,7 @@ const adaptationLabels={confirmed:'Adaptée',announced:'Adaptation annoncée',op
 
 const pageSize=12;
 const pluralWorks=total=>`${fmt(total)} œuvre${total===1?'':'s'}`;
+const dailyArchive=()=>document.querySelector('meta[name=radar-api]').content.replace(/\/$/,'')+'/gipsy-daily';
 const dateLabel=value=>value?dayLabel(value):'Date inconnue';
 
 function viewLabel(work) {
@@ -34,6 +36,7 @@ function renderCard(work) {
     <span class="fiction-card-figures">${label?`<span><strong>${esc(label)}</strong> vues</span>`:'<span class="muted small">—</span>'}
       ${delta?`<span class="${down?'fiction-down':'fiction-up'}">${esc(delta)}</span>`:rank?`<span class="muted small">n° ${fmt(rank)}</span>`:''}</span>
     <span class="fiction-chips"><span class="fiction-label">${esc(work.genre)}</span><span class="fiction-label">${esc(work.subgenre)}</span></span>
+    ${signal?.score?`<span class="muted small">Score exponentiel ${fmt(signal.score.value)} pt · ${signal.basis==='wikipedia'?'Wikipédia':'lecture'}</span>`:''}
     ${adaptationLabels[work.adaptation?.status]?`<span class="muted small">${esc(adaptationLabels[work.adaptation.status])}</span>`:''}
   </button>`;
 }
@@ -75,7 +78,7 @@ function renderCoverage(base) {
       <div><dt>Relevés quotidiens</dt><dd>${fmt(series.reduce((sum,item)=>sum+item.points.length,0))}</dd></div>
       <div><dt>Fiches avec compteurs publics</dt><dd>${fmt(counters.length)}</dd></div></dl>
     <div class="fiction-flows"><strong>Sources</strong>
-      ${link('https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html','Wikimedia · consultations')}
+      ${link('https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html',`Wikimedia · ${fmt(series.length)} historiques`)}
       ${link('https://www.webtoons.com/en/ranking',`WEBTOON · ${fmt(from('WEBTOON'))} fiches`)}
       ${link('https://www.royalroad.com/fictions/rising-stars',`Royal Road · ${fmt(from('Royal Road'))} fiches`)}
     </div>`;
@@ -118,7 +121,7 @@ function chips(values,selected,field,all) {
 }
 
 function sortWorks(works,order) {
-  const growth=work=>Number.isFinite(work.chart?.gain)?work.chart.gain:work.signal?.direction==='up'?0:-Infinity;
+  const growth=work=>work.signal?.score?.value??-Infinity;
   return [...works].sort((a,b)=>{
     const difference=order==='rising'?growth(b)-growth(a)||((b.signal?.model?.rate??-Infinity)-(a.signal?.model?.rate??-Infinity)):
       order==='rank'?(a.chart?.rank??Infinity)-(b.chart?.rank??Infinity):sortableViews(b)-sortableViews(a);
@@ -152,7 +155,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     if(!browsing) {
       const current=genres.filter(([genre])=>!filters.genre||filters.genre===genre);
       output.innerHTML=`<section aria-labelledby="fiction-genres-title"><div class="fiction-heading">
-        <h2 id="fiction-genres-title" tabindex="-1">Sous-genres de fiction</h2>
+        <h2 id="fiction-genres-title" tabindex="-1">Explorer par genre et sous-genre</h2>
         <button type="button" class="text-button" data-show-all>Toutes les œuvres</button></div>
         <div class="fiction-chips" role="group" aria-label="Filtrer par genre">${chips(genres,filters.genre,'genre','Tous les genres')}</div>
         <div id="gipsy-genres">${current.map(([genre])=>{
@@ -344,9 +347,20 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     if(!publicCatalog)publicCatalog=Promise.all([
       fetch('./gipsy.json').then(response=>{if(!response.ok)throw Error('Catalogue indisponible.');return response.json();}),
       fetch('./gipsy-audience.json').then(response=>{if(!response.ok)throw Error('Relevé de plateforme indisponible.');return response.json();}).catch(()=>null),
-      fetch('./gipsy-history.json').then(response=>response.ok?response.json():null).catch(()=>null)
-     ]).then(([catalog,evidence,history])=>({asOf:new Date().toISOString().slice(0,10),catalog,evidence,history,
-      works:mergeFictionEvidence(catalog,evidence).map(work=>({...work,series:history?.series?.[work.article]||null}))})).catch(error=>{publicCatalog=null;throw error;});
+      fetch('./gipsy-history.json').then(response=>response.ok?response.json():null).catch(()=>null),
+      fetch(dailyArchive(),{signal:AbortSignal.timeout(3000)}).then(response=>response.ok?response.json():[]).catch(()=>[])
+    ]).then(([catalog,evidence,archive,daily])=>{
+      const series={...archive?.series},asOf=new Date().toISOString().slice(0,10);
+      for(const row of Array.isArray(daily)?daily:[])if(Array.isArray(row.points)) {
+        const earlier=series[row.article];
+        series[row.article]={...earlier,source:'wikipedia',url:row.url,
+          points:pointsOf({points:[...(earlier?.points||[]),...row.points]},asOf)};
+      }
+      const history={...archive,series};
+      return {asOf,catalog,evidence,history,works:mergeFictionEvidence(catalog,evidence)
+        .map(work=>({...work,series:series[work.article]||null}))};
+    }).catch(error=>{publicCatalog=null;throw error;});
+
     return publicCatalog;
   }
 
@@ -370,7 +384,8 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
       latest={...base,query:term};
       $('gipsy-coverage').innerHTML=renderCoverage(base);
       onCatalog(base.works.length);
-      status.textContent=base.evidence?.date?`Relevé public du ${dayLabel(base.evidence.date)}.`:'Relevé de plateforme indisponible.';
+      const lastDay=Object.values(base.history.series).map(series=>series.points.at(-1)?.[0]).filter(Boolean).sort().at(-1);
+      status.textContent=[lastDay?`Wikimedia jusqu’au ${dayLabel(lastDay)}`:'',base.evidence?.date?`compteurs des plateformes relevés le ${dayLabel(base.evidence.date)}`:''].filter(Boolean).join(' · ');
       render();
       if(!fetchOnline)return;
       refresh.disabled=true;

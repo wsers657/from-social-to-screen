@@ -65,7 +65,7 @@ function measure(points,metric) {
   const recent=pairTotal(points,points.length-2),prior=pairTotal(points,points.length-4);
   const rising=fitted.rate>=.1&&fitted.r2>=.5&&volume>=minimumVolume[metric]&&recent>prior;
   const falling=fitted.rate<=-.1&&fitted.r2>=.5&&volume>=minimumVolume[metric]&&recent<prior;
-  return {points,rate:fitted.rate,r2:fitted.r2,rising,falling,fitted:fitted.fitted};
+  return {points,rate:fitted.rate,r2:fitted.r2,rising,falling,fitted:fitted.fitted,volume,minimum:minimumVolume[metric],recent,prior};
 }
 
 function admissible(series) {
@@ -110,6 +110,17 @@ export function fictionPlatform(work) {
   } catch {return work.format;}
 }
 
+export function scoreFiction(model) {
+  if(!model)return null;
+  const {rate,r2,volume,minimum,recent,prior}=model;
+  const reasons=[];
+  if(Math.abs(rate)<.1)reasons.push('La variation hebdomadaire est inférieure à 10 % en valeur absolue.');
+  if(r2<.5)reasons.push('La courbe suit mal les observations (R² inférieur à 0,50).');
+  if(volume<minimum)reasons.push('Le volume est sous le seuil retenu pour cette mesure.');
+  if(rate>=.1&&recent<=prior||rate<=-.1&&recent>=prior)reasons.push('Les deux dernières semaines ne confirment pas la direction du modèle.');
+  return {value:Math.round(rate*r2*1000)/10,reasons};
+}
+
 export function signalFor(work,asOf,weeks,basis='any') {
   const preferred=(work.nativeSeries||[]).map(series=>nativeMeasure(series,asOf,weeks)).filter(Boolean)
     .sort((a,b)=>byMetric(a,b)||b.points.at(-1)[0].localeCompare(a.points.at(-1)[0]))[0];
@@ -118,7 +129,7 @@ export function signalFor(work,asOf,weeks,basis='any') {
   const native=basis!=='wikipedia'&&Boolean(preferred);
   const model=native?preferred:basis==='audience'?null:attention;
   const direction=model?.rising?'up':model?.falling?'down':model?'stable':'missing';
-  return {direction,basis:native?'audience':model?'wikipedia':null,model};
+  return {direction,basis:native?'audience':model?'wikipedia':null,model,score:scoreFiction(model)};
 }
 
 export function fictionCurves(work,asOf,weeks) {
@@ -128,14 +139,15 @@ export function fictionCurves(work,asOf,weeks) {
     return {
       series:{source,groupKey:[series.platform,series.metric,series.scope].join('|'),basis:'audience',label:platformLabels[series.platform]+' · '+metricLabels[series.metric],
         unit:metricLabels[series.metric]+' par semaine',cadence:'weekly',url:series.url,points:weeklyCounts(series,asOf)},
-      model:model?{source,valid:true,fitted:model.fitted}:null
+      model:model?{source,valid:true,fitted:model.fitted}:null,analysis:model
     };
   });
   if(work.series?.source==='wikipedia') {
     const source='wiki-attention', model=modelSeries(work.series,asOf,weeks);
     curves.push({series:{source,groupKey:'wikimedia|en|pageviews',basis:'wikipedia',label:'Wikipédia · attention',unit:'Consultations par semaine',cadence:'weekly',
       url:work.series.url,points:weekly(pointsOf(work.series,asOf),asOf)},
-      model:model.valid?{source,valid:true,fitted:model.fitted}:null});
+      model:model.valid?{source,valid:true,fitted:model.fitted}:null,analysis:model.valid&&!model.stale?measure(model.window,'views'):null,
+      missing:model.stale?'Dernière semaine complète trop ancienne pour noter la tendance.':model.reason});
   }
   return curves;
 }
