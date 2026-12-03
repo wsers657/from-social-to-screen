@@ -23,7 +23,7 @@
   --rail-text:#f6f5ff;
   --rail-muted:#bec8e3;
   --rail-accent:#aebeff;
-  --heading-font:Fraunces,Georgia,serif;
+  --heading-font: "Schibsted Grotesk", "DM Sans", Arial, sans-serif;
   --body-font:"DM Sans",Arial,sans-serif;
 }
 :root[data-theme="light"] { color-scheme:light; }
@@ -40,7 +40,7 @@ button,a,input,select,textarea,summary { -webkit-tap-highlight-color:transparent
 :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 h1,h2,h3,p { margin:0; }
 h1,h2,h3 { line-height:1.25; }
-h1 { font-family:var(--heading-font); font-size:clamp(2.2rem,4vw,4.2rem); font-weight:700; line-height:1; letter-spacing:-.055em; text-wrap:balance; }
+h1 { font-family:var(--heading-font); font-size:clamp(2.25rem,4vw,3.5rem); font-weight:800; line-height:1.05; letter-spacing:-0.02em; text-wrap:balance; }
 h2 { font-family:var(--heading-font); font-size:1.25rem; font-weight:700; letter-spacing:-.035em; }
 h3 { font-size:1rem; font-weight:650; }
 .icon { width:20px; height:20px; flex-shrink:0; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
@@ -51,7 +51,7 @@ h3 { font-size:1rem; font-weight:650; }
 .sidebar { position:fixed; inset:0 auto 0 0; z-index:20; width:224px; background:var(--rail); color:var(--rail-text); padding:28px 16px; display:flex; flex-direction:column; }
 .sidebar :focus-visible { outline-color:var(--rail-accent); }
 .brand { display:block; padding:4px 12px 0; text-decoration:none; }
-.brand-name { display:block; font-family:var(--heading-font); font-size:1.65rem; line-height:1.12; letter-spacing:-.025em; max-width:11ch; font-weight:700; }
+.brand-name { display:block; font-family:var(--heading-font); font-size:1.65rem; line-height:1.12; letter-spacing:-0.01em; max-width:11ch; font-weight:700; }
 .brand-context { display:block; color:var(--rail-muted); font-size:.8125rem; line-height:1.5; margin-top:13px; }
 .brand-logo { display:block; max-width:110px; max-height:40px; margin-bottom:5px; padding:4px; background:#fff; border-radius:var(--radius-pill); }
 .sidebar nav { display:grid; gap:5px; margin-top:26px; padding-top:20px; }
@@ -98,7 +98,7 @@ main:focus { outline:none; }
 .lead-label { color:var(--accent-text); font-weight:700; font-size:.875rem; }
 .lead-copy h2 { font-size:clamp(2rem,4.7vw,4rem); line-height:1; margin:9px 0; overflow-wrap:anywhere; }
 .lead-number { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; }
-.lead-number strong { font-family:var(--heading-font); font-size:clamp(2.5rem,5vw,4.65rem); line-height:.98; font-variant-numeric:lining-nums tabular-nums; color:var(--accent-text); }
+.lead-number strong { font-family:var(--heading-font); font-size:clamp(2.5rem,5vw,4.65rem); font-weight:800; line-height:.98; font-variant-numeric:tabular-nums; color:var(--accent-text); }
 .lead-number span,.lead-meta { color:var(--muted); font-size:.875rem; }
 .lead-meta { margin-top:7px; }
 .lead-button { min-height:44px; margin-top:12px; padding:7px 0; border:0; background:none; color:var(--accent-text); font-weight:700; text-decoration:underline; text-underline-offset:4px; }
