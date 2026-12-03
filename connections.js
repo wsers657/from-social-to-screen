@@ -3,8 +3,14 @@ import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,dayLabel,table,action,notify,download} from './ui.js';
 import {SOURCES} from './model.js';
 export function initializeConnections(context) {
+  let canManage=false;
   function render() {
-    $('connections-guest').hidden=Boolean(currentUser);
+    const allowed=Boolean(currentUser&&context.state.connections.can_manage===true);
+    if(allowed!==canManage) {
+      canManage=allowed;
+      document.dispatchEvent(new CustomEvent('connectionsaccess',{detail:canManage}));
+    }
+    if(!canManage)return;
     for(const provider of ['youtube','oriane']) {
       const config=context.state.connections[provider];
       $(provider+'-state').textContent=!currentUser?'Connexion au compte requise':config?.last_success_at?'Dernier appel accepté le '+dayLabel(config.last_success_at):config?.present?'Clé enregistrée · accès à tester':'Clé à renseigner';
@@ -13,7 +19,7 @@ export function initializeConnections(context) {
     const previous=subject.value;
     subject.innerHTML=context.state.subjects.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
     if(context.state.subjects.some(s=>s.id===previous))subject.value=previous;
-    document.querySelectorAll('.connector input,.connector select,.connector button').forEach(element=>{if(element.getAttribute('aria-busy')!=='true')element.disabled=!currentUser;});
+    document.querySelectorAll('.connector input,.connector select,.connector button').forEach(element=>{if(element.getAttribute('aria-busy')!=='true')element.disabled=!canManage;});
     const journal=Object.values(context.state.workspace.state.journal).filter(row=>row.source!=='google_trends').sort((a,b)=>String(b.at).localeCompare(String(a.at)));
     $('collection-journal').innerHTML=currentUser?table(['Source','État','Détail','Date'],journal.map(row=>`<tr><td>${esc(SOURCES[row.source]||row.source)}</td><td>${esc(row.status)}</td><td>${esc(row.detail)}</td><td>${dayLabel(row.at)}</td></tr>`)):'<p class="empty">Connectez-vous pour consulter vos collectes.</p>';
     const collections=Object.entries(context.state.workspace.state.discovery);
@@ -21,7 +27,7 @@ export function initializeConnections(context) {
   }
   for(const provider of ['youtube','oriane']) {
     $(provider+'-config').addEventListener('submit',event=>{
-      event.preventDefault();const key=$(provider+'-key').value.trim();
+      event.preventDefault();if(!canManage)return;const key=$(provider+'-key').value.trim();
       if(!key){notify('Saisissez la nouvelle clé à enregistrer.');return;}
       action(event.submitter,async()=>{
         context.state.connections=await radarRequest('configure',{provider,key});
