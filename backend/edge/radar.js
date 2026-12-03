@@ -2,8 +2,9 @@
 import seed from '../../data/public/radar.json' with { type: 'json' };
 import { date, clean, topicKey } from './model.js';
 import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch } from './collectors.js';
+import {editorialEvidence,editorialFingerprint,editorialMatches,evaluateEditorial,testDeepSeek} from './editorial.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
-const credentialProviders=['youtube','oriane','twitch'];
+const credentialProviders=['youtube','oriane','twitch','deepseek'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
 class RadarError extends Error {constructor(message,status=400){super(message);this.status=status;}}
 const trendsURL='https://trends.google.com/trending/rss?geo=FR';
@@ -110,6 +111,7 @@ async function probeCredential(scope,source,value) {
   if(source==='youtube'){await reserve(scope,'youtube');await youtubeDiscovery(value,date(Date.now()),1);}
   else if(source==='oriane'){await reserve(scope,'oriane');await searchOriane(value,'culture',0,1);}
   else if(source==='twitch'){await reserve(scope,'twitch');await searchTwitch(JSON.parse(value),'Fortnite');}
+  else if(source==='deepseek')await testDeepSeek(value);
   else throw new RadarError('Connecteur inconnu.');
 }
 function subjectFor(state,id) {
@@ -225,11 +227,51 @@ async function saveCrossSearch(owner,key,snapshot) {
   for(let attempt=0;attempt<2;attempt++) {
     const latest=await workspace(owner);
     const previous=latest.state.discovery[key];
-    const next={...snapshot,wikipedia:recentCapture(snapshot.wikipedia,previous?.wikipedia),oriane:recentCapture(snapshot.oriane,previous?.oriane)};
+    const next={...previous,...snapshot,wikipedia:recentCapture(snapshot.wikipedia,previous?.wikipedia),oriane:recentCapture(snapshot.oriane,previous?.oriane)};
     try {return await patch(owner,'discovery',key,next,latest.revision);}
     catch(error) {if(error.status!==409||attempt===1)throw error;}
   }
 }
+
+async function updateEditorial(owner,storageKey,update) {
+  for(let attempt=0;attempt<3;attempt++) {
+    const current=await workspace(owner);
+    const snapshot=current.state.discovery[storageKey];
+    if(!snapshot)throw new RadarError('La recherche doit être enregistrée avant l’évaluation.',409);
+    const decision=update(snapshot.editorial);
+    if(!decision.write)return decision.result;
+    try {
+      await patch(owner,'discovery',storageKey,{...snapshot,editorial:decision.write},current.revision);
+      return decision.result;
+    } catch(error) {if(error.status!==409||attempt===2)throw error;}
+  }
+}
+
+async function runEditorial(owner,storageKey,query,youtube,oriane) {
+  const evidence=editorialEvidence(youtube,oriane);
+  if(!evidence.length)return {status:'empty',matches:[]};
+  const fingerprint=await editorialFingerprint(query,evidence);
+  const lease=crypto.randomUUID();
+  const claimed=await updateEditorial(owner,storageKey,previous=>{
+    if(previous?.fingerprint===fingerprint)return {result:{status:'cached',matches:editorialMatches(previous.retained,evidence)}};
+    if(previous?.pending?.until>Date.now())return {result:{status:'running',matches:[]}};
+    return {write:{...previous,pending:{lease,until:Date.now()+60000}},result:null};
+  });
+  if(claimed)return claimed;
+  try {
+    const key=await readKey(owner,'deepseek');
+    await reserve(owner,'deepseek');
+    const retained=await evaluateEditorial(key,query,evidence);
+    const verdict={fingerprint,retained,evaluated_at:new Date().toISOString()};
+    const saved=await updateEditorial(owner,storageKey,previous=>previous?.pending?.lease===lease?{write:verdict,result:true}:{});
+    if(!saved)throw new RadarError('La recherche a changé dans un autre onglet. Relancez l’évaluation.',409);
+    return {status:'evaluated',matches:editorialMatches(retained,evidence)};
+  } catch(error) {
+    await updateEditorial(owner,storageKey,previous=>previous?.pending?.lease===lease?{write:{...previous,pending:null}}:{}).catch(()=>{});
+    throw error;
+  }
+}
+
 async function runCrossSearch(owner,current,body) {
   const {query,key,subject}=searchTopic(body.query,current.state);
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
@@ -271,7 +313,8 @@ async function runCrossSearch(owner,current,body) {
   } catch(error) {
     saveError=error instanceof RadarError?error.message:'Enregistrement indisponible.';
   }
-  return {query,aliases:subject?.aliases||[],wikipedia,youtube,oriane,twitch,saved,saveError};
+  const editorial=body.evaluate===true?await sourceResult(()=>runEditorial(owner,storageKey,query,youtube,oriane)):null;
+  return {query,aliases:subject?.aliases||[],wikipedia,youtube,oriane,twitch,saved,saveError,editorial};
 }
 export async function handle(request) {
   const origin=request.headers.get('Origin');
@@ -318,7 +361,10 @@ export async function handle(request) {
     }
     const current=await workspace(owner);
     if(action==='youtube-search')return respond(await runYouTubeSearch(owner,current.state,body));
-    if(action==='cross-search')return respond(await runCrossSearch(owner,current,body));
+    if(action==='cross-search') {
+      if(body.evaluate===true)requireAdmin(owner,await providerScope());
+      return respond(await runCrossSearch(owner,current,body));
+    }
     if(action==='patch') {
       if(!Number.isInteger(body.revision)||body.revision<0)throw new RadarError('Révision de veille requise.');
       const value=validateUserPatch(body,current.state);

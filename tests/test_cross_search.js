@@ -22,6 +22,7 @@ const assert=require('node:assert/strict');
   const searches=new Map();
   const calls={wiki:0,resolve:0,yt:0,oriane:0};
   const twitchCalls={token:0,categories:0,streams:0,channels:0};
+  let deepSeekCalls=0,invalidVerdict=false;
   let orianeDown=false,patchConflict=false;
   const readSpace=id=>spaces.get(id)||{state:{saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}},revision:0,updated_at:null};
   const json=Response.json;
@@ -29,6 +30,20 @@ const assert=require('node:assert/strict');
     const url=new URL(target),path=url.pathname,body=typeof options.body==='string'?JSON.parse(options.body):{};
     const token=options.headers?.Authorization||'';
     const id=token.endsWith('b'.repeat(48))?other:owner;
+    if(url.hostname==='api.deepseek.com') {
+      assert.equal(token,'Bearer provider-key-for-local-test');
+      if(path==='/user/balance')return json({is_available:true});
+      assert.equal(path,'/chat/completions');
+      deepSeekCalls++;
+      assert.equal(body.model,'deepseek-flash');
+      assert.equal(body.thinking.type,'disabled');
+      const {contenus}=JSON.parse(body.messages[1].content);
+      assert.ok(contenus.length>0&&contenus.every(piece=>!piece.url&&!piece.views));
+      const retenus=JSON.parse(body.messages[1].content).sujet==='Patte Blanche'?[]:[{
+        id:invalidVerdict?999:1,activite:'production',motif:'Le documentaire suit un groupe de joueurs.'
+      }];
+      return json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({retenus})}}]});
+    }
     if(url.origin===service) {
       if(path==='/auth/v1/user')return json({id});
       if(path==='/rest/v1/fsts_radar_workspace')return json([readSpace(id)]);
@@ -77,7 +92,7 @@ const assert=require('node:assert/strict');
       return json({items:[{id:{videoId:'abcdefghijk'}}]});
     }
     if(url.hostname==='www.googleapis.com'&&path.endsWith('/videos')) {
-      return json({items:[{id:'abcdefghijk',snippet:{title:'GTA 6',channelTitle:'Canal test',publishedAt:'2026-12-02T00:00:00Z'},statistics:{viewCount:'100'}}]});
+      return json({items:[{id:'abcdefghijk',snippet:{title:'Un documentaire sur les joueurs',description:'Enquête sur les communautés de GTA 6.',channelTitle:'Canal test',publishedAt:'2026-12-02T00:00:00Z'},statistics:{viewCount:'100'}}]});
     }
     if(url.hostname==='connect.oriane.xyz') {
       calls.oriane++;
@@ -113,9 +128,9 @@ const assert=require('node:assert/strict');
     }
     throw Error('Route de test inattendue : '+url.hostname+path);
   };
-  const request=(query,refresh=false,authorization='a'.repeat(48))=>handle(new Request(service+'/functions/v1/radar/'+(query?'cross-search':'cross-searches'),{
+  const request=(query,refresh=false,authorization='a'.repeat(48),evaluate=false)=>handle(new Request(service+'/functions/v1/radar/'+(query?'cross-search':'cross-searches'),{
     method:query?'POST':'GET',headers:{Origin:'https://wsers657.github.io','Content-Type':'application/json',...(authorization?{Authorization:'Bearer '+authorization}:{})},
-    body:query?JSON.stringify({query,refresh}):undefined
+    body:query?JSON.stringify({query,refresh,evaluate}):undefined
   }));
   assert.equal((await request('gta6',false,'')).status,401);
   const first=await (await request('gta6')).json();
@@ -154,5 +169,20 @@ const assert=require('node:assert/strict');
   assert.deepEqual(twitchCalls,{token:1,categories:3,streams:3,channels:1});
   assert.deepEqual(calls,{wiki:2,resolve:1,yt:3,oriane:3});
   assert.equal(Object.keys(readSpace(owner).state.tracked).length,0);
-  console.log('Recherche croisée : notes, Twitch, cache, échecs partiels et historique privé vérifiés.');
+  assert.equal((await request('GTA 6',false,'b'.repeat(48),true)).status,403);
+  assert.equal(deepSeekCalls,0);
+  const evaluate=query=>request(query,false,'a'.repeat(48),true).then(response=>response.json());
+  invalidVerdict=true;
+  assert.equal((await evaluate('GTA 6')).editorial.status,'unavailable');
+  invalidVerdict=false;
+  const selected=(await evaluate('GTA 6')).editorial;
+  assert.equal(selected.status,'evaluated');
+  assert.equal(selected.matches.length,1);
+  assert.equal(selected.matches[0].url,'https://www.youtube.com/watch?v=abcdefghijk');
+  assert.equal(selected.matches[0].reference,'https://www.mediawan.com/fr/activites');
+  assert.deepEqual((await evaluate('GTA VI')).editorial,{...selected,status:'cached'});
+  assert.deepEqual((await evaluate('Patte Blanche')).editorial,{status:'evaluated',matches:[]});
+  assert.deepEqual((await evaluate('Patte Blanche')).editorial,{status:'cached',matches:[]});
+  assert.equal(deepSeekCalls,3);
+  console.log('Recherche croisée : notes, Twitch, cache, verdicts DeepSeek et accès administrateur vérifiés.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

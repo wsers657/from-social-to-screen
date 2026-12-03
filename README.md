@@ -114,6 +114,11 @@ restent dans leurs unités respectives.
   YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
   Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
   Les autres sources affichent leurs observations et leur provenance à côté.
+- **Pertinence Mediawan** : DeepSeek est configurable dans **Connexions** pour
+  l’administrateur. Une fois la clé renseignée, cochez le filtre dans **Recherche
+  croisée** puis lancez une recherche. Le filtre affiche uniquement les contenus
+  retenus et leur justification. L’activation exige une clé API DeepSeek et un
+  solde disponible. Le test de connexion vérifie les deux sans lancer d’analyse.
 - **Découverte** : extraction du ZIP reprise, listes inconnus/connus, preuves,
   promotion vers le suivi personnel et ajout libre de sujets Usage/Format.
 - **Ma veille** : décisions, analyses, étiquettes, propositions de rapprochement à
@@ -177,6 +182,7 @@ backend/
   edge/accounts.js           fonction Supabase de comptes déjà existante
   edge/radar.js              API authentifiée, persistance, clés et quotas
   edge/collectors.js         vrais appels Wikimedia / YouTube / Oriane
+  edge/editorial.js          règles Mediawan et analyse des preuves par DeepSeek
   edge/model.js              formule unique : navigateur ET serveur
   edge/discovery.js          mots-clés, candidats et garde-fous
   autres modules Python      HISTORIQUES, conservés, non utilisés par le site actuel
@@ -197,6 +203,7 @@ database/
   20261203123930_*.sql        rôle d’administration des connexions, appliqué
   20261203130216_*.sql        recherches YouTube privées, appliqué
   20261203130231_*.sql        purge périodique des réponses expirées, appliqué
+  20261203171709_*.sql        stockage privé et plafond DeepSeek, appliqué
   001_accounts_*.sql          HISTORIQUE, non appliqué : ne pas appliquer tel quel
 tests/                       modèle, SQL, API, preview et tests historiques conservés
 README.md                    besoin, état réel, lancement et journal unique
@@ -261,7 +268,7 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
 - Appliquer uniquement les migrations datées dans un nouveau projet,
   dans l’ordre ; **elles sont déjà appliquées au projet actuel**, ne pas les rejouer.
 - Déployer accounts.js seul ; pour radar.js inclure ses imports model.js,
-  collectors.js et data/public/radar.json en conservant les chemins relatifs.
+  collectors.js, editorial.js et data/public/radar.json en conservant les chemins relatifs.
 - Changer de projet impose les deux URL meta de frontend/index.html, la CSP de
   backend/app.py et scripts/build_pages.py, les origines des deux Edge Functions,
   puis redéploiement et tests de comptes/RLS. Aucun secret à placer dans le HTML.
@@ -285,6 +292,9 @@ Plafonds applicatifs : 100 analyses, 20 ajouts personnels, 100 séries, 30 copie
 collecte, 100 lignes de journal et 1,5 Mo par espace. Réservations quotidiennes :
 80 appels Wikimedia par compte. Les plafonds de 40 recherches YouTube, 100 autres
 appels YouTube, 30 appels Oriane et 60 collectes Twitch sont partagés par tous les comptes.
+DeepSeek est réservé à l’administrateur pour cette version, avec 12 nouvelles
+évaluations par jour. Les verdicts compatibles avec les mêmes preuves réutilisent
+la copie enregistrée, y compris quand aucun contenu n’est retenu.
 Ces plafonds ne sont pas les quotas commerciaux des fournisseurs. Une recherche
 YouTube a son propre coût en unités YouTube. Exporter puis retirer les copies anciennes
 permet de libérer de l’espace, avec confirmation explicite.
@@ -1699,3 +1709,26 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   par la validation automatique. La clé YouTube en place reste active. Les champs
   Twitch sont disponibles dans Connexions. Le fichier reçu et les clés ne sont pas
   inclus dans le dépôt ou l’archive.
+
+### 03/12/2026 — Filtre de pertinence Mediawan avec DeepSeek
+
+- **Fichiers** `backend/edge/editorial.js` pour l’appel et les critères,
+  `backend/edge/radar.js` et `collectors.js` pour la sélection et la conservation,
+  `frontend/` pour Connexions et Recherche croisée, migration `*_deepseek_editorial.sql`
+  pour le stockage chiffré existant et le plafond quotidien.
+- **Périmètre** la sélection porte sur jusqu’à huit vidéos YouTube et huit
+  publications Oriane par recherche. Seuls le sujet, les titres et les extraits
+  des pièces retenues pour examen sont transmis à DeepSeek. Les liens source
+  sont associés au verdict côté Radar. Les compteurs et les autres sources ne
+  servent pas au verdict. Le modèle exponentiel reste indépendant.
+- **Critères** [Production](https://www.mediawan.com/fr/activites),
+  [Distribution et licences](https://www.mediawan.com/fr/distribution),
+  [Diffusion](https://www.mediawan.com/fr/diffusion). Le verdict aide à décider
+  quoi examiner. Les droits et les priorités internes restent à confirmer par l’équipe.
+- **Validation** tests de la recherche croisée avec réponses API simulées,
+  contrôle des preuves, de l’accès administrateur, du quota SQL et du cache.
+  Les 56 tests Python et l’export Pages passent. Migration `20261203171709`
+  appliquée et Radar v14 actif. Le flux public a répondu HTTP 200 et l’évaluation
+  a refusé une demande sans session (HTTP 401). Les droits directs sur les clés
+  restent réservés au serveur. Aucun verdict réel publié. La validation en direct
+  demande une clé API DeepSeek et un solde utilisable. [Documentation de l’API](https://api-docs.deepseek.com/).

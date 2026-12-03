@@ -85,6 +85,7 @@ export async function searchYouTubeVideos(key,query,asOf) {
   const ids=[...new Set(search.items.map(i=>i.id?.videoId).filter(id=>/^[a-zA-Z0-9_-]{11}$/.test(id||'')))];
   const videos=ids.length?(await youtubeCall(key,'videos',{part:'snippet,statistics',id:ids.join(',')})).items:[];
   const evidence=videos.filter(i=>ids.includes(i.id)).map(i=>({url:'https://www.youtube.com/watch?v='+i.id,title:i.snippet.title,
+    description:typeof i.snippet.description==='string'?i.snippet.description.slice(0,450):'',
     author:i.snippet.channelTitle,views:views(i),published_at:i.snippet.publishedAt}));
   return {evidence,selection_size:ids.length,partial:evidence.length!==ids.length||evidence.some(v=>!Number.isFinite(v.views)),
     published_after:since,source_url:'https://www.googleapis.com/youtube/v3/search?'+new URLSearchParams({q:query,regionCode:'FR',publishedAfter:since})};

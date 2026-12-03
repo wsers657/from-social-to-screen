@@ -15,6 +15,8 @@ try {
  const twitch=fs.readdirSync('database').find(n=>n.endsWith('_twitch_shared_connection.sql'));
  await db.query(`select public.fsts_radar_credentials('${a}','oriane','save','encrypted-previous')`);
  await db.exec(fs.readFileSync('database/'+twitch,'utf8'));
+ const editorial=fs.readdirSync('database').find(n=>n.endsWith('_deepseek_editorial.sql'));
+ await db.exec(fs.readFileSync('database/'+editorial,'utf8'));
  assert.equal((await db.query('select public.fsts_radar_admin_id() as id')).rows[0].id,null);
  await db.exec(`insert into fsts_private.radar_admin(user_id) values('${a}')`);
  await db.exec('set role service_role');
@@ -47,6 +49,9 @@ try {
  assert.equal((await db.query(`select public.fsts_radar_credentials('${a}','twitch','read') as data`)).rows[0].data.encrypted,'encrypted-twitch');
  assert.equal((await db.query(`select public.fsts_radar_credentials('${a}','oriane','read') as data`)).rows[0].data.encrypted,'encrypted-previous');
  assert.equal((await db.query(`select public.fsts_radar_reserve('${a}','twitch',1) as allowed`)).rows[0].allowed,true);
+ await db.query(`select public.fsts_radar_credentials('${a}','deepseek','save','encrypted-deepseek')`);
+ assert.equal((await db.query(`select public.fsts_radar_credentials('${a}','deepseek','read') as data`)).rows[0].data.encrypted,'encrypted-deepseek');
+ for(let i=0;i<13;i++)assert.equal((await db.query(`select public.fsts_radar_reserve('${a}','deepseek',1) as allowed`)).rows[0].allowed,i<12);
  for(let i=0;i<9;i++)assert.equal((await db.query(`select public.fsts_radar_reserve('${a}','wikipedia',10) as allowed`)).rows[0].allowed,i<8);
  assert.equal((await db.query(`select public.fsts_radar_reserve('${b}','wikipedia',1) as allowed`)).rows[0].allowed,true);
  await db.exec(`reset role;delete from auth.users where id='${a}'`);

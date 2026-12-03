@@ -15,7 +15,7 @@ export function initializeRadar() {
   const detailUI=initializeDetails(context);connectionUI=initializeConnections(context);
   const searchUI=initializeYouTubeSearch();
   const trendsUI=initializeGoogleTrends();
-  const crossUI=initializeCrossSearch({onStored:loadWorkspace});
+  const crossUI=initializeCrossSearch({onStored:loadWorkspace,canEvaluate:()=>state.connections.can_manage===true&&state.connections.deepseek?.present===true});
   const toolbar=$('radar-query').closest('.radar-toolbar');
   const filterControls=[...toolbar.querySelectorAll('[data-filter-for]')];
   const filterMenus=filterControls.filter(control=>control.matches('details'));
