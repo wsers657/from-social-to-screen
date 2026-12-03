@@ -65,6 +65,20 @@ Mediawan × Albert School. Les titres utilisent Georgia, une police système à 
 Les trois couleurs des séries servent à distinguer les sources. Les thèmes clair et sombre
 sont centralisés en tête de `frontend/styles.css`.
 
+### Données réelles et connexions vérifiées
+
+L’instantané public du 2 décembre 2026 contient 9 301 consultations quotidiennes
+Wikipédia réparties sur 26 sujets et 26 relevés YouTube du même jour. Le classement
+importé contient 150 pages Wikipédia et 190 vidéos YouTube. Le 3 décembre, les 26
+séries Wikipédia ont été comparées à Wikimedia sur les mêmes dates, avec 9 301
+valeurs identiques. Les historiques et le classement du 2 décembre ont aussi été
+récoltés par les collecteurs actuels. Les chiffres YouTube ont la provenance de
+l’archive de l’équipe, leur accès API n’a pas été retesté avec une clé.
+
+Les fiches ouvrent sur les mesures brutes. Le choix « Comparaison » calcule un
+indice base 100 et « Afficher l’ajustement calculé » superpose le modèle. Les
+pentes, le R², les alertes et les candidats sont des résultats d’analyse dérivés.
+
 ### Ce qui fonctionne et ce qui reste à configurer
 
 - **Radar** : recherche, filtres, fenêtres 4/6/8 semaines, modèle partagé, courbes
@@ -1360,3 +1374,18 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   Les fichiers HTML et CSS publics correspondent aux fichiers exportés. Le parcours
   a été rejoué sur l’URL publiée au commit Pages `0f342f5`. Archive actualisée.
 - **Limite** adaptation des repères du site public avec des polices système.
+
+### 03/12/2026 — Mesures brutes et audit des accès
+
+- **Fichiers** graphiques et fiches frontend, libellés du radar et de Connexions,
+  test de graphique existant et README.
+- **Raison** montrer les mesures observées dès l’ouverture d’une fiche. L’indice
+  comparatif et la courbe ajustée demandent une action explicite.
+- **Vérification** instantané public identique à sa source, 9 301 valeurs Wikimedia
+  comparées sans écart, relevé GTA de 3 482 vues le 02/12 confirmé par l’API et
+  classement de 150 pages collecté. Routes Supabase Accounts et Radar joignables
+  avec refus attendu sans session. Les parcours avec compte ont été vérifiés à la
+  livraison initiale. Test du modèle et contrôle navigateur réussis : brut à
+  l’ouverture, ajustement sur demande, comparaison base 100, navigation mobile.
+- **Limites** série YouTube importée d’un seul jour. Accès YouTube et Oriane à
+  valider avec les clés du compte. Google Trends fonctionne par import CSV.

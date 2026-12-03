@@ -10,7 +10,11 @@ const chartCode=fs.readFileSync('frontend/charts.js','utf8')
   .replace("'./model.js'",JSON.stringify(pathToFileURL(require('node:path').resolve('backend/edge/model.js')).href))
   .replace("'./ui.js'",JSON.stringify(pathToFileURL(require('node:path').resolve('frontend/ui.js')).href));
 const {chartMarkup}=await import('data:text/javascript;base64,'+Buffer.from(chartCode).toString('base64'));
-const chart=chartMarkup([{source:'wikipedia',cadence:'daily',points:[['2026-01-03',10],['2026-01-10',10]]}],[{source:'wikipedia',valid:true,fitted:[['2026-01-03',70],['2026-01-10',70]]}],{normalized:false,asOf:'2026-01-10'});
+const chartSeries=[{source:'wikipedia',cadence:'daily',points:[['2026-01-03',10],['2026-01-10',10]]}];
+const chartModels=[{source:'wikipedia',valid:true,fitted:[['2026-01-03',70],['2026-01-10',70]]}];
+const chartRange={asOf:'2026-01-10'};
+assert.ok(!chartMarkup(chartSeries,chartModels,chartRange).includes('class="chart-fit"'));
+const chart=chartMarkup(chartSeries,chartModels,{...chartRange,showFit:true});
 assert.equal(/class="chart-observed"[^>]* d="([^"]+)"/.exec(chart)[1].replace(/[ML]/g,''),/class="chart-fit"[^>]* d="([^"]+)"/.exec(chart)[1].replace(/[ML]/g,''));
 assert.ok(chart.includes('total hebdomadaire divisé par sept'));
 const seed=JSON.parse(fs.readFileSync('data/public/radar.json','utf8'));

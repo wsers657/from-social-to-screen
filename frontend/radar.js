@@ -69,7 +69,7 @@ export function initializeRadar() {
     if(state.tab==='tracked')state.filtered=subjects;
     $('radar-results-caption').textContent=`${subjects.length} sujet(s) sur ${state.items.length}. Classement descriptif : alertes, recoupement, indice du modèle.`;
     $('radar-results').setAttribute('aria-busy','false');
-    $('radar-results').innerHTML=subjects.length?table(['Sujet','Mesure du modèle','Croissance / semaine','R²','Recoupement','Veille'],subjects.map(subject=>{
+    $('radar-results').innerHTML=subjects.length?table(['Sujet','Mesure du modèle','Croissance estimée / semaine','R²','Recoupement','Veille'],subjects.map(subject=>{
       const eligible=subject.models.filter(m=>m.valid&&(!selectedSource||m.source===selectedSource));
       const model=eligible.sort((a,b)=>Number(b.alert)-Number(a.alert)||b.rate*b.r2-a.rate*a.r2)[0];
       const pending=subject.models.find(m=>!m.valid&&(!selectedSource||m.source===selectedSource));
@@ -112,7 +112,7 @@ export function initializeRadar() {
     $('metric-candidates').textContent=fmt(state.discovery.filter(k=>!k.known&&k.status==='candidat').length);
     $('metric-measures').textContent=fmt(Object.values(state.series).reduce((sum,s)=>sum+s.points.filter(p=>Number.isFinite(p[1])).length,0));
     const dates=[state.seed.collected_at,...Object.values(state.series).map(s=>s.collected_at)].filter(Boolean).sort();
-    if(!state.bulk)$('data-caption').textContent='Dernière collecte disponible : '+dayLabel(dates.at(-1))+'. Les consultations et vues ne mesurent pas une audience audiovisuelle.';
+    if(!state.bulk)$('data-caption').textContent='Import initial du '+dayLabel(state.seed.collected_at)+'. Dernière collecte disponible : '+dayLabel(dates.at(-1))+'.';
     renderSubjects();renderDiscovery();renderSaved();connectionUI.render();
     $('export-radar').disabled=!state.filtered.length;
     $('radar-category').disabled=state.tab==='discovery';$('model-window').disabled=state.tab==='discovery';
@@ -153,7 +153,7 @@ export function initializeRadar() {
     await refreshDiscovery('wikipedia');if(state.connections.youtube?.present)await refreshDiscovery('youtube');
   },'Classements actualisés et conservés dans votre compte.'));
   $('export-radar').addEventListener('click',()=>{
-    const rows=state.tab==='tracked'?[['Sujet','Catégorie','Source','Date du modèle','Croissance hebdomadaire (%)','R²','Force','Alerte','Recoupement'],...state.filtered.flatMap(s=>s.models.map(m=>[s.name,s.category,SOURCES[m.source],m.date,m.valid?m.rate*100:null,m.valid?m.r2:null,m.strength||m.reason,m.alert?'oui':'non',s.confidence.label]))]:[['Mot-clé','Statut','Sources','Première vue','Dernière vue','Jours'],...state.filtered.map(k=>[k.name,k.status,k.sources.join('+'),k.first,k.last,k.days])];
+    const rows=state.tab==='tracked'?[['Sujet','Catégorie','Source','Date du modèle','Croissance hebdomadaire estimée (%)','R²','Force','Alerte','Recoupement'],...state.filtered.flatMap(s=>s.models.map(m=>[s.name,s.category,SOURCES[m.source],m.date,m.valid?m.rate*100:null,m.valid?m.r2:null,m.strength||m.reason,m.alert?'oui':'non',s.confidence.label]))]:[['Mot-clé','Statut','Sources','Première vue','Dernière vue','Jours'],...state.filtered.map(k=>[k.name,k.status,k.sources.join('+'),k.first,k.last,k.days])];
     download('radar-'+state.asOf+'.csv',csv(rows),'text/csv;charset=utf-8');
   });
   $('export-watch').addEventListener('click',()=>download('ma-veille-'+state.asOf+'.json',{as_of:state.asOf,saved:state.workspace.state.saved,tags:state.workspace.state.tags,subjects:state.subjects.filter(s=>state.workspace.state.saved[s.id])}));
