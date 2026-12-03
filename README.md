@@ -19,7 +19,7 @@ historiques et des scripts qui appellent des services tiers, dont Wikimedia et
 YouTube. La variable `YOUTUBE_API_KEY` est vide dans `.env.example`. Le site
 utilise des intégrations déployées séparément. Wikimedia fournit les mesures en
 accès public et Supabase gère les comptes et la veille. Les accès YouTube et Oriane
-restent à valider avec les clés saisies dans Connexions.
+restent à valider avec les clés partagées saisies par l’administrateur dans Connexions.
 
 Les 37 fichiers de `radar_collegue.zip` ont été lus en mémoire avant toute modification :
 8 Python, 3 Markdown, 2 HTML, 20 CSV, requirements, gitignore, env.example, SQLite.
@@ -58,7 +58,7 @@ créé au tarif annoncé 0 $/mois confirmé par Wael. Fonction `accounts` v2 act
 veille ont été vérifiées en ligne à la livraison initiale. La reprise par cookie
 a été contrôlée depuis le navigateur avec le parcours de test décrit au journal.
 
-Wael renseignera les clés dans **Connexions**. Aucune clé YouTube/Oriane n’est fournie
+Le compte administrateur renseigne les clés partagées dans **Connexions**. Aucune clé YouTube/Oriane n’est fournie
 par le ZIP. Un `.env` local ignoré sera préparé avec valeurs vides ; aucune clé n’est
 inventée, affichée ou versionnée. La saisie dans le site doit conserver les secrets côté
 serveur et n’exposer au client que leur présence et le résultat des appels.
@@ -103,8 +103,9 @@ pentes, le R², les alertes et les candidats sont des résultats d’analyse dé
 - **Wikipédia** : API publique vérifiée en ligne ; collecte à la demande d’un sujet ou
   du classement. Historique initial commun, nouvelles observations privées.
 - **YouTube et Oriane** : connecteurs serveur implémentés ; **clés absentes**. Saisie,
-  chiffrement et retrait vérifiés sans appel fournisseur. Wael doit entrer ses propres
-  clés dans Connexions puis Tester l’accès. Aucun accès authentifié annoncé validé.
+  chiffrement et retrait vérifiés. Le compte administrateur renseigne les clés
+  partagées puis teste les accès. Les membres collectent depuis les fiches et la
+  découverte. Les accès fournisseur attendent un premier test avec de vraies clés.
 - **Google Trends** est inactif. L’accès direct à son API reste à intégrer.
   Le radar ne propose aucun téléversement de données utilisateur.
 - **TMDB/Twitch/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
@@ -141,7 +142,7 @@ frontend/                    interface HTML/CSS/JS, sans framework
   account.js                 session et client du compte Supabase
   radar.js                   données publiques/privées, recherche, listes, export
   details.js                 courbes, preuves, analyses, étiquettes et ajouts
-  connections.js             saisie des clés, collectes API et journal
+  connections.js             réglages de clés partagées réservés à l’administrateur
   charts.js, ui.js            graphiques SVG et composants utilitaires
 backend/
   app.py                     aperçu local restreint : fichiers publics et santé
@@ -165,6 +166,7 @@ database/
   20261127105943_*.sql        garde-fou des inscriptions, appliqué
   20261202230215_*.sql        veille, clés privées, quotas, RLS et RPC, appliqué
   20261202233513_*.sql        conflit PT409 et retrait atomique, appliqué
+  20261203123930_*.sql        rôle d’administration des connexions, appliqué
   001_accounts_*.sql          HISTORIQUE, non appliqué : ne pas appliquer tel quel
 tests/                       modèle, SQL, API, preview et tests historiques conservés
 README.md                    besoin, état réel, lancement et journal unique
@@ -201,8 +203,9 @@ Parcours de démonstration :
 4. Ajouter des étiquettes ; seules les associations validées humainement sont retenues.
 5. Dans Découverte, choisir Candidats et examiner les preuves de Star Wars: Starfighter.
    Ajouter au suivi crée un vrai sujet personnel, pas un historique inventé.
-6. Dans Connexions, renseigner ses clés, tester l’accès puis lancer une collecte.
-   Wikipédia fonctionne sans clé. Google Trends est en attente d’une connexion API.
+6. Dans Connexions, l’administrateur renseigne et teste les clés communes. Les
+   membres lancent ensuite leurs collectes depuis les fiches. Wikipédia fonctionne
+   sans clé. Google Trends est en attente d’une connexion API.
 
 L’alerte GTA est datée par sa dernière semaine complète ; son taux décrit les mesures
 importées à cette date, pas une prédiction ni une valeur garantie lors des futures collectes.
@@ -220,7 +223,7 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
   cette vérification ; `verify_jwt=false` ne rend pas les données publiques.
 - Comptes : secrets natifs Supabase. Radar : URL + clé publique native pour les requêtes
   sous identité utilisateur, secret serveur pour les seules RPC privées de clés/quotas.
-- Appliquer uniquement les trois migrations datées ci-dessus dans un nouveau projet,
+- Appliquer uniquement les quatre migrations datées ci-dessus dans un nouveau projet,
   dans l’ordre ; **elles sont déjà appliquées au projet actuel**, ne pas les rejouer.
 - Déployer accounts.js seul ; pour radar.js inclure ses imports model.js,
   collectors.js et data/public/radar.json en conservant les chemins relatifs.
@@ -235,12 +238,18 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
 restreint les lectures/écritures au propriétaire. Sauvegardes conflictuelles : HTTP409,
 conservation de l’état précédent. Les journaux n’incrémentent pas la révision des notes.
 Le retrait d’un sujet personnel et de ses références est atomique dans son seul espace.
-Les clés sont chiffrées AES-GCM par compte dans fsts_private, jamais renvoyées au
-navigateur. La rotation du secret natif peut nécessiter leur ressaisie.
+Les clés partagées sont chiffrées AES-GCM dans fsts_private sous le compte
+administrateur. Le navigateur reçoit l’état des sources et le droit de les régler.
+L’UUID admin est attribué au compte existant via `fsts_private.radar_admin`. La table
+et sa RPC sont inaccessibles aux membres. Lors d’une reprise, un opérateur Supabase
+renseigne le compte désigné après vérification de son identité. Les collectes, notes
+et étiquettes sont enregistrées dans la veille personnelle du membre qui agit. La
+rotation du secret natif peut nécessiter la ressaisie des clés.
 
 Plafonds applicatifs : 100 analyses, 20 ajouts personnels, 100 séries, 30 copies de
-collecte, 100 lignes de journal et 1,5 Mo par espace. Réservations quotidiennes par compte :
-80 appels Wikimedia, 40 recherches YouTube, 100 autres appels YouTube, 30 Oriane.
+collecte, 100 lignes de journal et 1,5 Mo par espace. Réservations quotidiennes :
+80 appels Wikimedia par compte. Les plafonds de 40 recherches YouTube, 100 autres
+appels YouTube et 30 appels Oriane sont désormais partagés par tous les comptes.
 Ces plafonds ne sont pas les quotas commerciaux des fournisseurs. Une recherche
 YouTube a son propre coût en unités YouTube. Exporter puis retirer les copies anciennes
 permet de libérer de l’espace, avec confirmation explicite.
@@ -1443,3 +1452,16 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   compte Supabase de contrôle. Les fichiers publics correspondent à l’export.
 - **Limite** le navigateur doit accepter les cookies partitionnés. L’option repose
   sur un cookie de 30 jours et ne stocke aucun mot de passe.
+
+### 03/12/2026 — Connexions administrateur et clés communes
+
+- **Fichiers** migration `radar_shared_admin`, fonction Radar, navigation,
+  contrôleur Connexions, fiches et tests de stockage et d’API.
+- **Raison** centraliser les clés. Seul l’administrateur voit la vue ou peut régler
+  et tester les connecteurs. Tous les membres connectés les utilisent depuis le
+  radar, avec leurs propres collectes et des quotas fournisseurs communs.
+- **Vérification** migration appliquée et compte existant associé via son UUID.
+  Tests PostgreSQL et API vérifient l’accès privé, les refus membre et la collecte
+  membre avec une clé partagée sur réponses de test. Fonction Radar v7 active.
+- **Limites** accès fournisseur à valider avec les clés de l’administrateur. Les
+  anciens réglages personnels restent préservés en base et sont ignorés par le radar.

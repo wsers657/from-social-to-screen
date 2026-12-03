@@ -10,7 +10,17 @@ try {
  await db.exec(fs.readFileSync('database/'+migration,'utf8'));
  const correction=fs.readdirSync('database').find(n=>n.endsWith('_workspace_conflict_and_removal.sql'));
  await db.exec(fs.readFileSync('database/'+correction,'utf8'));
+ const sharedAdmin=fs.readdirSync('database').find(n=>n.endsWith('_radar_shared_admin.sql'));
+ await db.exec(fs.readFileSync('database/'+sharedAdmin,'utf8'));
+ assert.equal((await db.query('select public.fsts_radar_admin_id() as id')).rows[0].id,null);
+ await db.exec(`insert into fsts_private.radar_admin(user_id) values('${a}')`);
+ await db.exec('set role service_role');
+ assert.equal((await db.query('select public.fsts_radar_admin_id() as id')).rows[0].id,a);
+ await assert.rejects(db.exec(`update fsts_private.radar_admin set user_id='${b}'`),/permission denied/);
+ await db.exec('reset role');
+
  await db.exec(`set role authenticated;set request.jwt.claim.sub='${a}'`);
+ await assert.rejects(db.query('select public.fsts_radar_admin_id()'),/permission denied/);
  const first=(await db.query(`select public.fsts_radar_patch('saved','s01','{"note":"private A","decision":"À explorer"}'::jsonb,0) as data`)).rows[0].data;
  const logged=(await db.query(`select public.fsts_radar_patch('journal','latest:wikipedia','{"status":"error"}'::jsonb,null) as data`)).rows[0].data;
  assert.equal(logged.revision,1);
@@ -36,13 +46,30 @@ try {
  assert.equal((await db.query('select count(*) as n from fsts_private.radar_credentials')).rows[0].n,0);
  console.log('Radar SQL : isolation, concurrence, secrets, quotas et suppression en cascade vérifiés.');
 } finally {await db.close();}
-let handler;const credentials=new Map(),calls=[];const token='a'.repeat(40),owner=a;
+let handler;const credentials=new Map(),calls=[];const token='a'.repeat(40),memberToken='b'.repeat(40),owner=a;
 globalThis.Deno={env:{get:key=>({SUPABASE_URL:'https://test.supabase.co',SUPABASE_SERVICE_ROLE_KEY:'server-sentinel',SUPABASE_ANON_KEY:'public-sentinel'})[key]},serve:f=>{handler=f}};
 await import('../backend/edge/radar.js');
 const nativeFetch=globalThis.fetch;
 globalThis.fetch=async(url,options)=>{
  const body=options.body?JSON.parse(options.body):null;calls.push({url,options,body});
- if(url.endsWith('/auth/v1/user'))return options.headers.Authorization==='Bearer '+token?Response.json({id:owner}):Response.json({error:'denied'},{status:401});
+ if(url.endsWith('/auth/v1/user')) {
+   const bearer=options.headers.Authorization;
+   if(bearer==='Bearer '+token)return Response.json({id:owner});
+   if(bearer==='Bearer '+memberToken)return Response.json({id:b});
+   return Response.json({error:'denied'},{status:401});
+ }
+ if(url.endsWith('/fsts_radar_admin_id')) {
+   assert.equal(options.headers.apikey,'server-sentinel');return Response.json(owner);
+ }
+ if(url.endsWith('/fsts_radar_reserve')){assert.equal(body.p_owner,owner);return Response.json(true);}
+ if(url.endsWith('/fsts_radar_patch')){assert.equal(options.headers.Authorization,'Bearer '+memberToken);return Response.json({});}
+ if(url.startsWith('https://www.googleapis.com/youtube/v3/videos?')) {
+   assert.equal(new URL(url).searchParams.get('key'),'youtube-private-sentinel-value');return Response.json({items:[]});
+ }
+ if(url.startsWith('https://connect.oriane.xyz/rest/contents/search?')) {
+   assert.equal(options.headers.Authorization,'Bearer oriane-private-sentinel-value');
+   return Response.json({data:{results:[]},metadata:{pagination:{totalCount:0}}});
+ }
  if(url.includes('fsts_radar_workspace?')){assert.equal(options.headers.apikey,'public-sentinel');return Response.json([]);}
  if(url.includes('/fsts_radar_credentials')){
    assert.equal(body.p_owner,owner);const key=body.p_owner+':'+body.p_provider;
@@ -67,6 +94,18 @@ try {
  assert.ok(!JSON.stringify(data).includes(plaintext));
  const stored=[...credentials.values()][0].encrypted;assert.ok(!stored.includes(plaintext));assert.ok(stored.includes('.'));
  assert.equal((await request('patch',{section:'series',key:'s01',value:{},revision:0})).status,400);
+ assert.equal(data.can_manage,true);
+ const memberLinks=await (await request('connections',undefined,memberToken)).json();
+ assert.equal(memberLinks.can_manage,false);
+ assert.equal(memberLinks.youtube.present,true);
+ assert.ok(!JSON.stringify(memberLinks).includes(plaintext));
+ assert.equal((await request('configure',{provider:'youtube',key:plaintext,user_id:a,can_manage:true},memberToken)).status,403);
+ assert.equal((await request('configure',{provider:'youtube',remove:true},memberToken)).status,403);
+ assert.equal((await request('test',{provider:'youtube'},memberToken)).status,403);
+ assert.equal((await request('refresh',{source:'youtube',discovery:true},memberToken)).status,200);
+ assert.equal((await request('configure',{provider:'oriane',key:'oriane-private-sentinel-value'})).status,200);
+ assert.equal((await request('oriane',{subject:'s15'},memberToken)).status,200);
+ assert.equal((await request('configure',{provider:'oriane',remove:true})).status,200);
  assert.equal((await request('configure',{provider:'tmdb',key:plaintext})).status,400);
  assert.equal((await request('configure',{provider:'youtube',remove:true})).status,200);
  assert.equal(credentials.size,0);

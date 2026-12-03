@@ -40,6 +40,7 @@ async function patch(owner,section,key,value,revision=null) {
   return db('/rest/v1/rpc/fsts_radar_patch',{access:owner.access,body:{p_section:section,p_key:key,p_value:value,p_revision:revision}});
 }
 async function reserve(owner,kind,cost=1) {
+  if(!owner)throw new RadarError('Aucune connexion partagée n’est configurée.',409);
   if(await db('/rest/v1/rpc/fsts_radar_reserve',{body:{p_owner:owner.id,p_kind:kind,p_cost:cost}})!==true)throw new RadarError('Plafond quotidien de collecte atteint pour cette source.',429);
 }
 async function credential(owner,provider,action='read',encrypted=null) {
@@ -57,18 +58,25 @@ async function encrypt(owner,value) {
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},await encryptionKey(owner),new TextEncoder().encode(value));
   return encode(iv)+'.'+encode(encrypted);
 }
-async function readKey(owner,provider) {
-  const row=await credential(owner,provider);
-  if(!row?.encrypted)throw new RadarError('Ajoutez la clé '+provider+' dans Connexions avant cet appel.',409);
+async function readKey(scope,provider) {
+  const row=scope&&await credential(scope,provider);
+  if(!row?.encrypted)throw new RadarError('La source '+provider+' attend une configuration par l’administrateur.',409);
   try {
     const [iv,encrypted]=row.encrypted.split('.');
-    return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv)},await encryptionKey(owner),decode(encrypted)));
-  } catch {throw new RadarError('La clé doit être renseignée à nouveau dans Connexions.',409);}
+    return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:decode(iv)},await encryptionKey(scope),decode(encrypted)));
+  } catch {throw new RadarError('L’administrateur doit renseigner à nouveau la clé de cette source.',409);}
 }
-async function connections(owner) {
-  const result={};
+async function providerScope() {
+  const id=await db('/rest/v1/rpc/fsts_radar_admin_id',{body:{}});
+  return id?{id}:null;
+}
+function requireAdmin(owner,scope) {
+  if(owner.id!==scope?.id)throw new RadarError('Accès réservé à l’administrateur.',403);
+}
+async function connections(owner,scope) {
+  const result={can_manage:owner.id===scope?.id};
   for(const provider of ['youtube','oriane']) {
-    const row=await credential(owner,provider);
+    const row=scope&&await credential(scope,provider);
     result[provider]={present:Boolean(row?.encrypted),last_success_at:row?.last_success_at||null};
   }
   return result;
@@ -121,7 +129,7 @@ export async function handle(request) {
     owner=await identity(request);
     const action=new URL(request.url).pathname.split('/').at(-1);
     if(request.method==='GET'&&action==='workspace')return respond(await workspace(owner));
-    if(request.method==='GET'&&action==='connections')return respond(await connections(owner));
+    if(request.method==='GET'&&action==='connections')return respond(await connections(owner,await providerScope()));
     if(request.method!=='POST'||!['patch','configure','test','refresh','oriane'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
@@ -130,22 +138,26 @@ export async function handle(request) {
     let body;try {body=JSON.parse(raw);}catch {throw new RadarError('JSON invalide.');}
     if(!body||typeof body!=='object'||Array.isArray(body))throw new RadarError('Objet JSON requis.');
     if(action==='configure') {
+      const scope=await providerScope();
+      requireAdmin(owner,scope);
       if(!['youtube','oriane'].includes(body.provider))throw new RadarError('Connecteur inconnu.');
-      if(body.remove===true)await credential(owner,body.provider,'remove');
+      if(body.remove===true)await credential(scope,body.provider,'remove');
       else {
         if(typeof body.key!=='string'||body.key.trim().length<10||body.key.length>2000||/[\r\n]/.test(body.key))throw new RadarError('Clé invalide.');
-        await credential(owner,body.provider,'save',await encrypt(owner,body.key.trim()));
+        await credential(scope,body.provider,'save',await encrypt(scope,body.key.trim()));
       }
-      return respond(await connections(owner));
+      return respond(await connections(owner,scope));
     }
     if(action==='test') {
+      const scope=await providerScope();
+      requireAdmin(owner,scope);
       source=body.provider;
-      if(source==='youtube'){await reserve(owner,'youtube');await youtubeDiscovery(await readKey(owner,source),date(Date.now()),1);}
-      else if(source==='oriane'){await reserve(owner,'oriane');await searchOriane(await readKey(owner,source),'culture',0,1);}
+      if(source==='youtube'){await reserve(scope,'youtube');await youtubeDiscovery(await readKey(scope,source),date(Date.now()),1);}
+      else if(source==='oriane'){await reserve(scope,'oriane');await searchOriane(await readKey(scope,source),'culture',0,1);}
       else throw new RadarError('Connecteur inconnu.');
-      await credential(owner,source,'success');
+      await credential(scope,source,'success');
       await log(owner,source,'ok','Accès vérifié par une réponse réelle.');
-      return respond(await connections(owner));
+      return respond(await connections(owner,scope));
     }
     const current=await workspace(owner);
     if(action==='patch') {
@@ -157,20 +169,22 @@ export async function handle(request) {
       source=body.source;
       const today=date(Date.now());
       if(!['wikipedia','youtube'].includes(source))throw new RadarError('Source non collectable.');
+      const scope=source==='youtube'?await providerScope():owner;
+      const keyForSource=source==='youtube'?await readKey(scope,source):null;
       if(body.discovery===true) {
-        await reserve(owner,source,4);
-        const result=source==='wikipedia'?await wikiDiscovery(today):await youtubeDiscovery(await readKey(owner,source),today);
+        await reserve(scope,source,4);
+        const result=source==='wikipedia'?await wikiDiscovery(today):await youtubeDiscovery(keyForSource,today);
         await patch(owner,'discovery',source+':'+today,result);
-        if(source==='youtube')await credential(owner,source,'success');
+        if(source==='youtube')await credential(scope,source,'success');
         await log(owner,source,result.partial?'partiel':'ok',`${result.pages.length} pages et ${result.videos.length} vidéos conservées.`);
       } else {
         const subject=subjectFor(current.state,body.subject),key=subject.id+':'+source;
         const prior=current.state.series[key]||seed.series[key];
         if(source==='youtube'&&current.state.series[key]?.points?.at(-1)?.[0]===today)return respond({...current,already_current:true});
-        await reserve(owner,source==='youtube'?'youtube_search':'wikipedia');
-        const result=source==='wikipedia'?await collectWikipedia(subject,prior,today):await collectYouTube(await readKey(owner,source),subject,prior,today);
+        await reserve(scope,source==='youtube'?'youtube_search':'wikipedia');
+        const result=source==='wikipedia'?await collectWikipedia(subject,prior,today):await collectYouTube(keyForSource,subject,prior,today);
         await patch(owner,'series',key,result);
-        if(source==='youtube')await credential(owner,source,'success');
+        if(source==='youtube')await credential(scope,source,'success');
         await log(owner,source,result.partial?'partiel':'ok',`${subject.name} : ${result.points.length} dates conservées.`);
       }
       return respond(await workspace(owner));
@@ -179,13 +193,15 @@ export async function handle(request) {
       source='oriane';const subject=subjectFor(current.state,body.subject);
       const offset=body.offset??0;
       if(!Number.isInteger(offset)||offset<0||offset>=300)throw new RadarError('Page invalide.');
-      await reserve(owner,'oriane');
-      const result=await searchOriane(await readKey(owner,'oriane'),subject.name,offset);
+      const scope=await providerScope();
+      const apiKey=await readKey(scope,source);
+      await reserve(scope,'oriane');
+      const result=await searchOriane(apiKey,subject.name,offset);
       const key='oriane:'+subject.id,prior=current.state.discovery[key];
       const records=offset&&prior?.records?new Map(prior.records.map(r=>[r.url,r])):new Map();
       result.records.forEach(r=>records.set(r.url,r));
       const saved={...result,source:'oriane',subject:subject.id,records:[...records.values()].slice(0,300)};
-      await patch(owner,'discovery',key,saved);await credential(owner,'oriane','success');
+      await patch(owner,'discovery',key,saved);await credential(scope,'oriane','success');
       await log(owner,'oriane','ok',`${saved.records.length} publications conservées ; ${saved.total_announced??'total inconnu'} annoncé.`);
       return respond(await workspace(owner));
     }
