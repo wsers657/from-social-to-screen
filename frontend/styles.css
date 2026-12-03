@@ -298,3 +298,7 @@ dialog::backdrop { background:#10141a80; }
 #radar-results .subject-name { position:sticky; left:0; background:var(--surface); z-index:1; }
 #radar-results th:first-child { left:0; z-index:3; }
 @media(max-width:760px) { .metrics small { display:none; } .metrics article { gap:5px; } .metrics strong { font-size:1.75rem; } .page-heading .eyebrow { margin-bottom:7px; } .heading-actions { gap:8px; } }
+
+.youtube-search-form { display:flex; flex-wrap:wrap; align-items:end; gap:12px; }
+.youtube-search-form label { flex:1 1 16rem; }
+#youtube-search-result-heading { margin-top:1rem; }

@@ -49,9 +49,26 @@
           <label>Source<select id="radar-source"><option value="">Toutes</option><option value="wikipedia">Wikipédia</option><option value="youtube">YouTube</option></select></label>
           <label>Fenêtre du modèle<select id="model-window"><option value="4">4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option></select></label>
         </div>
-        <div class="tabs-and-export"><div class="view-tabs" aria-label="Vue du radar"><button id="tab-tracked" type="button" aria-pressed="true">Sujets suivis</button><button id="tab-discovery" type="button" aria-pressed="false">Découverte</button></div><button class="text-button" id="export-radar" type="button" disabled>Exporter les résultats</button></div>
+        <div class="tabs-and-export"><div class="view-tabs" aria-label="Vue du radar"><button id="tab-tracked" type="button" aria-pressed="true">Sujets suivis</button><button id="tab-discovery" type="button" aria-pressed="false">Découverte</button><button id="tab-search" type="button" aria-pressed="false">Recherche YouTube</button></div><button class="text-button" id="export-radar" type="button" disabled>Exporter les résultats</button></div>
         <section class="panel" id="tracked-panel" aria-labelledby="tracked-title"><div class="panel-heading"><div><h2 id="tracked-title">Montées observées</h2><p id="radar-results-caption" class="muted">Chargement…</p></div><label class="compact-control">Niveau<select id="radar-level"><option value="">Tous les sujets</option><option value="alert">Alertes</option><option value="reinforced">Signaux renforcés</option><option value="missing">Historique insuffisant</option></select></label></div><div class="table-scroll" id="radar-results" aria-busy="true"><p class="empty">Chargement des sujets et de leurs mesures…</p></div></section>
         <section class="panel" id="discovery-panel" aria-labelledby="discovery-title" hidden><div class="panel-heading"><div><h2 id="discovery-title">Mots-clés repérés dans les classements</h2><p class="muted">Un candidat est une piste à vérifier, pas une tendance confirmée.</p></div></div><div class="discovery-filters"><label>Liste<select id="discovery-known"><option value="unknown">Sujets inconnus</option><option value="known">Sujets déjà suivis</option></select></label><label>Statut<select id="discovery-status"><option value="">Tous</option><option value="candidat">Candidats</option><option value="à observer">À observer</option></select></label><label>Domaine indicatif<select id="discovery-domain"><option value="">Tous</option><option value="culture">Culture</option><option value="non classé">Non classé</option><option value="autre">Autre actualité</option></select></label><button class="secondary-button" type="button" id="refresh-discovery">Actualiser la découverte</button></div><p class="muted small" id="discovery-caption"></p><div class="table-scroll" id="discovery-results"></div></section>
+        <section class="panel" id="search-panel" aria-labelledby="youtube-search-title" hidden>
+          <div class="panel-heading"><div><h2 id="youtube-search-title">Rechercher des vidéos par sujet</h2><p class="muted">Retrouve tes résultats enregistrés jusqu’à 30 jours. Actualise-les à la demande.</p></div></div>
+          <p id="youtube-search-guest" class="notice">Connecte-toi pour lancer et retrouver tes recherches. <a href="#account">Ouvrir Compte</a></p>
+          <div id="youtube-search-member" hidden>
+            <form id="youtube-search-form" method="post" class="youtube-search-form">
+              <label>Sujet<input id="youtube-search-query" type="search" placeholder="Ex. GTA 6" minlength="2" maxlength="100" required autocomplete="off"></label>
+              <button class="primary-button" type="submit" id="youtube-search-submit">Rechercher</button>
+            </form>
+            <p class="data-caption" id="youtube-search-status" role="status" aria-live="polite"></p>
+            <div class="panel-heading" id="youtube-search-result-heading" hidden>
+              <div><h3 id="youtube-search-result-title"></h3><p class="muted" id="youtube-search-result-date"></p></div>
+              <button class="secondary-button" type="button" id="youtube-search-refresh">Actualiser ces résultats</button>
+            </div>
+            <div class="table-scroll" id="youtube-search-results"></div>
+            <details class="panel" open><summary>Recherches enregistrées</summary><div id="youtube-search-history" class="table-scroll"></div></details>
+          </div>
+        </section>
       </section>
       <section id="view-saved" class="view" aria-labelledby="saved-heading" hidden>
         <div class="page-heading"><div><p class="eyebrow">ESPACE PERSONNEL</p><h1 id="saved-heading">Ma veille</h1><p class="page-description">Les sujets retenus, vos étiquettes et vos décisions.</p></div><div class="heading-actions"><button class="secondary-button" id="sync-workspace" type="button">Synchroniser</button><button class="primary-button" id="export-watch" type="button" disabled>Exporter ma veille</button></div></div>

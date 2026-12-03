@@ -102,10 +102,10 @@ pentes, le R², les alertes et les candidats sont des résultats d’analyse dé
   du navigateur. Les adresses e-mail ne sont pas vérifiées par envoi de message.
 - **Wikipédia** : API publique vérifiée en ligne ; collecte à la demande d’un sujet ou
   du classement. Historique initial commun, nouvelles observations privées.
-- **YouTube et Oriane** : connecteurs serveur implémentés ; **clés absentes**. Saisie,
-  chiffrement et retrait vérifiés. Le compte administrateur renseigne les clés
-  partagées puis teste les accès. Les membres collectent depuis les fiches et la
-  découverte. Les accès fournisseur attendent un premier test avec de vraies clés.
+- **YouTube** fonctionne avec la clé partagée. Réponse réelle confirmée le 03/12 à
+  13 h 54. Les membres peuvent rechercher un sujet et rouvrir leurs résultats.
+- **Oriane** a un connecteur côté serveur. Son accès est géré dans Connexions par
+  l’administrateur.
 - **Google Trends** est inactif. L’accès direct à son API reste à intégrer.
   Le radar ne propose aucun téléversement de données utilisateur.
 - **TMDB/Twitch/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
@@ -143,6 +143,7 @@ frontend/                    interface HTML/CSS/JS, sans framework
   radar.js                   données publiques/privées, recherche, listes, export
   details.js                 courbes, preuves, analyses, étiquettes et ajouts
   connections.js             réglages de clés partagées réservés à l’administrateur
+  youtube-search.js          recherche, résultats conservés et actualisation explicite
   charts.js, ui.js            graphiques SVG et composants utilitaires
 backend/
   app.py                     aperçu local restreint : fichiers publics et santé
@@ -155,7 +156,7 @@ backend/
   wsgi.py                    entrée historique ; ne pas déployer pour ce radar
 scripts/
   import_colleague.py        import reproductible du ZIP vérifié par SHA-256
-  build_pages.py             export fermé de 14 fichiers publics
+  build_pages.py             export fermé de 15 fichiers publics
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
@@ -167,6 +168,8 @@ database/
   20261202230215_*.sql        veille, clés privées, quotas, RLS et RPC, appliqué
   20261202233513_*.sql        conflit PT409 et retrait atomique, appliqué
   20261203123930_*.sql        rôle d’administration des connexions, appliqué
+  20261203130216_*.sql        recherches YouTube privées, appliqué
+  20261203130231_*.sql        purge périodique des réponses expirées, appliqué
   001_accounts_*.sql          HISTORIQUE, non appliqué : ne pas appliquer tel quel
 tests/                       modèle, SQL, API, preview et tests historiques conservés
 README.md                    besoin, état réel, lancement et journal unique
@@ -179,7 +182,7 @@ de `backend/app.py` n’expose aucune de leurs routes de compte ou collecte. Le 
 actuel utilise exclusivement les fonctions Supabase `accounts` et `radar`.
 `data/private/`, `.env`, `.tools/`, `tmp/`, les originaux fournis et les données de compte
 ne sont jamais exportés sur Pages. La branche main contient la source ; gh-pages
-contient seulement les 14 fichiers générés, sans route serveur Python.
+contient seulement les 15 fichiers générés, sans route serveur Python.
 
 ## Lancer et démontrer
 
@@ -223,7 +226,7 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
   cette vérification ; `verify_jwt=false` ne rend pas les données publiques.
 - Comptes : secrets natifs Supabase. Radar : URL + clé publique native pour les requêtes
   sous identité utilisateur, secret serveur pour les seules RPC privées de clés/quotas.
-- Appliquer uniquement les quatre migrations datées ci-dessus dans un nouveau projet,
+- Appliquer uniquement les six migrations datées ci-dessus dans un nouveau projet,
   dans l’ordre ; **elles sont déjà appliquées au projet actuel**, ne pas les rejouer.
 - Déployer accounts.js seul ; pour radar.js inclure ses imports model.js,
   collectors.js et data/public/radar.json en conservant les chemins relatifs.
@@ -261,6 +264,7 @@ python -m unittest discover -s tests -q
 node tests/test_edge_accounts.js
 node tests/test_radar.js
 node tests/test_radar_storage.js
+node tests/test_youtube_search.js
 python scripts/build_pages.py
 ```
 
@@ -1468,3 +1472,22 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   Le contrôle Supabase confirme l’attribution et les droits des RPC privées.
 - **Limites** accès fournisseur à valider avec les clés de l’administrateur. Les
   anciens réglages personnels restent préservés en base et sont ignorés par le radar.
+
+### 03/12/2026 — Recherche YouTube mémorisée par sujet
+
+- **Fichiers** onglet Recherche YouTube du Radar, contrôleur frontend, collecteur et
+  routes Radar, deux migrations Supabase et test de réutilisation.
+- **Usage** la première recherche appelle YouTube et enregistre jusqu’à 25 vidéos
+  récentes de la sélection. Une nouvelle saisie équivalente, par exemple `gta6`,
+  `GTA 6` ou `Grand Theft Auto VI`, réutilise la même recherche du compte. L’historique
+  affiche les 100 recherches les plus récentes. Les précédentes restent rouvrables
+  en saisissant leur sujet. « Actualiser ces résultats » est le seul moyen de
+  renouveler une recherche déjà connue. Un échec conserve la réponse précédente.
+- **Conservation** le sujet et la date restent dans l’historique. Une tâche SQL
+  expire les données YouTube sous 30 jours sans relancer YouTube. Quand un résultat
+  expire, l’utilisateur peut relancer explicitement la collecte. Les recherches et
+  leur historique sont isolés par compte. [Règles YouTube](https://developers.google.com/youtube/terms/developer-policies#refreshing-storing-and-displaying-api-data)
+- **Vérification** tests PostgreSQL et API sur le cache, les variantes, les requêtes
+  simultanées et les droits. Le navigateur mobile retrouve les résultats après
+  rechargement et conserve l’ancienne réponse après erreur dans le scénario de test.
+  Radar v8 est actif. Les vrais appels de recherche consomment le quota partagé.

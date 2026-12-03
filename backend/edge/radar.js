@@ -1,7 +1,7 @@
 // API de veille : identité vérifiée à chaque appel, données utilisateur sous RLS, secrets chiffrés.
 import seed from '../../data/public/radar.json' with { type: 'json' };
 import { date, clean } from './model.js';
-import { ProviderError,collectWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchOriane } from './collectors.js';
+import { ProviderError,collectWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane } from './collectors.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
 class RadarError extends Error {constructor(message,status=400){super(message);this.status=status;}}
@@ -117,6 +117,35 @@ async function log(owner,source,status,detail) {
   const key='latest:'+source;
   return patch(owner,'journal',key,{source,status,detail:text(detail,300),at:new Date().toISOString()});
 }
+function searchTopic(input,state) {
+  const query=text(input,100);
+  const keyOf=value=>value.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+  const key=keyOf(query);
+  if(key.length<2)throw new RadarError('Saisissez un sujet d’au moins deux caractères.');
+  const subject=[...seed.subjects,...Object.values(state.tracked)].find(item=>[item.name,...(item.aliases||[])].some(alias=>keyOf(alias)===key));
+  return subject?{query:subject.name,key:keyOf(subject.name)}:{query,key};
+}
+async function savedSearch(owner,action,args={}) {
+  return db('/rest/v1/rpc/fsts_youtube_search',{body:{p_owner:owner.id,p_action:action,...args}});
+}
+async function runYouTubeSearch(owner,state,body) {
+  const {query,key}=searchTopic(body.query,state);
+  const target={p_key:key,p_query:query};
+  const claim=await savedSearch(owner,'claim',{...target,p_refresh:body.refresh===true});
+  if(claim.status!=='collect')return claim;
+  const lease={...target,p_lease:claim.lease};
+  try {
+    const scope=await providerScope();
+    const apiKey=await readKey(scope,'youtube');
+    await reserve(scope,'youtube_search');
+    const results=await searchYouTubeVideos(apiKey,query,date(Date.now()));
+    const saved=await savedSearch(owner,'save',{...lease,p_payload:results});
+    return saved;
+  } catch(error) {
+    await savedSearch(owner,'release',lease).catch(()=>{});
+    throw error;
+  }
+}
 export async function handle(request) {
   const origin=request.headers.get('Origin');
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'};
@@ -130,7 +159,8 @@ export async function handle(request) {
     const action=new URL(request.url).pathname.split('/').at(-1);
     if(request.method==='GET'&&action==='workspace')return respond(await workspace(owner));
     if(request.method==='GET'&&action==='connections')return respond(await connections(owner,await providerScope()));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method==='GET'&&action==='youtube-searches')return respond(await savedSearch(owner,'history'));
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
@@ -160,6 +190,7 @@ export async function handle(request) {
       return respond(await connections(owner,scope));
     }
     const current=await workspace(owner);
+    if(action==='youtube-search')return respond(await runYouTubeSearch(owner,current.state,body));
     if(action==='patch') {
       if(!Number.isInteger(body.revision)||body.revision<0)throw new RadarError('Révision de veille requise.');
       const value=validateUserPatch(body,current.state);
