@@ -1,12 +1,12 @@
-import {clean,modelSeries,momentumScore} from './model.js';
+import {DAY,clean,fit,pointsOf,timestamp} from './model.js';
 
 const broad=new Set(['fiction','fictions','fanfiction','fanfictions','original','originale','originaux','originales','recit','recits']);
 const words=value=>[...new Set(clean(value).split(' ').filter(token=>token.length>2))];
 export const searchWords=query=>words(query).filter(token=>!broad.has(token));
 export const hasWords=(value,term)=>Boolean(clean(term))&&` ${clean(value)} `.includes(` ${clean(term)} `);
 export function lexicalScore(work,query) {
-  const text=words([work.title,work.author,work.genre,work.subgenre,work.format,work.keywords,work.origin?.title].join(' '));
-  return searchWords(query).reduce((score,term)=>score+(text.includes(term)?1:0)+(hasWords(work.title,term)?2:0)+(hasWords(work.subgenre,term)?1:0),0);
+  const searchable=words([work.title,work.author,work.genre,work.subgenre,work.format,work.keywords,work.origin?.title].join(' '));
+  return searchWords(query).reduce((score,term)=>score+(searchable.includes(term)?1:0)+(hasWords(work.title,term)?2:0)+(hasWords(work.subgenre,term)?1:0),0);
 }
 export function matchesQuery(work,query) {
   const terms=words(query);
@@ -16,35 +16,104 @@ export function matchesQuery(work,query) {
 }
 
 export const isReference=work=>['confirmed','announced','optioned'].includes(work.adaptation?.status)||work.referenceOnly===true;
+export const metricLabels={views:'Vues',reads:'Lectures',readers:'Lecteurs uniques',subscribers:'Abonnements',likes:'J’aime'};
+const platformLabels={webtoon:'WEBTOON',wattpad:'Wattpad',royalroad:'Royal Road',globalcomix:'GlobalComix',namicomi:'NamiComi',narou:'Shōsetsuka ni Narō'};
+const metricOrder=Object.keys(metricLabels);
+const minimumVolume={views:100,reads:100,readers:100,subscribers:20,likes:20};
 
-function measures(series,asOf,weeks) {
-  const model=series?modelSeries(series,asOf,weeks):null;
-  const reason=!model?'Historique de l’œuvre indisponible':!model.valid?model.reason:model.stale?'Relevés trop anciens':model.r2<.5?'Ajustement trop faible pour attribuer un score':'';
-  return {score:model?momentumScore(model):null,rate:model?.valid?model.rate:null,r2:model?.valid?model.r2:null,reason,
-    points:model?.window||[],link:series?.url||null};
+export function storyKey(work) {
+  try {
+    const url=new URL(work.source);
+    if((url.hostname==='webtoons.com'||url.hostname.endsWith('.webtoons.com'))&&/^\d+$/.test(url.searchParams.get('title_no')||'')) {
+      return 'webtoon:'+url.searchParams.get('title_no');
+    }
+    return url.hostname.replace(/^www\./,'')+url.pathname.replace(/\/$/,'');
+  } catch {return work.title;}
 }
 
-function cohort(works,asOf,weeks) {
-  const observed=works.filter(work=>work.measures.points.length===weeks&&work.series);
-  if(!observed.length)return {score:null,rate:null,r2:null,reason:'Aucune série complète pour les œuvres de ce groupe.',points:[],covered:0,total:works.length};
-  const [first,...rest]=observed.map(work=>new Map(work.series.points));
-  const points=[...first].filter(([day])=>rest.every(series=>series.has(day)))
-    .map(([day,value])=>[day,rest.reduce((sum,series)=>sum+series.get(day),value)]);
-  return {...measures({source:'wikipedia',points},asOf,weeks),covered:observed.length,total:works.length};
+export function mergeFictionEvidence(catalog,evidence) {
+  const works=new Map(catalog.map(work=>[storyKey(work),work]));
+  for(const entry of [...(evidence?.catalog||[]),...(evidence?.watchlist||[])]) {
+    const key=storyKey(entry),known=works.get(key);
+    works.set(key,{...known,...entry,adaptation:known?.adaptation||entry.adaptation});
+  }
+  return [...works].map(([key,work])=>({...work,nativeSeries:evidence?.series?.[key]||[]}));
 }
 
-const byScore=(a,b)=>(b.score??-1)-(a.score??-1);
-export function gipsyRanking(snapshot,weeks,mode='all') {
-  const selected=snapshot.works.filter(work=>matchesQuery(work,snapshot.query||'')&&(
-    mode==='all'||mode==='references'&&isReference(work)||mode==='candidates'&&!isReference(work)||mode==='fanfiction'&&Boolean(work.origin)
-  ));
-  const works=selected.map(work=>({...work,measures:measures(work.series,snapshot.asOf,weeks)}));
-  return [...new Set(works.map(work=>work.genre))].map(name=>{
-    const members=works.filter(work=>work.genre===name);
-    const subgenres=[...new Set(members.map(work=>work.subgenre))].map(name=>{
-      const titles=members.filter(work=>work.subgenre===name).sort((a,b)=>byScore(a.measures,b.measures)||lexicalScore(b,snapshot.query)-lexicalScore(a,snapshot.query)||a.title.localeCompare(b.title,'fr'));
-      return {name,works:titles,...cohort(titles,snapshot.asOf,weeks),lexical:Math.max(...titles.map(work=>lexicalScore(work,snapshot.query)))};
-    }).sort((a,b)=>byScore(a,b)||b.lexical-a.lexical||a.name.localeCompare(b.name,'fr'));
-    return {name,subgenres,...cohort(members,snapshot.asOf,weeks)};
-  }).sort((a,b)=>byScore(a,b)||a.name.localeCompare(b.name,'fr'));
+function weeklyCounts(series,asOf) {
+  const points=pointsOf(series,asOf);
+  if(series.kind==='weekly')return points;
+  if(series.kind!=='cumulative')return [];
+  // Différence entre relevés exacts à sept jours d’intervalle. Une correction laisse un trou.
+  return points.slice(1).flatMap(([day,count],index)=>{
+    const [priorDay,priorCount]=points[index];
+    return timestamp(day)-timestamp(priorDay)===7*DAY&&count>=priorCount?[[day,count-priorCount]]:[];
+  });
+}
+const pairTotal=(points,index)=>points[index][1]+points[index+1][1];
+
+function measure(points,metric) {
+  const fitted=fit(points);
+  if(!fitted)return null;
+  const volume=points.reduce((sum,[,count])=>sum+count,0);
+  const recent=pairTotal(points,points.length-2),prior=pairTotal(points,points.length-4);
+  const rising=fitted.rate>=.1&&fitted.r2>=.5&&volume>=minimumVolume[metric]&&recent>prior;
+  return {points,rate:fitted.rate,r2:fitted.r2,rising};
+}
+
+function nativeMeasure(series,asOf,weeks) {
+  if(!Object.hasOwn(platformLabels,series.platform)||!Object.hasOwn(metricLabels,series.metric))return null;
+  if(series.exact!==true||!series.scope||!series.url)return null;
+  const points=weeklyCounts(series,asOf).slice(-weeks);
+  if(points.length!==weeks||points.some(([day],index)=>index&&timestamp(day)-timestamp(points[index-1][0])!==7*DAY))return null;
+  if(timestamp(asOf)-timestamp(points.at(-1)[0])>14*DAY)return null;
+  const measured=measure(points,series.metric);
+  return measured&&{...measured,platform:series.platform,platformLabel:platformLabels[series.platform],metric:series.metric,scope:series.scope,url:series.url};
+}
+const byMetric=(a,b)=>metricOrder.indexOf(a.metric)-metricOrder.indexOf(b.metric);
+const byRate=(a,b)=>(b?.rising?b.rate:-Infinity)-(a?.rising?a.rate:-Infinity);
+
+function cohort(works,weeks) {
+  // Les œuvres en recul restent dans le calcul des cohortes stables et homogènes.
+  const comparable=new Map();
+  for(const work of works) for(const result of work.models) {
+    const key=[result.platform,result.metric,result.scope,...result.points.map(([day])=>day)].join('/');
+    const members=comparable.get(key)||new Map();
+    if(!members.has(storyKey(work)))members.set(storyKey(work),result);
+    comparable.set(key,members);
+  }
+  const cohorts=[...comparable.values()].filter(members=>members.size>=2).map(members=>{
+    const results=[...members.values()], first=results[0];
+    const points=Array.from({length:weeks},(_,index)=>[first.points[index][0],results.reduce((sum,result)=>sum+result.points[index][1],0)]);
+    return {...measure(points,first.metric),platform:first.platform,platformLabel:first.platformLabel,metric:first.metric,covered:members.size,total:works.length};
+  });
+  return cohorts.sort((a,b)=>b.covered-a.covered||byMetric(a,b)||a.platform.localeCompare(b.platform)
+    ||b.points.at(-1)[0].localeCompare(a.points.at(-1)[0]))[0]||null;
+}
+
+export function gipsyRanking(snapshot,weeks,mode='trending') {
+  if(![4,6,8].includes(weeks))throw RangeError('Fenêtre de tendance invalide.');
+  const query=snapshot.query||'';
+  const selected=snapshot.works.filter(work=>matchesQuery(work,query));
+  const editorial=selected.filter(work=>!isReference(work)).map(work=>{
+    const models=(work.nativeSeries||[]).map(series=>nativeMeasure(series,snapshot.asOf,weeks)).filter(Boolean);
+    const primary=[...models].sort((a,b)=>byMetric(a,b)||b.points.at(-1)[0].localeCompare(a.points.at(-1)[0])
+      ||a.platform.localeCompare(b.platform))[0]||null;
+    return {...work,models,measures:primary};
+  });
+  const trends=editorial.filter(work=>work.measures?.rising===true);
+  const watchlist=editorial.filter(work=>!work.measures&&work.chart?.gain>0&&timestamp(work.chart.date)<=timestamp(snapshot.asOf)
+    &&timestamp(snapshot.asOf)-timestamp(work.chart.date)<=14*DAY).sort((a,b)=>a.chart.rank-b.chart.rank);
+  const library=mode==='references'?selected.filter(isReference):mode==='fanfiction'?selected.filter(work=>work.origin):[];
+  const groups=[...new Set(trends.map(work=>work.genre))].map(name=>{
+    const members=editorial.filter(work=>work.genre===name);
+    const up=trends.filter(work=>work.genre===name);
+    const subgenres=[...new Set(up.map(work=>work.subgenre))].map(subgenre=>{
+      const titles=up.filter(work=>work.subgenre===subgenre).sort((a,b)=>byRate(a.measures,b.measures)||a.title.localeCompare(b.title,'fr'));
+      return {name:subgenre,works:titles,measure:cohort(members.filter(work=>work.subgenre===subgenre),weeks),
+        lexical:Math.max(...titles.map(work=>lexicalScore(work,query)))};
+    }).sort((a,b)=>b.lexical-a.lexical||byRate(a.measure,b.measure)||a.name.localeCompare(b.name,'fr'));
+    return {name,subgenres,measure:cohort(members,weeks)};
+  }).sort((a,b)=>byRate(a.measure,b.measure)||a.name.localeCompare(b.name,'fr'));
+  return {groups,watchlist,library,measured:editorial.filter(work=>work.measures).length,eligible:editorial.length};
 }

@@ -116,13 +116,14 @@ restent dans leurs unités respectives.
   YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
   Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
   Les autres sources affichent leurs observations et leur provenance à côté.
-- **Fictions en ligne (Gipsy)** : accueil et recherche publique centrés sur les
-  webtoons, webromans et fanfictions remaniées en œuvres indépendantes. Le
-  catalogue compte 20 œuvres créditées. Les scores se calculent sur les séries
-  des œuvres, puis sur le sous-genre et le genre, en indiquant la couverture.
-  Les adaptations confirmées, annoncées et optionnées ont leur propre sélection.
-  **Connexions → Perplexity** élargit la recherche et active le contrôle DeepSeek
-  des nouvelles fiches. Le catalogue et ses relevés sont utilisables dès l’accueil.
+- **Fictions en ligne (Gipsy)** : accueil dédié aux webtoons, romans web et récits
+  originaux. Les œuvres déjà adaptées ou optionnées et les réécritures documentées
+  sont disponibles dans les sélections de référence. Le modèle public utilise
+  uniquement des séries natives datées de plateformes de lecture. L’instantané
+  du 3 décembre publie 11 progressions de rang issues de WEBTOON, avec 11 compteurs
+  de vues cumulées, 2 compteurs d’abonnements et 2 compteurs de J’aime par épisode.
+  Ces observations ponctuelles servent au repérage. Le flux autorisé de séries
+  natives reste à obtenir. Perplexity et DeepSeek peuvent enrichir les références.
 - **Corpus de démonstration** : les 26 sujets de départ gardent leurs fiches et
   leurs historiques, regroupés par catégorie dans un volet. Les futures collectes
   de l’accueil sont réservées aux fictions en ligne.
@@ -208,15 +209,17 @@ backend/
   wsgi.py                    entrée historique ; ne pas déployer pour ce radar
 scripts/
   import_colleague.py        import reproductible du ZIP vérifié par SHA-256
-  build_pages.py             export fermé de 18 fichiers publics, logo inclus
+  build_pages.py             liste fermée des fichiers publics, logo inclus
   publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
   package.py                 livraison locale sans secrets ni données privées
-  update_gipsy_history.js    actualisation du relevé public Wikimedia des œuvres
+  update_gipsy_history.js    actualisation des consultations Wikipédia archivées
+  update_gipsy_audience.py   récupère et valide un flux autorisé de mesures natives
   check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
 
 data/public/radar.json       observations et référentiel importés, zéro simulation
 data/public/gipsy.json       œuvres créditées, sources et adaptations documentées
-data/public/gipsy-history.json séries publiques des œuvres disposant d’une page identifiée
+data/public/gipsy-history.json archive Wikimedia des œuvres identifiées
+data/public/gipsy-audience.json repérage WEBTOON et séries natives autorisées
   autres JSON                HISTORIQUES, pas chargés par le radar actuel
 database/
   20261127105943_*.sql        garde-fou des inscriptions, appliqué
@@ -1842,3 +1845,63 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   avec identification de Reborn Rich, du filtre fanfiction et historique GTA 6
   dans la démonstration. Relevés par œuvre récupérés auprès de
   Wikimedia avec `node scripts/update_gipsy_history.js`. Fonction Radar v19 active.
+
+
+### 03/12/2026 — Tendances des fictions fondées sur l’audience des plateformes
+
+- **Fichiers** `backend/edge/gipsy-model.js`, `frontend/gipsy.js`, accueil et
+  exports, `data/public/gipsy-audience.json`, `scripts/update_gipsy_audience.py`
+  et tests de régression Gipsy. Les données historiques et leurs calculs sont
+  conservés dans le corpus de démonstration.
+- **Constat** les consultations de pages Wikipédia éclairent l’attention
+  documentaire. Pour les fictions, la mesure porte sur les lectures, vues,
+  lecteurs uniques, abonnements ou J’aime de la plateforme éditrice. Une seule
+  observation cumulée, un rang, des J’aime sur des épisodes d’âges différents
+  et des mentions de forum ne sont jamais introduits dans la régression.
+- **Mesure** sur 4, 6 ou 8 semaines exactes et consécutives, le modèle ajuste
+  `ln(1 + activité)` et affiche son taux ajusté par semaine. Les cumuls exacts
+  sont convertis en nouveaux volumes par différence sur 7 jours. Un trou ou
+  une baisse de compteur rend la différence inutilisable. Seuils de travail :
+  croissance d’au moins +10 %, R² d’au moins 0,5, minimum de 100 lectures/vues/
+  lecteurs ou 20 abonnements/J’aime sur la fenêtre, et hausse des deux dernières
+  semaines par rapport aux deux précédentes. Les titres en baisse, stables ou
+  irréguliers sont masqués. Les groupes additionnent les points de la même
+  plateforme, métrique, période et périmètre sur une cohorte fixe d’au moins
+  deux œuvres, y compris les baisses, puis indiquent le nombre couvert.
+- **Données** 11 œuvres et crédits comparés au [classement WEBTOON anglophone](https://www.webtoons.com/en/ranking)
+  consulté le 3 décembre 2026. Pour chaque progression de rang, le lien et
+  le jour de consultation sont visibles. Les vues cumulées conservent
+  les arrondis affichés par la source. Les compteurs de fiches peuvent avoir été
+  mis à jour à des moments différents. La rubrique disparaît après 14 jours
+  sans nouveau relevé. Aucun historique natif complet dans cet instantané.
+- **Sources évaluées** [WEBTOON CANVAS](https://webtooncanvas.zendesk.com/hc/en-us/articles/48452348349332-CANVAS-Creator-Dashboard-FAQ)
+  fournit aux créateurs des graphiques quotidiens, hebdomadaires et mensuels.
+  [GlobalComix](https://globalcomix.com/news/details/413/creator-tips-and-tricks-25-how-to-read-your-globalcomix-analytics)
+  propose aussi des données détaillées aux créateurs. L’API officielle de
+  [Narō](https://dev.syosetu.com/man/rankapi/) répond en JSON et fournit des
+  historiques d’engagement. Ses [conditions](https://dev.syosetu.com/site/guideline/)
+  limitent les usages, dont le commercial et la redistribution. Son contenu
+  n’est pas dans l’export Mediawan. Les forums servent au repérage, et les mentions
+  restent distinctes du lectorat. Les tests de recherche sur Bluesky ont reçu
+  HTTP 403. Aucun flux de lecture Wattpad ou Royal Road n’a été validé.
+- **Automatisation** renseigner `GIPSY_AUDIENCE_FEED_URL` (et
+  `GIPSY_AUDIENCE_FEED_TOKEN` si nécessaire) dans l’environnement du collecteur
+  puis exécuter `python scripts/update_gipsy_audience.py`. Le collecteur
+  attend un flux HTTPS autorisé et agrégé, avec un objet JSON `version: 1` et
+  `records`. Chaque entrée contient `work` (`title`, `author`, `genre`,
+  `subgenre`, `format`, `source`, `origin: original`), `platform`,
+  `metric`, `kind: weekly|cumulative`, `scope` (p. ex. `english`),
+  `url` de preuve publique sans secret, `exact: true`, `points: [[date, valeur]]`.
+  La publication Pages doit utiliser uniquement des agrégats autorisés à
+  être publics. Pour chaque métrique, les semaines complètes se terminent
+  le même jour. Les points sont rattachés par identifiant de plateforme,
+  jamais en rapprochant des titres. Les lignes sont fusionnées par date et
+  les dernières semaines conservées. Aucun endpoint partenaire n’a été
+  fourni et ce collecteur ne se connecte pas au tableau de bord privé d’un créateur.
+- **Vérification** 56 tests Python et tous les tests JavaScript passent. Le
+  test ciblé couvre les baisses, le rejet des valeurs arrondies, les cumuls,
+  les semaines manquantes, l’expiration et les cohortes homogènes. Le flux
+  partenaire a été testé en local avec des données de test et sans transfert.
+  À 1 440 et 390 px dans Edge, les 11 fiches et les compteurs s’ouvrent,
+  GTA 6 ne remonte pas dans les fictions, Reborn Rich reste dans les références,
+  sans débordement horizontal ni exception JavaScript.

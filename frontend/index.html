@@ -31,17 +31,17 @@
     </header>
     <main id="main-content" tabindex="-1">
       <section id="view-home" class="view" aria-labelledby="gipsy-title">
-        <div class="page-heading"><div><h1 id="gipsy-title">Fictions en ligne</h1><p class="page-description">Fanfictions remaniées en œuvres indépendantes, webtoons et webromans. Repérez les histoires à étudier pour un film, une série ou une animation.</p></div><button id="gipsy-demo-link" class="text-button" type="button">Voir le corpus de démonstration</button></div>
+        <div class="page-heading"><div><h1 id="gipsy-title">Fictions en ligne</h1><p class="page-description">Webtoons, romans web et récits originaux publiés en ligne. Repérez les histoires dont l’audience grandit et qui méritent une vérification pour un film, une série ou une animation.</p></div><button id="gipsy-demo-link" class="text-button" type="button">Voir le corpus de démonstration</button></div>
         <section class="panel" id="gipsy-panel" aria-labelledby="gipsy-title">
-          <p class="muted small">Catalogue sourcé auprès de WEBTOON, Wattpad, Royal Road, Tapas et des éditeurs. Les crédits et les preuves se trouvent dans chaque fiche.</p>
+          <p class="muted small">Les tendances sont calculées sur les mesures des plateformes de lecture. Les fiches donnent l’auteur, la source et le statut connu d’une adaptation.</p>
           <form id="gipsy-form" class="youtube-search-form" method="post">
             <label>Rechercher un genre, un sous-genre ou une œuvre<input id="gipsy-query" type="search" placeholder="Ex. romance, boucle temporelle, Reborn Rich" maxlength="100"></label>
             <button type="submit" id="gipsy-submit" class="primary-button">Chercher</button>
           </form>
           <div class="gipsy-filters">
-            <label>Sélection<select id="gipsy-mode"><option value="all">Toutes les fictions en ligne</option><option value="candidates">Pistes à vérifier</option><option value="fanfiction">Fanfictions remaniées</option><option value="references">Références déjà adaptées ou optionnées</option></select></label>
-            <label>Fenêtre du modèle<select id="gipsy-window"><option value="4">4 semaines</option><option value="6" selected>6 semaines</option><option value="8">8 semaines</option></select></label>
-            <button type="button" id="gipsy-refresh" class="text-button" hidden>Actualiser les sources</button>
+            <label>Sélection<select id="gipsy-mode"><option value="trending">Tendances et repérage</option><option value="fanfiction">Références de récits remaniés</option><option value="references">Références adaptées ou optionnées</option></select></label>
+            <label>Fenêtre du modèle<select id="gipsy-window"><option value="4" selected>4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option></select></label>
+            <button type="button" id="gipsy-refresh" class="text-button" hidden>Vérifier les références en ligne</button>
           </div>
           <label id="gipsy-history-label" class="cross-history" hidden>Recherches enregistrées<select id="gipsy-history"></select></label>
           <p class="muted small" id="gipsy-status" role="status">Chargement du catalogue…</p>

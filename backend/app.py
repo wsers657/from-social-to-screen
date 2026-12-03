@@ -51,6 +51,7 @@ ASSETS = {
     '/discovery.js': ('backend/edge/discovery.js', "text/javascript; charset=utf-8"),
     "/radar.json": ("data/public/radar.json", "application/json; charset=utf-8"),
     "/gipsy.json": ("data/public/gipsy.json", "application/json; charset=utf-8"),
+    "/gipsy-audience.json": ("data/public/gipsy-audience.json", "application/json; charset=utf-8"),
     "/gipsy-history.json": ("data/public/gipsy-history.json", "application/json; charset=utf-8"),
 }
 
