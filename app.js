@@ -1,8 +1,8 @@
 // Navigation ; l’authentification est isolée dans account.js.
 import { initializeAccount } from "./account.js";
 import { initializeRadar } from "./radar.js";
-const labels = { home: 'Fictions en ligne', saved: 'Ma veille', connections: 'Connexions', account: 'Compte' };
-const aliases = { radar: 'home', sources: 'connections' };
+const labels = { fictions: 'Tendances', radar: 'Radar', saved: 'Ma veille', connections: 'Connexions', account: 'Compte' };
+const aliases = { home: 'fictions', sources: 'connections' };
 const accountMenu = document.getElementById('account-menu');
 const accountTrigger = document.getElementById('header-account');
 const main = document.getElementById('main-content');
@@ -13,8 +13,8 @@ function navigate(focus = false) {
   const hash = location.hash.slice(1);
   // Le lien d'évitement déplace le focus sans quitter la vue courante.
   if (hash === 'main-content') return;
-  const requested = aliases[hash] || (Object.hasOwn(labels, hash) ? hash : 'home');
-  const view = requested === 'connections' && !canManageConnections ? 'home' : requested;
+  const requested = aliases[hash] || (Object.hasOwn(labels, hash) ? hash : 'fictions');
+  const view = requested === 'connections' && !canManageConnections ? 'fictions' : requested;
   // Garder le lien direct pendant la vérification du compte.
   if (hash !== view && requested !== 'connections') history.replaceState(null, '', `#${view}`);
   document.querySelectorAll('.view').forEach(section => { section.hidden = section.id !== `view-${view}`; });
@@ -24,7 +24,7 @@ function navigate(focus = false) {
   });
   document.title = `${labels[view]} · From Social to Screen`;
   accountMenu.open = false;
-  if (focus) main.focus();
+  if (focus) { window.scrollTo(0, 0); main.focus(); }
 }
 
 document.addEventListener('click', event => { if (!accountMenu.contains(event.target)) accountMenu.open = false; });
@@ -33,7 +33,7 @@ document.addEventListener('connectionsaccess', event => {
   canManageConnections = event.detail === true;
   connectionsLink.hidden = !canManageConnections;
   if (!canManageConnections && !document.getElementById('view-connections').hidden && location.hash === '#main-content') {
-    history.replaceState(null, '', '#home');
+    history.replaceState(null, '', '#fictions');
     navigate();
   } else if (location.hash === '#connections' || location.hash === '#sources') navigate();
 });

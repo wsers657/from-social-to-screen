@@ -1,70 +1,83 @@
 import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,dayLabel,pct,link} from './ui.js';
-import {adaptationWorkId,canonicalFictionLabels,fictionPlatform,gipsyRanking,mergeFictionEvidence,matchesQuery,metricLabels,signalFor} from './gipsy-model.js';
-import {movements,paintFictionChart} from './fiction-charts.js';
+import {adaptationWorkId,canonicalFictionLabels,fictionPlatform,gipsyRanking,mergeFictionEvidence,matchesQuery,signalFor} from './gipsy-model.js';
+import {paintFictionChart} from './fiction-charts.js';
 
 const adaptationLabels={confirmed:'Adaptée',announced:'Adaptation annoncée',optioned:'Droits d’adaptation acquis',not_found:'Aucune adaptation repérée dans les sources consultées'};
 
-function renderMeasure(result,group=false) {
-  if(!result?.rising) {
-    return group?`<p class="muted small">${result?'La hausse du groupe n’est pas confirmée.':'Pas assez d’œuvres mesurées ensemble pour évaluer ce groupe.'}</p>`:'';
-  }
-  const label=metricLabels[result.metric];
-  const coverage=group?` · ${result.covered}/${result.total} œuvres comparables`:'';
-  return `<p class="muted small">${esc(label)} · ${esc(result.platformLabel)}${coverage} · R² ${fmt(result.r2)}</p>
-    <details class="gipsy-measures"><summary>${esc(label)} par semaine</summary><ul>${result.points.map(([date,value])=>`<li>${dayLabel(date)} · ${fmt(value)}</li>`).join('')}</ul>
-    ${result.url?`<p>${link(result.url,'Provenance des mesures')}</p>`:''}</details>`;
+const pageSize=12;
+const dateLabel=value=>value?dayLabel(value):'Date inconnue';
+
+function viewLabel(work) {
+  const value=work.counters?.views;
+  if(Number.isFinite(value))return fmt(value);
+  return value||work.audience?.label?.match(/^(.+?)\s+(?:de )?vues/i)?.[1]||'';
 }
 
-function renderWork(work) {
-  const adaptation=work.adaptation,counters=work.counters;
-  const label=adaptationLabels[adaptation?.status]||'Adaptation audiovisuelle à vérifier';
-  const status=adaptation?.type?`${label} · ${adaptation.type}`:label;
-  const places=work.chart?.gain;
-  const rank=places>0&&!work.measures?` · n° ${fmt(work.chart.rank)} · +${fmt(places)} place${places>1?'s':''}`:'';
-  const rate=work.measures?.rising?` · ${pct(work.measures.rate)} par semaine`:'';
-  const totalViews=Number.isFinite(counters?.views)?fmt(counters.views):counters?.views;
-  const views=work.chart&&!work.measures&&totalViews?` · ${totalViews} vues cumulées`:'';
-  const counterLabels=counters?[
-    totalViews&&`${totalViews} vues cumulées`,
-    counters.subscribers&&`${fmt(counters.subscribers)} abonnements`,
-    counters.episodeLikes&&`${fmt(counters.episodeLikes.value)} J’aime sur l’épisode ${counters.episodeLikes.episode} (publié le ${dayLabel(counters.episodeLikes.published)})`
-  ].filter(Boolean):[];
-  const id=esc(adaptationWorkId(work));
-  const signal=work.signal?` · ${movements[work.signal.direction]}${work.signal.basis==='wikipedia'?' (Wikipédia)':work.signal.basis==='audience'?' (audience)':''}`:'';
-  return `<details class="gipsy-work" data-work="${id}"><summary>${esc(work.title)} <span class="muted small">${esc(work.author+signal+rate+rank+views)}</span></summary>
-    <p class="muted small">${esc([work.format,work.genre,work.subgenre,status].join(' · '))}</p>
-    ${counterLabels.length?`<p class="muted small">${esc(counterLabels.join(' · '))} · page consultée le ${dayLabel(counters.date)} · ${link(counters.url,'Voir les compteurs')}</p>`:''}
-    ${work.note?`<p>${esc(work.note)}</p>`:''}
-    <p>${link(work.source,'Œuvre et crédits')}${work.origin?.url?' · '+link(work.origin.url,'Origine : '+work.origin.title):''}${adaptation?.url?' · '+link(adaptation.url,'Preuve audiovisuelle'):''}</p>
+function sortableViews(work) {
+  const value=viewLabel(work).replace(/\s/g,'').replace(',','.');
+  const parts=value.match(/^(\d+(?:\.\d+)?)([KMB])?$/i);
+  return parts?Number(parts[1])*({K:1e3,M:1e6,B:1e9}[parts[2]?.toUpperCase()]||1):-1;
+}
+
+function renderCard(work) {
+  const label=viewLabel(work),gain=work.chart?.gain,rank=work.chart?.rank;
+  const signal=work.signal;
+  const delta=Number.isFinite(gain)&&gain!==0?`${gain>0?'↑':'↓'} ${fmt(Math.abs(gain))} place${Math.abs(gain)===1?'':'s'}`:
+    signal?.direction==='up'||signal?.direction==='down'?`${pct(signal.model.rate)} / sem. · ${signal.basis==='wikipedia'?'Wikipédia':'audience'}`:'';
+  const down=Number.isFinite(gain)&&gain!==0?gain<0:signal?.direction==='down';
+  const missing=signal?.direction==='missing';
+  return `<button class="fiction-card" type="button" data-work="${esc(adaptationWorkId(work))}">
+    <span class="fiction-card-heading"><strong>${esc(work.title)}</strong>${missing?'<span class="fiction-missing" title="Série temporelle insuffisante"><span class="sr-only">Série temporelle insuffisante</span></span>':''}<span aria-hidden="true">↗</span></span>
+    <span class="muted small">${esc(work.author)} · ${esc(fictionPlatform(work))}</span>
+    <span class="fiction-card-figures">${label?`<span><strong>${esc(label)}</strong> vues</span>`:'<span class="muted small">—</span>'}
+      ${delta?`<span class="${down?'fiction-down':'fiction-up'}">${esc(delta)}</span>`:rank?`<span class="muted small">n° ${fmt(rank)}</span>`:''}</span>
+    <span class="fiction-chips"><span class="fiction-label">${esc(work.genre)}</span><span class="fiction-label">${esc(work.subgenre)}</span></span>
+    ${adaptationLabels[work.adaptation?.status]?`<span class="muted small">${esc(adaptationLabels[work.adaptation.status])}</span>`:''}
+  </button>`;
+}
+
+function detailMarkup(work) {
+  const adaptation=work.adaptation,counters=work.counters,editorial=work.editorial;
+  const views=viewLabel(work);
+  const subscribers=counters?.subscribers;
+  const counterLabels=[
+    views&&`${views} vues cumulées`,
+    subscribers&&`${Number.isFinite(subscribers)?fmt(subscribers):subscribers} abonnements`,
+    counters?.episodeLikes&&`${fmt(counters.episodeLikes.value)} J’aime sur l’épisode ${counters.episodeLikes.episode}`
+  ].filter(Boolean);
+  return `<h2 id="fiction-detail-title">${esc(work.title)}</h2>
+    <p class="fiction-detail-meta">${esc([work.author,work.format,work.genre,work.subgenre].filter(Boolean).join(' · '))}</p>
+    <section class="fiction-proof"><h3>Éléments vérifiés</h3>
+      ${work.synopsis?`<p>${esc(work.synopsis)}</p>`:''}
+      ${counterLabels.length?`<p><strong>${esc(counterLabels.join(' · '))}</strong> · relevé du ${dateLabel(counters?.date||work.audience?.date)}</p>`:''}
+      ${work.publicationStatus?`<p>Publication sur la plateforme · ${esc(work.publicationStatus)}</p>`:''}
+      ${work.chart?`<p>${work.chart.rank?`n° ${fmt(work.chart.rank)} · `:''}${link(work.chart.url,`Classement ${work.chart.platform}`)} · ${dateLabel(work.chart.date)}</p>`:''}
+      <p>${esc(adaptationLabels[adaptation?.status]||'Statut audiovisuel à vérifier')}${adaptation?.type?' · '+esc(adaptation.type):''}</p>
+      <div class="button-row">${link(counters?.url||work.source,'Œuvre et données source')}${work.origin?.url?link(work.origin.url,'Origine : '+work.origin.title):''}
+        ${adaptation?.url?link(adaptation.url,'Preuve audiovisuelle'):''}${(work.references||[]).map(item=>link(item.url,item.title)).join('')}</div>
+    </section>
+    ${editorial?`<section class="fiction-proof"><h3>Piste d’adaptation</h3><p><strong>${esc(editorial.format)}</strong></p>
+      <p>${esc(editorial.reason)}</p>${editorial.audienceOpinion?`<p class="muted small">${esc(editorial.audienceOpinion)}</p>`:''}<p><strong>À vérifier</strong> · ${esc(editorial.next)}</p>
+      <div class="button-row">${editorial.sources.map(item=>link(item.url,item.title)).join('')}</div></section>`:''}
+    ${work.note?`<p class="muted">${esc(work.note)}</p>`:''}
     <div class="gipsy-work-chart" data-work-chart></div>
-    <section class="gipsy-tags" data-work-tags></section>
-    <section class="gipsy-opinion" data-opinion="${id}"></section></details>`;
+    <section class="gipsy-opinion" data-opinion="${esc(adaptationWorkId(work))}"></section>
+    <section class="gipsy-tags" data-work-tags></section>`;
 }
 
-function renderGroups(groups) {
-  const rate=result=>result?.rising?`<span>${esc(pct(result.rate))} par semaine</span>`:'';
-  return groups.map(genre=>`<section class="gipsy-genre"><div class="panel-heading"><h3>${esc(genre.name)}</h3>${rate(genre.measure)}</div>
-    ${renderMeasure(genre.measure,true)}
-    ${genre.subgenres.map(group=>`<div class="gipsy-subgenre"><div class="gipsy-subgenre-heading"><h4>${esc(group.name)}</h4>${rate(group.measure)}</div>
-      ${renderMeasure(group.measure,true)}${group.works.map(renderWork).join('')}</div>`).join('')}</section>`).join('');
-}
-
-function renderWatchlist(works) {
-  const sources=[
-    {name:'WEBTOON',heading:'Webtoons en hausse dans le classement',label:'Classement WEBTOON anglophone',
-      note:'La variation affichée est un nombre de places gagnées.'},
-    {name:'Royal Road',heading:'Romans originaux repérés sur Royal Road',label:'Royal Road · Rising Stars',
-      note:'La plateforme a retenu ces romans dans son classement Rising Stars.'}
-  ];
-  return sources.map(source=>{
-    const selected=works.filter(work=>work.chart.platform===source.name);
-    if(!selected.length)return '';
-    const sample=selected[0].chart;
-    return `<section class="gipsy-genre"><h3>${esc(source.heading)}</h3>
-      <p class="muted small">${link(sample.url,source.label)}, consulté le ${dayLabel(sample.date)}. ${esc(source.note)} Pour mesurer la hausse du lectorat, il faut plusieurs semaines de données.</p>
-      ${selected.map(renderWork).join('')}</section>`;
-  }).join('');
+function renderCoverage(base) {
+  const series=Object.values(base.history?.series||{}),works=base.works;
+  const counters=works.filter(work=>work.counters),from=platform=>counters.filter(work=>fictionPlatform(work)===platform).length;
+  return `<dl class="fiction-metrics"><div><dt>Œuvres</dt><dd>${fmt(works.length)}</dd></div>
+      <div><dt>Historiques d’attention</dt><dd>${fmt(series.length)}</dd></div>
+      <div><dt>Relevés quotidiens</dt><dd>${fmt(series.reduce((sum,item)=>sum+item.points.length,0))}</dd></div>
+      <div><dt>Fiches avec compteurs publics</dt><dd>${fmt(counters.length)}</dd></div></dl>
+    <div class="fiction-flows"><strong>Sources</strong>
+      ${link('https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html','Wikimedia · consultations')}
+      ${link('https://www.webtoons.com/en/ranking',`WEBTOON · ${fmt(from('WEBTOON'))} fiches`)}
+      ${link('https://www.royalroad.com/fictions/rising-stars',`Royal Road · ${fmt(from('Royal Road'))} fiches`)}
+    </div>`;
 }
 
 const techniques={animation:'Animation',live_action:'Prises de vues réelles',hybride:'Acteurs et séquences animées'};
@@ -93,55 +106,137 @@ function options(control,values,label) {
   control.value=choices.includes(prior)?prior:'';
 }
 
-function renderCatalogue(works) {
-  if(!works.length)return '<p class="empty">Aucune œuvre ne correspond à ces filtres.</p>';
-  const genres=Map.groupBy(works,work=>work.genre);
-  return `<p class="muted small">${fmt(works.length)} œuvre${works.length>1?'s':''} dans cette sélection.</p>`+
-    [...genres.keys()].sort((a,b)=>a.localeCompare(b,'fr')).map(genre=>{
-      const group=genres.get(genre),subgenres=Map.groupBy(group,work=>work.subgenre);
-      return `<details class="gipsy-catalogue-group" open><summary>${esc(genre)} <span class="muted small">· ${fmt(group.length)}</span></summary>`+
-        [...subgenres].sort(([a],[b])=>a.localeCompare(b,'fr')).map(([name,items])=>
-          `<div class="gipsy-subgenre"><h4>${esc(name)}</h4>${items.sort((a,b)=>a.title.localeCompare(b.title,'fr')).map(renderWork).join('')}</div>`).join('')+'</details>';
-    }).join('');
+function counts(works,field) {
+  return [...Map.groupBy(works,field)].map(([key,items])=>[key,items.length])
+    .sort(([a],[b])=>a.localeCompare(b,'fr'));
 }
+
+function chips(values,selected,field,all) {
+  return [[all,''],...values.map(([label,count])=>[`${label} · ${fmt(count)}`,label])].map(([label,value])=>
+    `<button class="fiction-chip" type="button" aria-pressed="${selected===value}" data-filter="${field}" data-value="${esc(value)}">${esc(label)}</button>`).join('');
+}
+
+function sortWorks(works,order) {
+  const growth=work=>Number.isFinite(work.chart?.gain)?work.chart.gain:work.signal?.direction==='up'?0:-Infinity;
+  return [...works].sort((a,b)=>{
+    const difference=order==='rising'?growth(b)-growth(a)||((b.signal?.model?.rate??-Infinity)-(a.signal?.model?.rate??-Infinity)):
+      order==='rank'?(a.chart?.rank??Infinity)-(b.chart?.rank??Infinity):sortableViews(b)-sortableViews(a);
+    return difference||a.title.localeCompare(b.title,'fr');
+  });
+}
+
 export function initializeGipsy() {
   const form=$('gipsy-form'),output=$('gipsy-results'),status=$('gipsy-status');
-  const query=$('gipsy-query'),window=$('gipsy-window'),mode=$('gipsy-mode'),refresh=$('gipsy-refresh');
+  const query=$('gipsy-query'),window=$('gipsy-window'),mode=$('gipsy-mode'),refresh=$('gipsy-refresh'),sort=$('gipsy-sort');
   const history=$('gipsy-history'),historyLabel=$('gipsy-history-label');
-  const genre=$('gipsy-genre'),subgenre=$('gipsy-subgenre'),platform=$('gipsy-platform'),movement=$('gipsy-movement');
-  const basis=$('gipsy-basis'),tag=$('gipsy-tag'),tagFilter=$('gipsy-tag-filter'),catalogueFilters=$('gipsy-catalogue-filters');
-  let latest=null,publicCatalog,generation=0,opinions=new Map(),tags={},visibleWorks=new Map();
+  const subgenre=$('gipsy-subgenre'),movement=$('gipsy-movement'),basis=$('gipsy-basis');
+  const tag=$('gipsy-tag'),tagFilter=$('gipsy-tag-filter'),catalogueFilters=$('gipsy-catalogue-filters'),toggle=$('gipsy-filter-toggle');
+  const dialog=$('fiction-dialog'),detail=$('fiction-detail-content');
+  const filters={genre:'',platform:''};
+  let latest=null,publicCatalog,generation=0,opinions=new Map(),tags={},visibleWorks=new Map(),showAll=false,page=1,opener=null;
 
-  function render() {
+  function render(focus=false) {
     if(!latest)return;
-    const previouslyOpen=new Set([...output.querySelectorAll('.gipsy-work[open]')].map(card=>card.dataset.work));
     const works=canonicalFictionLabels(latest.works);
-    const weeks=Number(window.value),catalogue=mode.value==='catalogue';
-    catalogueFilters.hidden=!catalogue;
-    if(catalogue) {
-      options(genre,works.map(work=>work.genre),'Tous les genres');
-      options(subgenre,works.filter(work=>!genre.value||genre.value===work.genre).map(work=>work.subgenre),'Tous les sous-genres');
-      options(platform,works.map(fictionPlatform),'Toutes les sources');
-      const selected=works.filter(work=>matchesQuery(work,latest.query)&&(!genre.value||work.genre===genre.value)
-        &&(!subgenre.value||work.subgenre===subgenre.value)&&(!platform.value||fictionPlatform(work)===platform.value)
-        &&(!tag.value||(tags[adaptationWorkId(work)]||[]).some(item=>item.label===tag.value)))
-        .map(work=>({...work,signal:signalFor(work,latest.asOf,weeks,basis.value)}))
-        .filter(work=>!movement.value||work.signal.direction===movement.value);
-      output.innerHTML=renderCatalogue(selected);
-    } else {
-      const result=gipsyRanking({...latest,works},weeks,mode.value);
-      if(mode.value!=='trending')output.innerHTML=`<section class="gipsy-genre"><h3>Références éditoriales</h3>${result.library.map(renderWork).join('')||'<p class="empty">Aucune référence pour cette recherche.</p>'}</section>`;
-      else {
-        const empty=latest.query&&!result.eligible?'Aucune fiction originale correspondante.'
-          :result.measured?'Aucune croissance d’audience confirmée dans cette sélection.':'Historique d’audience insuffisant pour calculer une tendance sur cette fenêtre.';
-        output.innerHTML=`<h3>Tendances d’audience mesurées</h3>${renderGroups(result.groups)||`<p class="empty">${empty}</p>`}${renderWatchlist(result.watchlist)}`;
-      }
-    }
+    const weeks=Number(window.value),genres=counts(works,work=>work.genre);
+    options(subgenre,works.filter(work=>!filters.genre||filters.genre===work.genre).map(work=>work.subgenre),'Tous les sous-genres');
+    $('gipsy-genre-chips').innerHTML=chips(genres,filters.genre,'genre','Tous');
+    $('gipsy-platform-chips').innerHTML=chips(counts(works,fictionPlatform),filters.platform,'platform','Toutes');
     visibleWorks=new Map(works.map(work=>[adaptationWorkId(work),work]));
     updateTagOptions(works);
-    paintOpinions();
-    for(const card of output.querySelectorAll('[data-work]'))if(previouslyOpen.has(card.dataset.work))card.open=true;
+    const browsing=showAll||latest.query||filters.genre||filters.platform||subgenre.value||movement.value||tag.value||basis.value!=='any'||mode.value!=='catalogue';
+    if(!browsing) {
+      output.innerHTML=`<section aria-labelledby="fiction-genres-title"><div class="fiction-heading">
+        <h2 id="fiction-genres-title" tabindex="-1">Explorer par genre</h2>
+        <button type="button" class="text-button" data-show-all>Toutes les œuvres</button></div>
+        <div class="fiction-grid" id="gipsy-genres">${genres.map(([name,total])=>{
+          const members=works.filter(work=>work.genre===name);
+          const examples=[...new Set(members.map(work=>work.subgenre))].sort((a,b)=>a.localeCompare(b,'fr'));
+          return `<button type="button" class="fiction-card fiction-genre-card" data-filter="genre" data-value="${esc(name)}">
+            <span class="fiction-card-heading"><strong>${esc(name)}</strong><span aria-hidden="true">↗</span></span>
+            <span class="fiction-genre-count">${fmt(total)} œuvre${total===1?'':'s'} · ${fmt(examples.length)} sous-genre${examples.length===1?'':'s'}</span>
+            <span class="muted small">${esc(examples.slice(0,3).join(' · '))}</span>
+          </button>`;
+        }).join('')}</div></section>`;
+      if(focus)$('fiction-genres-title').focus();
+      return;
+    }
+    const selected=works.filter(work=>matchesQuery(work,latest.query)&&(!filters.genre||work.genre===filters.genre)
+      &&(!subgenre.value||work.subgenre===subgenre.value)&&(!filters.platform||fictionPlatform(work)===filters.platform)
+      &&(!tag.value||(tags[adaptationWorkId(work)]||[]).some(item=>item.label===tag.value)));
+    const scope=mode.value==='catalogue'?null:gipsyRanking({...latest,works:selected},weeks,mode.value);
+    const entries=mode.value==='catalogue'?selected:mode.value==='trending'?
+      [...new Map([...scope.groups.flatMap(group=>group.subgenres.flatMap(item=>item.works)),...scope.watchlist].map(work=>[adaptationWorkId(work),work])).values()]:scope.library;
+    const filtered=sortWorks(entries.map(work=>({...work,signal:signalFor(work,latest.asOf,weeks,basis.value)}))
+      .filter(work=>!movement.value||work.signal.direction===movement.value),sort.value);
+    const pages=Math.max(1,Math.ceil(filtered.length/pageSize));
+    page=Math.max(1,Math.min(page,pages));
+    const cards=filtered.slice((page-1)*pageSize,page*pageSize);
+    const subs=filters.genre?counts(works.filter(work=>work.genre===filters.genre),work=>work.subgenre):[];
+    output.innerHTML=`<section aria-labelledby="fiction-results-title"><div class="fiction-heading">
+      <div><h2 id="fiction-results-title" tabindex="-1">${esc(filters.genre||'Les œuvres')}</h2><p class="muted small">${fmt(filtered.length)} résultat${filtered.length===1?'':'s'}</p></div>
+      <button type="button" class="text-button" data-reset-genres>Retour aux genres</button></div>
+      ${subs.length>1?`<div class="fiction-chips fiction-subgenres" role="group" aria-label="Sous-genres">${chips(subs,subgenre.value,'subgenre','Tous les sous-genres')}</div>`:''}
+      ${cards.length?`<div class="fiction-grid">${cards.map(renderCard).join('')}</div>`:'<p class="empty">Aucune œuvre ne correspond à ces filtres.</p>'}
+      ${pages>1?`<nav class="fiction-pagination" aria-label="Pagination">
+        <button class="secondary-button" type="button" data-page="${page-1}" ${page===1?'disabled':''}>Précédent</button><span>Page ${page} sur ${pages}</span>
+        <button class="secondary-button" type="button" data-page="${page+1}" ${page===pages?'disabled':''}>Suivant</button></nav>`:''}</section>`;
+    if(focus)$('fiction-results-title').focus();
   }
+
+  function applyFilter(button) {
+    const field=button.dataset.filter;
+    if(field==='subgenre')subgenre.value=button.dataset.value;
+    else {
+      filters[field]=button.dataset.value;
+      if(field==='genre')subgenre.value='';
+    }
+    page=1;
+    render(output.contains(button));
+  }
+
+  function reset() {
+    showAll=false;
+    page=1;
+    filters.genre=filters.platform=query.value=latest.query=subgenre.value=movement.value=tag.value='';
+    basis.value='any';
+    mode.value='catalogue';
+    render(true);
+  }
+
+  output.addEventListener('click',event=>{
+    const button=event.target.closest('button');
+    if(!button||!latest)return;
+    if(button.dataset.filter){applyFilter(button);return;}
+    if(button.hasAttribute('data-show-all')){showAll=true;page=1;render(true);return;}
+    if(button.hasAttribute('data-reset-genres')){reset();return;}
+    if(button.dataset.page){page=Number(button.dataset.page);render(true);return;}
+    const work=visibleWorks.get(button.dataset.work);
+    if(!work)return;
+    opener=button;
+    detail.dataset.work=button.dataset.work;
+    $('fiction-detail-source').textContent=fictionPlatform(work);
+    detail.innerHTML=detailMarkup(work);
+    paintFictionChart(detail.querySelector('[data-work-chart]'),work,latest.asOf,Number(window.value));
+    paintTags(detail.querySelector('[data-work-tags]'),button.dataset.work);
+    paintOpinions(button.dataset.work);
+    dialog.showModal();
+  });
+
+  dialog.addEventListener('close',()=>{
+    detail.replaceChildren();
+    if(opener?.isConnected&&location.hash==='#fictions')opener.focus();
+  });
+  window.addEventListener('hashchange',()=>{if(dialog.open)dialog.close();});
+
+  toggle.addEventListener('click',()=>{
+    catalogueFilters.hidden=!catalogueFilters.hidden;
+    toggle.setAttribute('aria-expanded',String(!catalogueFilters.hidden));
+  });
+  catalogueFilters.addEventListener('click',event=>{
+    const button=event.target.closest('[data-filter]');
+    if(button&&latest)applyFilter(button);
+  });
 
   function updateTagOptions(works=[...visibleWorks.values()]) {
     const labels=Object.values(tags).flat().map(item=>item.label);
@@ -153,7 +248,7 @@ export function initializeGipsy() {
 
   function paintTags(panel,id) {
     const saved=tags[id]||[];
-    panel.innerHTML=`<h5>Étiquettes de veille</h5>${saved.length?`<div class="gipsy-tag-list">${saved.map((item,index)=>
+    panel.innerHTML=`<h3>Étiquettes de veille</h3>${saved.length?`<div class="gipsy-tag-list">${saved.map((item,index)=>
       `<span class="tag-chip">${esc(item.type)} · ${esc(item.label)} <button type="button" data-remove-fiction-tag="${index}" aria-label="Retirer ${esc(item.label)}">×</button></span>`).join('')}</div>`:''}
       ${currentUser?`<div class="gipsy-chart-controls">
         <label>Type<select data-fiction-tag-type><option>Genre</option><option>Sous-genre</option><option>Thème</option></select></label>
@@ -162,16 +257,7 @@ export function initializeGipsy() {
       </div>`:'<p class="muted small"><a href="#account">Connectez-vous</a> pour ajouter vos étiquettes.</p>'}<p class="muted small" data-fiction-tag-status role="status"></p>`;
   }
 
-  output.addEventListener('toggle',event=>{
-    const card=event.target;
-    if(!(card instanceof HTMLDetailsElement)||!card.open||!card.dataset.work)return;
-    const work=visibleWorks.get(card.dataset.work),panel=card.querySelector('[data-work-chart]');
-    if(!work||panel.dataset.storyTitle)return;
-    paintFictionChart(panel,work,latest.asOf,Number(window.value));
-    paintTags(card.querySelector('[data-work-tags]'),card.dataset.work);
-  },true);
-
-  output.addEventListener('click',async event=>{
+  detail.addEventListener('click',async event=>{
     const button=event.target.closest('[data-add-fiction-tag],[data-remove-fiction-tag]');
     if(!button||!currentUser)return;
     const panel=button.closest('[data-work-tags]'),workId=button.closest('[data-work]').dataset.work;
@@ -186,8 +272,8 @@ export function initializeGipsy() {
       if(currentUser?.id!==user)return;
       const filtered=Boolean(tag.value);
       tags=result;
-      if(filtered){render();return;}
-      updateTagOptions();
+      if(filtered)render();
+      else updateTagOptions();
       paintTags(panel,workId);
       panel.querySelector('[data-fiction-tag-status]').textContent=remove?'Étiquette retirée.':'Étiquette enregistrée.';
     } catch (error) {
@@ -196,17 +282,17 @@ export function initializeGipsy() {
   });
 
   function paintOpinions(only) {
-    for(const panel of output.querySelectorAll('[data-opinion]')) {
+    for(const panel of detail.querySelectorAll('[data-opinion]')) {
       const id=panel.dataset.opinion;
       if(only&&only!==id)continue;
       const state=opinions.get(id);
-      panel.innerHTML=`<h5>Potentiel d’adaptation</h5><div aria-live="polite">${state?.result?opinionText(state.result):
+      panel.innerHTML=`<h3>Potentiel d’adaptation</h3><div aria-live="polite">${state?.result?opinionText(state.result):
         currentUser?`<button class="text-button" type="button" data-request-opinion ${state?.busy?'disabled':''}>${state?.busy?'DeepSeek analyse…':'Évaluer avec DeepSeek'}</button>
         ${state?.error?`<p class="muted small">${esc(state.error)}</p>`:''}`:'<p class="muted small"><a href="#account">Connectez-vous</a> pour évaluer le format et le public avec DeepSeek.</p>'}</div>`;
     }
   }
 
-  output.addEventListener('click',async event=>{
+  detail.addEventListener('click',async event=>{
     const button=event.target.closest('[data-request-opinion]');
     if(!button||!currentUser)return;
     const id=button.closest('[data-opinion]').dataset.opinion,active=opinions;
@@ -250,6 +336,7 @@ export function initializeGipsy() {
       const base=await loadPublic();
       if(version!==generation)return;
       latest={...base,query:term};
+      $('gipsy-coverage').innerHTML=renderCoverage(base);
       status.textContent=base.evidence?.date?`Relevé public du ${dayLabel(base.evidence.date)}.`:'Relevé de plateforme indisponible.';
       render();
       if(!fetchOnline)return;
@@ -272,12 +359,14 @@ export function initializeGipsy() {
       }
     }
   }
-  form.addEventListener('submit',event=>{event.preventDefault();search();});
+  form.addEventListener('submit',event=>event.preventDefault());
+  query.addEventListener('input',()=>{if(latest){latest.query=query.value.trim();page=1;render();}});
   refresh.addEventListener('click',()=>search(true,true));
-  for(const control of [mode,window,genre,subgenre,platform,movement,basis,tag])control.addEventListener('change',render);
+  for(const control of [mode,window,subgenre,movement,basis,tag,sort])control.addEventListener('change',()=>{if(control===sort)showAll=true;page=1;render();});
   history.addEventListener('change',()=>{if(history.value){query.value=history.selectedOptions[0].dataset.query;search(true);}});
   document.addEventListener('accountchange',()=>{
     refresh.hidden=!currentUser;
+    if(dialog.open)dialog.close();
     latest=null;
     opinions=new Map();
     tags={};
