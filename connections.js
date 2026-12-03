@@ -3,8 +3,46 @@ import {$,esc,fmt,dayLabel,table,action,notify,download} from './ui.js';
 import {SOURCES} from './model.js';
 export function initializeConnections(context) {
   let canManage=false;
+  let canDelegate=false,teamBusy=false;
+  const teamPanel=$('team-panel'),teamStatus=$('team-status'),teamList=$('team-members');
+  const teamForm=$('team-add');
+  function renderTeam(members) {
+    teamList.innerHTML=members.length?`<ul class="team-members">${members.map(member=>`<li>
+      <div><strong>${esc(member.name)}</strong><span class="muted small">${esc(member.email)}</span>
+      <span class="small">${member.is_admin?'Administrateur':member.password_pending?'Membre · mot de passe provisoire':'Membre'}</span></div>
+      <button type="button" class="secondary-button" data-member="${esc(member.id)}" data-admin="${!member.is_admin}" ${member.password_pending?'disabled':''}>${member.is_admin?'Retirer les droits':'Rendre administrateur'}</button>
+    </li>`).join('')}</ul>`:'<p class="muted">Aucun membre n’a été ajouté.</p>';
+  }
+  async function updateTeam(change) {
+    if(!canDelegate||teamBusy)return;
+    const owner=currentUser.id;
+    teamBusy=true;
+    teamStatus.hidden=false;
+    teamStatus.textContent=change?'Mise à jour des droits…':'Chargement des membres…';
+    teamList.inert=true;
+    teamForm.inert=true;
+    try {
+      const members=await radarRequest('team-members',change);
+      if(currentUser?.id!==owner||!canDelegate)return;
+      renderTeam(members);
+      if(change?.email)teamForm.reset();
+      teamStatus.textContent=change?.email?'Compte ajouté à l’équipe.':change?'Droits mis à jour.':'';
+      teamStatus.hidden=!change;
+    } catch(error) {if(currentUser?.id===owner&&canDelegate)teamStatus.textContent=error.message;}
+    finally {teamBusy=false;teamList.inert=false;teamForm.inert=false;}
+  }
+  teamPanel.addEventListener('toggle',()=>{if(teamPanel.open)updateTeam();});
+  teamForm.addEventListener('submit',event=>{event.preventDefault();updateTeam({email:$('team-email').value});});
+  teamList.addEventListener('click',event=>{
+    const button=event.target.closest('button[data-member]');
+    if(button)updateTeam({memberId:button.dataset.member,isAdmin:button.dataset.admin==='true'});
+  });
   function render() {
     const allowed=Boolean(currentUser&&context.state.connections.can_manage===true);
+    canDelegate=Boolean(currentUser&&context.state.connections.can_delegate===true);
+    teamPanel.hidden=!canDelegate;
+    $('temporary-password').hidden=!currentUser||context.state.connections.password_pending!==true;
+    if(!canDelegate) {teamPanel.open=false;teamList.replaceChildren();teamStatus.hidden=true;}
     $('cross-editorial-label').hidden=!allowed;
     const editorial=$('cross-editorial');
     editorial.disabled=!allowed||!context.state.connections.deepseek?.present||$('cross-form').getAttribute('aria-busy')==='true';
@@ -75,5 +113,5 @@ export function initializeConnections(context) {
       context.applyWorkspace(await radarRequest('patch',{section:'discovery',key:button.dataset.deleteCollection,value:null,revision:context.state.workspace.revision}));
     },'Copie retirée de votre espace personnel.');
   });
-  return {render,reset:()=>{for(const provider of ['youtube','oriane','deepseek'])$(provider+'-key').value='';resetTwitch();}};
+  return {render,reset:()=>{for(const provider of ['youtube','oriane','deepseek'])$(provider+'-key').value='';$('temporary-password').reset();teamForm.reset();resetTwitch();}};
 }

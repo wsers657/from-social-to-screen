@@ -15,24 +15,19 @@
 </head>
 <body>
   <a class="skip-link" href="#main-content">Aller au contenu</a>
-  <button class="nav-backdrop" id="nav-backdrop" aria-label="Fermer la navigation" hidden></button>
-  <aside class="sidebar" id="sidebar" aria-label="Navigation principale">
-    <a class="brand" href="#home" aria-label="From Social to Screen, accueil du radar">
-      <img class="brand-logo" src="./assets/logo-mediawan.svg" alt="" width="50" height="50">
-      <span class="brand-name">From Social to Screen</span>
-      <span class="brand-context">Mediawan × Albert School</span>
-    </a>
-    <nav>
-      <a href="#home" data-view="home" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m12 12 7-7"/><circle cx="12" cy="12" r="4"/></svg>Radar</a>
-      <a href="#saved" data-view="saved"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>Ma veille<span id="watch-count" class="nav-count" hidden></span></a>
-      <a href="#connections" data-view="connections" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 6-10 6L2 9zM3 13l9 5 9-5M3 17l9 5 9-5"/></svg>Connexions</a>
-    </nav>
-    <button class="method-link" id="open-method" type="button">Comment lire ces chiffres ?</button>
-  </aside>
   <div class="app-shell">
     <header class="topbar">
-      <div class="page-location"><button class="icon-button mobile-menu" id="menu-button" aria-label="Ouvrir la navigation" aria-controls="sidebar" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><img class="mobile-brand-logo" src="./assets/logo-mediawan.svg" alt="" width="28" height="28"><span>Veille culturelle</span><span class="crumb-separator">/</span><strong id="current-view">Radar</strong></div>
-      <div class="header-actions"><button class="icon-button" id="theme-button" type="button" aria-label="Changer le thème" title="Changer le thème"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z"/></svg></button><a class="account-link" id="header-account" title="Compte" href="#account" data-view="account"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg><span class="sr-only">Compte</span></a></div>
+      <a class="brand" href="#home" data-view="home" aria-current="page" aria-label="From Social to Screen, accueil du radar"><img class="brand-logo" src="./assets/logo-mediawan.svg" alt="" width="38" height="38"><span class="brand-name">From Social to Screen</span></a>
+      <nav class="top-navigation" aria-label="Navigation principale">
+        <a href="#saved" data-view="saved"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg>Ma veille<span id="watch-count" class="nav-count" hidden></span></a>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button" id="theme-button" type="button" aria-label="Changer le thème" title="Changer le thème"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z"/></svg></button>
+        <details class="account-menu" id="account-menu">
+          <summary class="account-link" id="header-account" aria-label="Compte" title="Compte"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg></summary>
+          <div class="account-menu-items"><a href="#account" data-view="account">Mon compte</a><a href="#connections" data-view="connections" hidden>Connexions</a><button type="button" id="open-method">Comment lire ces chiffres ?</button></div>
+        </details>
+      </div>
     </header>
     <main id="main-content" tabindex="-1">
       <section id="view-home" class="view" aria-labelledby="radar-heading">
@@ -183,10 +178,27 @@
             <p id="member-email"></p>
             <p class="account-note">Votre compte est enregistré en ligne.</p>
             <button type="button" class="secondary-button" id="logout-button">Se déconnecter</button>
+            <form id="temporary-password" method="post" hidden>
+              <p>Remplacez votre mot de passe provisoire avant de recevoir des droits d’administration.</p>
+              <label>Mot de passe provisoire<input id="current-password" type="password" autocomplete="current-password" required minlength="12" maxlength="128"></label>
+              <label>Nouveau mot de passe<input id="new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+              <label>Confirmer le nouveau mot de passe<input id="confirm-new-password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+              <button type="submit" class="secondary-button">Modifier le mot de passe</button>
+            </form>
           </div>
           <p id="auth-status" role="status" aria-live="polite" hidden></p>
           <p id="auth-error" role="alert" hidden></p>
         </div>
+        <details class="panel team-panel" id="team-panel" hidden>
+          <summary>Membres et permissions</summary>
+          <p class="muted">Attribuez ou retirez les droits d’administration dans l’équipe.</p>
+          <form id="team-add" method="post" class="youtube-search-form">
+            <label>E-mail d’un compte déjà inscrit<input id="team-email" type="email" maxlength="254" required></label>
+            <button type="submit" class="secondary-button">Ajouter à l’équipe</button>
+          </form>
+          <p id="team-status" role="status" class="muted" hidden></p>
+          <div id="team-members"></div>
+        </details>
       </section>
       <footer class="credits" aria-labelledby="credits-title">
         <h2 id="credits-title">À propos</h2>
