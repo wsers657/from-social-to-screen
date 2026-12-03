@@ -390,3 +390,11 @@ dialog::backdrop { background:#10141a80; }
   #discovery-results td:nth-child(5)::after { content:" j"; color:var(--muted); font-size:.75rem; }
   #discovery-results td:nth-child(6) { grid-column:1/-1; grid-row:4; }
 }
+
+
+.gipsy-opinion { margin-top: 1rem; padding: 1rem; background: var(--surface-2); border-radius: var(--radius-card); }
+.gipsy-opinion h5 { margin: 0 0 .45rem; font-size: .95rem; }
+.gipsy-opinion p { margin: .55rem 0 0; }
+.gipsy-opinion dl { display: grid; grid-template-columns: minmax(0, 9rem) minmax(0, 1fr); gap: .25rem .75rem; margin: .75rem 0; }
+.gipsy-opinion dt { color: var(--muted); }
+.gipsy-opinion dd { margin: 0; }
