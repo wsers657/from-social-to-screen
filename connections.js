@@ -22,7 +22,12 @@ export function initializeConnections(context) {
     const journal=Object.values(context.state.workspace.state.journal).filter(row=>row.source!=='google_trends').sort((a,b)=>String(b.at).localeCompare(String(a.at)));
     $('collection-journal').innerHTML=currentUser?table(['Source','État','Détail','Date'],journal.map(row=>`<tr><td>${esc(SOURCES[row.source]||row.source)}</td><td>${esc(row.status)}</td><td>${esc(row.detail)}</td><td>${dayLabel(row.at)}</td></tr>`)):'<p class="empty">Connectez-vous pour consulter vos collectes.</p>';
     const collections=Object.entries(context.state.workspace.state.discovery);
-    $('stored-collections').innerHTML=currentUser?table(['Source','Date','Observations','Actions'],collections.map(([key,value])=>`<tr><td>${esc(SOURCES[value.source]||value.source)}</td><td>${dayLabel(value.collected_at||value.date)}</td><td class="numeric">${fmt((value.records?.length||0)+(value.pages?.length||0)+(value.videos?.length||0))}</td><td><button class="text-button" type="button" data-export-collection="${esc(key)}">Exporter</button> <button class="text-button danger" type="button" data-delete-collection="${esc(key)}">Retirer</button></td></tr>`)):'<p class="empty">Aucune collecte personnelle chargée.</p>';
+    $('stored-collections').innerHTML=currentUser?table(['Source','Date','Observations','Actions'],collections.map(([key,value])=>{
+      const cross=value.source==='cross-search';
+      const label=cross?'Recherche croisée · '+value.query:SOURCES[value.source]||value.source;
+      const count=cross?(value.wikipedia?.series?.points?.length||0)+(value.oriane?.records?.length||0):(value.records?.length||0)+(value.pages?.length||0)+(value.videos?.length||0);
+      return `<tr><td>${esc(label)}</td><td>${dayLabel(value.collected_at||value.date)}</td><td class="numeric">${fmt(count)}</td><td><button class="text-button" type="button" data-export-collection="${esc(key)}">Exporter</button> <button class="text-button danger" type="button" data-delete-collection="${esc(key)}">Retirer</button></td></tr>`;
+    })):'<p class="empty">Aucune collecte personnelle chargée.</p>';
   }
   for(const provider of ['youtube','oriane']) {
     $(provider+'-config').addEventListener('submit',event=>{
