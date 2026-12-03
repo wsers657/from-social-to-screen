@@ -1357,4 +1357,6 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Vérification** export GitHub Pages généré. Revue navigateur en clair et sombre,
   recherche, fiche, découverte, navigation mobile et formulaire Compte. Pas de
   débordement à 320, 390, 768 et 1440 px. Contraste des boutons et champs contrôlé.
+  Les fichiers HTML et CSS publics correspondent aux fichiers exportés. Le parcours
+  a été rejoué sur l’URL publiée au commit Pages `0f342f5`. Archive actualisée.
 - **Limite** adaptation des repères du site public avec des polices système.
