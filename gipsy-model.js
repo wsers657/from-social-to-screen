@@ -11,8 +11,8 @@ export function lexicalScore(work,query) {
 export function matchesQuery(work,query) {
   const terms=words(query);
   if(terms.some(term=>['fanfiction','fanfictions'].includes(term))&&!work.origin)return false;
-  const narrow=searchWords(query).filter(term=>!['web','ligne'].includes(term));
-  return !narrow.length||lexicalScore(work,narrow.join(' '))>0;
+  const narrow=searchWords(query).filter(term=>!['web','ligne','les','des','une','pour','the'].includes(term));
+  return narrow.every(term=>lexicalScore(work,term)>0);
 }
 
 export const isReference=work=>['confirmed','announced','optioned'].includes(work.adaptation?.status)||work.referenceOnly===true;
@@ -27,6 +27,8 @@ export function storyKey(work) {
     if((url.hostname==='webtoons.com'||url.hostname.endsWith('.webtoons.com'))&&/^\d+$/.test(url.searchParams.get('title_no')||'')) {
       return 'webtoon:'+url.searchParams.get('title_no');
     }
+    const royalId=url.pathname.match(/^\/fiction\/(\d+)(?:\/|$)/)?.[1];
+    if(royalId&&['royalroad.com','www.royalroad.com'].includes(url.hostname))return 'royalroad:'+royalId;
     return url.hostname.replace(/^www\./,'')+url.pathname.replace(/\/$/,'');
   } catch {return work.title;}
 }
@@ -102,8 +104,8 @@ export function gipsyRanking(snapshot,weeks,mode='trending') {
     return {...work,models,measures:primary};
   });
   const trends=editorial.filter(work=>work.measures?.rising===true);
-  const watchlist=editorial.filter(work=>!work.measures&&work.chart?.gain>0&&timestamp(work.chart.date)<=timestamp(snapshot.asOf)
-    &&timestamp(snapshot.asOf)-timestamp(work.chart.date)<=14*DAY).sort((a,b)=>a.chart.rank-b.chart.rank);
+  const watchlist=editorial.filter(work=>!work.measures&&(work.chart?.gain>0||work.chart?.signal==='featured')&&timestamp(work.chart.date)<=timestamp(snapshot.asOf)
+    &&timestamp(snapshot.asOf)-timestamp(work.chart.date)<=14*DAY).sort((a,b)=>(a.chart.rank??Infinity)-(b.chart.rank??Infinity));
   const library=mode==='references'?selected.filter(isReference):mode==='fanfiction'?selected.filter(work=>work.origin):[];
   const groups=[...new Set(trends.map(work=>work.genre))].map(name=>{
     const members=editorial.filter(work=>work.genre===name);

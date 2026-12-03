@@ -19,11 +19,13 @@ function renderWork(work) {
   const adaptation=work.adaptation,counters=work.counters;
   const label=adaptationLabels[adaptation?.status]||'Adaptation audiovisuelle à vérifier';
   const status=adaptation?.type?`${label} · ${adaptation.type}`:label;
-  const rank=work.chart&&!work.measures?` · n° ${fmt(work.chart.rank)} · +${fmt(work.chart.gain)} place${work.chart.gain>1?'s':''}`:'';
+  const places=work.chart?.gain;
+  const rank=places>0&&!work.measures?` · n° ${fmt(work.chart.rank)} · +${fmt(places)} place${places>1?'s':''}`:'';
   const rate=work.measures?.rising?` · ${pct(work.measures.rate)} par semaine`:'';
-  const views=rank&&counters?.views?` · ${counters.views} vues cumulées`:'';
+  const totalViews=Number.isFinite(counters?.views)?fmt(counters.views):counters?.views;
+  const views=work.chart&&!work.measures&&totalViews?` · ${totalViews} vues cumulées`:'';
   const counterLabels=counters?[
-    counters.views&&`${counters.views} vues cumulées`,
+    totalViews&&`${totalViews} vues cumulées`,
     counters.subscribers&&`${fmt(counters.subscribers)} abonnements`,
     counters.episodeLikes&&`${fmt(counters.episodeLikes.value)} J’aime sur l’épisode ${counters.episodeLikes.episode} (publié le ${dayLabel(counters.episodeLikes.published)})`
   ].filter(Boolean):[];
@@ -44,11 +46,20 @@ function renderGroups(groups) {
 }
 
 function renderWatchlist(works) {
-  if(!works.length)return '';
-  const sample=works[0].chart;
-  return `<section class="gipsy-genre"><h3>Œuvres qui montent dans le classement WEBTOON</h3>
-    <p class="muted small">${link(sample.url,'Classement WEBTOON anglophone')}, consulté le ${dayLabel(sample.date)}. Les places gagnées viennent de WEBTOON. Pour mesurer la hausse du lectorat, il faut plusieurs semaines de données.</p>
-    ${works.map(renderWork).join('')}</section>`;
+  const sources=[
+    {name:'WEBTOON',heading:'Webtoons en hausse dans le classement',label:'Classement WEBTOON anglophone',
+      note:'La variation affichée est un nombre de places gagnées.'},
+    {name:'Royal Road',heading:'Romans originaux repérés sur Royal Road',label:'Royal Road · Rising Stars',
+      note:'La plateforme a retenu ces romans dans son classement Rising Stars.'}
+  ];
+  return sources.map(source=>{
+    const selected=works.filter(work=>work.chart.platform===source.name);
+    if(!selected.length)return '';
+    const sample=selected[0].chart;
+    return `<section class="gipsy-genre"><h3>${esc(source.heading)}</h3>
+      <p class="muted small">${link(sample.url,source.label)}, consulté le ${dayLabel(sample.date)}. ${esc(source.note)} Pour mesurer la hausse du lectorat, il faut plusieurs semaines de données.</p>
+      ${selected.map(renderWork).join('')}</section>`;
+  }).join('');
 }
 
 export function initializeGipsy() {
