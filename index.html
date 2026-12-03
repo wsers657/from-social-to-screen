@@ -190,6 +190,16 @@
             <button class="text-button danger" type="button" data-remove-provider="perplexity">Retirer la clé</button>
             <a class="source-doc" href="https://docs.perplexity.ai/docs/search/quickstart" target="_blank" rel="noopener noreferrer">Documentation de l’API</a>
           </article>
+          <article class="panel connector">
+            <div class="source-name"><span class="source-mark trends">G</span><div><h2>Google Trends · SearchAPI</h2><span class="source-mode" id="searchapi-state">Clé à renseigner</span></div></div>
+            <p>Affiche l’historique des recherches dans les fiches des œuvres. Les membres partagent la clé et le cache.</p>
+            <form id="searchapi-config" method="post">
+              <label>Clé SearchAPI<input id="searchapi-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required></label>
+              <div class="button-row"><button class="secondary-button" type="submit">Enregistrer la clé</button><button class="secondary-button" type="button" data-test-provider="searchapi">Tester l’accès</button></div>
+            </form>
+            <button class="text-button danger" type="button" data-remove-provider="searchapi">Retirer la clé</button>
+            <a class="source-doc" href="https://www.searchapi.io/google-trends" target="_blank" rel="noopener noreferrer">Obtenir une clé SearchAPI</a>
+          </article>
         </div>
         <details class="panel"><summary>Copies de collecte conservées</summary><p class="muted small">Retrouvez, exportez ou retirez les collectes de votre compte.</p><div id="stored-collections" class="table-scroll"></div></details>
         <details class="panel"><summary>Sources supplémentaires non actives</summary><p>TMDB, Spotify et Reddit attendent une connexion.</p></details>

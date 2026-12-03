@@ -52,7 +52,7 @@ export function initializeConnections(context) {
       document.dispatchEvent(new CustomEvent('connectionsaccess',{detail:canManage}));
     }
     if(!canManage)return;
-    for(const provider of ['youtube','oriane','twitch','deepseek','perplexity']) {
+    for(const provider of ['youtube','oriane','twitch','deepseek','perplexity','searchapi']) {
       const config=context.state.connections[provider];
       $(provider+'-state').textContent=config?.last_success_at?'Dernier appel accepté le '+dayLabel(config.last_success_at):config?.present?'Identifiants enregistrés · accès à tester':'Identifiants à renseigner';
     }
@@ -71,7 +71,7 @@ export function initializeConnections(context) {
       return `<tr><td>${esc(label)}</td><td>${dayLabel(value.collected_at||value.date)}</td><td class="numeric">${fmt(count)}</td><td><button class="text-button" type="button" data-export-collection="${esc(key)}">Exporter</button> <button class="text-button danger" type="button" data-delete-collection="${esc(key)}">Retirer</button></td></tr>`;
     })):'<p class="empty">Aucune collecte personnelle chargée.</p>';
   }
-  for(const provider of ['youtube','oriane','deepseek','perplexity']) {
+  for(const provider of ['youtube','oriane','deepseek','perplexity','searchapi']) {
     $(provider+'-config').addEventListener('submit',event=>{
       event.preventDefault();if(!canManage)return;const key=$(provider+'-key').value.trim();
       if(!key){notify('Saisissez la nouvelle clé à enregistrer.');return;}
@@ -113,5 +113,5 @@ export function initializeConnections(context) {
       context.applyWorkspace(await radarRequest('patch',{section:'discovery',key:button.dataset.deleteCollection,value:null,revision:context.state.workspace.revision}));
     },'Copie retirée de votre espace personnel.');
   });
-  return {render,reset:()=>{for(const provider of ['youtube','oriane','deepseek','perplexity'])$(provider+'-key').value='';$('temporary-password').reset();teamForm.reset();resetTwitch();}};
+  return {render,reset:()=>{for(const provider of ['youtube','oriane','deepseek','perplexity','searchapi'])$(provider+'-key').value='';$('temporary-password').reset();teamForm.reset();resetTwitch();}};
 }
