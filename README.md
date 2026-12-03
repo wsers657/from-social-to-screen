@@ -1540,7 +1540,9 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   de pluriels, styles et README.
 - **Usage** la méthode regroupe les limites. Les vues de travail privilégient le sujet,
   les chiffres, la date et l’action suivante. La une et les libellés lisent les
-  résultats des calculs existants. Les routes et règles métier sont inchangées.
+  résultats des calculs existants. Le seuil de rapprochement à 0,5 est inclus dans
+  la méthode affichée, comme dans le code. Les routes et les règles métier
+  restent identiques.
 
 ### 03/12/2026 — Contrôle de la refonte éditoriale
 
