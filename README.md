@@ -67,13 +67,16 @@ sont centralisés en tête de `frontend/styles.css`.
 
 ### Données réelles et connexions vérifiées
 
-L’instantané public du 2 décembre 2026 contient 9 301 consultations quotidiennes
-Wikipédia réparties sur 26 sujets et 26 relevés YouTube du même jour. Le classement
+L’instantané public du 2 décembre 2026 contient 9 301 mesures quotidiennes de
+consultations Wikipédia réparties sur 26 sujets et 26 relevés YouTube du même jour. Le classement
 importé contient 150 pages Wikipédia et 190 vidéos YouTube. Le 3 décembre, les 26
 séries Wikipédia ont été comparées à Wikimedia sur les mêmes dates, avec 9 301
-valeurs identiques. Les historiques et le classement du 2 décembre ont aussi été
+valeurs identiques. Les 150 lignes du classement Wikipédia importé concordent avec
+la source sur les rangs et les consultations. Les historiques et le classement du
+2 décembre ont aussi été
 récoltés par les collecteurs actuels. Les chiffres YouTube ont la provenance de
-l’archive de l’équipe, leur accès API n’a pas été retesté avec une clé.
+l’archive de l’équipe. Les 26 relevés et les 190 compteurs de vidéos publiés
+correspondent aux exports du ZIP. L’accès YouTube Data API attend un test avec une clé.
 
 Les fiches ouvrent sur les mesures brutes. Le choix « Comparaison » calcule un
 indice base 100 et « Afficher l’ajustement calculé » superpose le modèle. Les
