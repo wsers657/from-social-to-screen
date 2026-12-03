@@ -1,7 +1,7 @@
 // Navigation ; l’authentification est isolée dans account.js.
 import { initializeAccount } from "./account.js";
 import { initializeRadar } from "./radar.js";
-const labels = { home: 'Radar', saved: 'Ma veille', connections: 'Connexions', account: 'Compte' };
+const labels = { home: 'Fictions en ligne', saved: 'Ma veille', connections: 'Connexions', account: 'Compte' };
 const aliases = { radar: 'home', sources: 'connections' };
 const accountMenu = document.getElementById('account-menu');
 const accountTrigger = document.getElementById('header-account');
