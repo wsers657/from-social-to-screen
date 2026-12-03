@@ -1,57 +1,81 @@
 import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,dayLabel,pct,link} from './ui.js';
-import {gipsyRanking} from './gipsy-model.js';
+import {gipsyRanking,mergeFictionEvidence,metricLabels} from './gipsy-model.js';
 
 const adaptationLabels={confirmed:'Adaptée',announced:'Adaptation annoncée',optioned:'Droits d’adaptation acquis',not_found:'Aucune adaptation repérée dans les sources consultées'};
-const sourceNames={youtube:'YouTube',oriane:'Oriane',twitch:'Twitch'};
 
-const scoreLabel=result=>Number.isFinite(result.score)?`${fmt(result.score)} pts`:'Score indisponible';
-function renderMeasures(result,group=false) {
-  const metrics=[group?`${result.covered}/${result.total} œuvres avec une série complète`:'',
-    Number.isFinite(result.rate)?'variation hebdomadaire '+pct(result.rate):'',
-    Number.isFinite(result.r2)?'R² '+fmt(result.r2):''].filter(Boolean).join(' · ');
-  return `${metrics?`<p class="muted small">${esc(metrics)}</p>`:''}${result.reason?`<p class="muted small">${esc(result.reason)}</p>`:''}
-    ${result.points.length?`<details class="gipsy-measures"><summary>Consultations Wikipédia par semaine</summary><ul>${result.points.map(([date,value])=>`<li>${dayLabel(date)} · ${fmt(value)} consultations</li>`).join('')}</ul>${result.link?`<p>${link(result.link,'Relevés Wikimedia')}</p>`:''}</details>`:''}`;
+function renderMeasure(result,group=false) {
+  if(!result?.rising) {
+    return group?`<p class="muted small">${result?'La hausse du groupe n’est pas confirmée.':'Pas assez d’œuvres mesurées ensemble pour évaluer ce groupe.'}</p>`:'';
+  }
+  const label=metricLabels[result.metric];
+  const coverage=group?` · ${result.covered}/${result.total} œuvres comparables`:'';
+  return `<p class="muted small">${esc(label)} · ${esc(result.platformLabel)}${coverage} · R² ${fmt(result.r2)}</p>
+    <details class="gipsy-measures"><summary>${esc(label)} par semaine</summary><ul>${result.points.map(([date,value])=>`<li>${dayLabel(date)} · ${fmt(value)}</li>`).join('')}</ul>
+    ${result.url?`<p>${link(result.url,'Provenance des mesures')}</p>`:''}</details>`;
 }
 
 function renderWork(work) {
-  const adaptation=work.adaptation;
-  const label=adaptationLabels[adaptation?.status]||'Adaptation à vérifier';
+  const adaptation=work.adaptation,counters=work.counters;
+  const label=adaptationLabels[adaptation?.status]||'Adaptation audiovisuelle à vérifier';
   const status=adaptation?.type?`${label} · ${adaptation.type}`:label;
-  const signals=(work.signals||[]).map(signal=>`<li>${esc(signal.source)} · ${link(signal.url,signal.title)}${Number.isFinite(signal.value)?' · '+fmt(signal.value)+' '+esc(signal.unit):''}</li>`).join('');
-  return `<details class="gipsy-work"><summary>${esc(work.title)} <span class="muted small">${esc(work.author)} · ${esc(scoreLabel(work.measures))}</span></summary>
-    <p class="muted small">${esc(work.format)} · ${esc(status)}</p>
-    ${work.audience?`<p class="muted small">${esc(work.audience.label)} · relevé du ${dayLabel(work.audience.date)}</p>`:''}
+  const rank=work.chart&&!work.measures?` · n° ${fmt(work.chart.rank)} · +${fmt(work.chart.gain)} place${work.chart.gain>1?'s':''}`:'';
+  const rate=work.measures?.rising?` · ${pct(work.measures.rate)} par semaine`:'';
+  const views=rank&&counters?.views?` · ${counters.views} vues cumulées`:'';
+  const counterLabels=counters?[
+    counters.views&&`${counters.views} vues cumulées`,
+    counters.subscribers&&`${fmt(counters.subscribers)} abonnements`,
+    counters.episodeLikes&&`${fmt(counters.episodeLikes.value)} J’aime sur l’épisode ${counters.episodeLikes.episode} (publié le ${dayLabel(counters.episodeLikes.published)})`
+  ].filter(Boolean):[];
+  return `<details class="gipsy-work"><summary>${esc(work.title)} <span class="muted small">${esc(work.author+rate+rank+views)}</span></summary>
+    <p class="muted small">${esc([work.format,work.genre,work.subgenre,status].join(' · '))}</p>
+    ${counterLabels.length?`<p class="muted small">${esc(counterLabels.join(' · '))} · page consultée le ${dayLabel(counters.date)} · ${link(counters.url,'Voir les compteurs')}</p>`:''}
     ${work.note?`<p>${esc(work.note)}</p>`:''}
     <p>${link(work.source,'Œuvre et crédits')}${work.origin?.url?' · '+link(work.origin.url,'Origine : '+work.origin.title):''}${adaptation?.url?' · '+link(adaptation.url,'Preuve audiovisuelle'):''}</p>
-    ${renderMeasures(work.measures)}
-    ${signals?`<ul>${signals}</ul>`:''}</details>`;
+    ${renderMeasure(work.measures)}</details>`;
+}
+
+function renderGroups(groups) {
+  const rate=result=>result?.rising?`<span>${esc(pct(result.rate))} par semaine</span>`:'';
+  return groups.map(genre=>`<section class="gipsy-genre"><div class="panel-heading"><h3>${esc(genre.name)}</h3>${rate(genre.measure)}</div>
+    ${renderMeasure(genre.measure,true)}
+    ${genre.subgenres.map(group=>`<div class="gipsy-subgenre"><div class="gipsy-subgenre-heading"><h4>${esc(group.name)}</h4>${rate(group.measure)}</div>
+      ${renderMeasure(group.measure,true)}${group.works.map(renderWork).join('')}</div>`).join('')}</section>`).join('');
+}
+
+function renderWatchlist(works) {
+  if(!works.length)return '';
+  const sample=works[0].chart;
+  return `<section class="gipsy-genre"><h3>Œuvres qui montent dans le classement WEBTOON</h3>
+    <p class="muted small">${link(sample.url,'Classement WEBTOON anglophone')}, consulté le ${dayLabel(sample.date)}. Les places gagnées viennent de WEBTOON. Pour mesurer la hausse du lectorat, il faut plusieurs semaines de données.</p>
+    ${works.map(renderWork).join('')}</section>`;
 }
 
 export function initializeGipsy() {
   const form=$('gipsy-form'),output=$('gipsy-results'),status=$('gipsy-status');
   const query=$('gipsy-query'),window=$('gipsy-window'),mode=$('gipsy-mode'),refresh=$('gipsy-refresh');
   const history=$('gipsy-history'),historyLabel=$('gipsy-history-label');
-  let latest=null,publicCatalog, generation=0;
+  let latest=null,publicCatalog,generation=0;
 
   function render() {
     if(!latest)return;
-    const ordered=gipsyRanking(latest,Number(window.value),mode.value);
-    const sources=(latest.signals||[]).map(item=>`${sourceNames[item.source]||item.source} · ${['unavailable','expired'].includes(item.status)?(item.message||'Indisponible'):'Recherche effectuée'}`);
-    output.innerHTML=`${(latest.diagnostics||[]).map(item=>`<p class="muted small">${esc(item)}</p>`).join('')}
-      ${ordered.length?'':'<p class="empty">Aucune œuvre dans cette sélection. Essayez un autre mot-clé ou changez de sélection.</p>'}
-      ${ordered.map(genre=>`<section class="gipsy-genre"><div class="panel-heading"><h3>${esc(genre.name)}</h3><span>${esc(scoreLabel(genre))}</span></div>
-        ${renderMeasures(genre,true)}
-        ${genre.subgenres.map(group=>`<div class="gipsy-subgenre"><div class="gipsy-subgenre-heading"><h4>${esc(group.name)}</h4><span class="small">${esc(scoreLabel(group))}</span></div>${renderMeasures(group,true)}${group.works.map(renderWork).join('')}</div>`).join('')}</section>`).join('')}
-      ${sources.length?`<details><summary>Sources interrogées</summary><ul>${sources.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></details>`:''}`;
+    const result=gipsyRanking(latest,Number(window.value),mode.value);
+    if(mode.value!=='trending') {
+      output.innerHTML=`<section class="gipsy-genre"><h3>Références éditoriales</h3>${result.library.map(renderWork).join('')||'<p class="empty">Aucune référence pour cette recherche.</p>'}</section>`;
+      return;
+    }
+    const empty=query.value.trim()&&!result.eligible?'Aucune fiction originale correspondante.'
+      :result.measured?'Aucune croissance d’audience confirmée dans cette sélection.':'Historique d’audience insuffisant pour calculer une tendance sur cette fenêtre.';
+    output.innerHTML=`<h3>Tendances d’audience mesurées</h3>
+      ${renderGroups(result.groups)||`<p class="empty">${empty}</p>`}${renderWatchlist(result.watchlist)}`;
   }
 
   async function loadPublic() {
     if(!publicCatalog)publicCatalog=Promise.all([
       fetch('./gipsy.json').then(response=>{if(!response.ok)throw Error('Catalogue indisponible.');return response.json();}),
-      fetch('./gipsy-history.json').then(response=>response.ok?response.json():null).catch(()=>null)
-    ]).then(([works,relevés])=>({asOf:relevés?.asOf,collected_at:relevés?.collected_at,
-      works:works.map(work=>({...work,series:relevés?.series?.[work.article]||null}))})).catch(error=>{publicCatalog=null;throw error;});
+      fetch('./gipsy-audience.json').then(response=>{if(!response.ok)throw Error('Relevé de plateforme indisponible.');return response.json();}).catch(()=>null)
+    ]).then(([catalog,evidence])=>({asOf:new Date().toISOString().slice(0,10),catalog,evidence,
+      works:mergeFictionEvidence(catalog,evidence)})).catch(error=>{publicCatalog=null;throw error;});
     return publicCatalog;
   }
 
@@ -73,23 +97,22 @@ export function initializeGipsy() {
       const base=await loadPublic();
       if(version!==generation)return;
       latest={...base,query:term};
-      status.textContent=base.collected_at?`Catalogue public · relevés du ${dayLabel(base.collected_at)}.`:'Catalogue public.';
+      status.textContent=base.evidence?.date?`Relevé public du ${dayLabel(base.evidence.date)}.`:'Relevé de plateforme indisponible.';
       render();
       if(!fetchOnline)return;
       refresh.disabled=true;
       form.setAttribute('aria-busy','true');
-      status.textContent='Catalogue affiché · vérification des sources en cours…';
+      status.textContent='Relevé public affiché · vérification des références en cours…';
       const result=await radarRequest('gipsy',{query:term,refresh:force});
       if(version!==generation)return;
       if(!Array.isArray(result.works))throw Error('Actualisation momentanément indisponible.');
-      latest=result;
-      status.textContent=`${result.cached?'Relevé conservé':'Relevé'} du ${dayLabel(result.collected_at)}.`;
+      latest={...base,query:term,works:mergeFictionEvidence([...base.catalog,...result.works],base.evidence)};
+      status.textContent=`Références ${result.cached?'conservées':'vérifiées'} le ${dayLabel(result.collected_at)}.`;
       render();
       loadHistory();
     } catch (error) {
-      if(version===generation)status.textContent=latest?`Catalogue public affiché · ${error.message}`:error.message;
-    }
-    finally {
+      if(version===generation)status.textContent=latest?`Relevé public affiché · ${error.message}`:error.message;
+    } finally {
       if(version===generation) {
         refresh.disabled=false;
         form.setAttribute('aria-busy','false');
