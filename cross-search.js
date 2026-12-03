@@ -54,6 +54,15 @@ function googleCard(result,feed,submitted) {
     ${evidenceList(matches,plural(matches.length,'recherche remontée','recherches remontées'),item=>`${link(exploreURL(item.title),item.title)} <span class="muted small">${esc(formatVolume(item.volume))}</span>`)}
     <p>${link(exploreURL(result.query),'Voir la courbe du sujet sur Google Trends')}</p></article>`;
 }
+function twitchCard(source,query) {
+  const {category,streams=[],message,collected_at}=source;
+  const description=category?'Catégorie Twitch · '+category:'Recherche dans les chaînes francophones en direct';
+  const searchURL='https://www.twitch.tv/search?'+new URLSearchParams({term:query});
+  return `<article><h3>Twitch</h3><p class="muted small">${esc(description)}${collected_at?' · relevé du '+dayLabel(collected_at):''}.</p>
+    ${message?`<p class="muted">${esc(message)}</p>`:!streams.length?'<p class="muted">Aucun direct francophone correspondant au moment du relevé.</p>':''}
+    ${evidenceList(streams,plural(streams.length,'direct relevé','directs relevés'),stream=>`${link(stream.url,stream.title||stream.channel)} <span class="muted small">· ${esc(stream.channel)} · ${fmt(stream.viewers)} spectateurs</span>`)}
+    <p>${link(searchURL,'Explorer ce sujet sur Twitch')}</p></article>`;
+}
 
 export function initializeCrossSearch({onStored}) {
   const panel=$('cross-panel'),form=$('cross-form'),input=$('cross-query'),history=$('cross-history');
@@ -92,7 +101,7 @@ export function initializeCrossSearch({onStored}) {
       if(version!==generation)return;
       current=result.query;
       input.value=current;
-      results.innerHTML=`<h3>${esc(current)}</h3>${wikipediaCard(result.wikipedia)}${youtubeCard(result.youtube)}${orianeCard(result.oriane)}${googleCard(result,feed,term)}`;
+      results.innerHTML=`<h3>${esc(current)}</h3>${wikipediaCard(result.wikipedia)}${youtubeCard(result.youtube)}${orianeCard(result.oriane)}${twitchCard(result.twitch||{message:'Connecteur Twitch en cours de mise à jour.'},current)}${googleCard(result,feed,term)}`;
       results.hidden=false;
       status.textContent=result.saveError?'Résultats disponibles. '+result.saveError:result.saved?'Recherche conservée dans votre compte.':'Signaux et relevés disponibles par source.';
       if(result.saved){loadHistory();onStored();}

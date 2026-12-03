@@ -10,9 +10,9 @@ export function initializeConnections(context) {
       document.dispatchEvent(new CustomEvent('connectionsaccess',{detail:canManage}));
     }
     if(!canManage)return;
-    for(const provider of ['youtube','oriane']) {
+    for(const provider of ['youtube','oriane','twitch']) {
       const config=context.state.connections[provider];
-      $(provider+'-state').textContent=!currentUser?'Connexion au compte requise':config?.last_success_at?'Dernier appel accepté le '+dayLabel(config.last_success_at):config?.present?'Clé enregistrée · accès à tester':'Clé à renseigner';
+      $(provider+'-state').textContent=config?.last_success_at?'Dernier appel accepté le '+dayLabel(config.last_success_at):config?.present?'Identifiants enregistrés · accès à tester':'Identifiants à renseigner';
     }
     const subject=$('oriane-subject');
     const previous=subject.value;
@@ -39,13 +39,26 @@ export function initializeConnections(context) {
       },'Clé enregistrée. Vous pouvez tester l’accès.');
     });
   }
+  function resetTwitch() {
+    $('twitch-client-id').value=$('twitch-client-secret').value='';
+  }
+  $('twitch-config').addEventListener('submit',event=>{
+    event.preventDefault();
+    if(!canManage)return;
+    const clientId=$('twitch-client-id').value.trim(),clientSecret=$('twitch-client-secret').value.trim();
+    action(event.submitter,async()=>{
+      context.state.connections=await radarRequest('configure',{provider:'twitch',clientId,clientSecret});
+      resetTwitch();
+      render();
+    },'Identifiants Twitch enregistrés.');
+  });
   document.querySelectorAll('[data-test-provider]').forEach(button=>button.addEventListener('click',()=>action(button,async()=>{
     context.state.connections=await radarRequest('test',{provider:button.dataset.testProvider});
     await context.loadWorkspace();render();
   },'Accès vérifié par une réponse réelle de la source.')));
   document.querySelectorAll('[data-remove-provider]').forEach(button=>button.addEventListener('click',()=>action(button,async()=>{
     context.state.connections=await radarRequest('configure',{provider:button.dataset.removeProvider,remove:true});render();
-  },'Clé retirée.')));
+  },'Identifiants retirés.')));
   $('collect-wiki-discovery').addEventListener('click',event=>action(event.currentTarget,()=>context.refreshDiscovery('wikipedia'),'Classement Wikipédia enregistré.'));
   $('collect-youtube-discovery').addEventListener('click',event=>action(event.currentTarget,()=>context.refreshDiscovery('youtube'),'Classement YouTube enregistré.'));
   $('oriane-collect').addEventListener('submit',event=>{event.preventDefault();action(event.submitter,async()=>{
@@ -58,5 +71,5 @@ export function initializeConnections(context) {
       context.applyWorkspace(await radarRequest('patch',{section:'discovery',key:button.dataset.deleteCollection,value:null,revision:context.state.workspace.revision}));
     },'Copie retirée de votre espace personnel.');
   });
-  return {render,reset:()=>{$('youtube-key').value='';$('oriane-key').value='';}};
+  return {render,reset:()=>{$('youtube-key').value='';$('oriane-key').value='';resetTwitch();}};
 }
