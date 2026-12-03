@@ -5,6 +5,14 @@ const {execFileSync}=require('node:child_process');
 const {fit,modelSeries,buildRadar,confidence,related,evaluateHistory}=await import('../backend/edge/model.js');
 const {discover,extractKeywords}=await import('../backend/edge/discovery.js');
 const {trendsCSV}=await import('../backend/edge/csv.js');
+const {pathToFileURL}=require('node:url');
+const chartCode=fs.readFileSync('frontend/charts.js','utf8')
+  .replace("'./model.js'",JSON.stringify(pathToFileURL(require('node:path').resolve('backend/edge/model.js')).href))
+  .replace("'./ui.js'",JSON.stringify(pathToFileURL(require('node:path').resolve('frontend/ui.js')).href));
+const {chartMarkup}=await import('data:text/javascript;base64,'+Buffer.from(chartCode).toString('base64'));
+const chart=chartMarkup([{source:'wikipedia',cadence:'daily',points:[['2026-01-03',10],['2026-01-10',10]]}],[{source:'wikipedia',valid:true,fitted:[['2026-01-03',70],['2026-01-10',70]]}],{normalized:false,asOf:'2026-01-10'});
+assert.equal(/class="chart-observed"[^>]* d="([^"]+)"/.exec(chart)[1].replace(/[ML]/g,''),/class="chart-fit"[^>]* d="([^"]+)"/.exec(chart)[1].replace(/[ML]/g,''));
+assert.ok(chart.includes('total hebdomadaire divisé par sept'));
 const seed=JSON.parse(fs.readFileSync('data/public/radar.json','utf8'));
 const result=buildRadar(seed.subjects,seed.series,'2026-12-02');
 assert.equal(result.length,26);assert.equal(result.filter(s=>s.alert).length,1);

@@ -107,8 +107,12 @@ def publish(api):
     if pages is None:
         pages=api.call(base+"/pages","POST",{"source":{"branch":BRANCH,"path":"/"},"build_type":"legacy"})
     elif pages.get("source") != {"branch":BRANCH,"path":"/"}:
-        pages=api.call(base+"/pages","PUT",{"source":{"branch":BRANCH,"path":"/"},"build_type":"legacy"})
+        api.call(base+"/pages","PUT",{"source":{"branch":BRANCH,"path":"/"},"build_type":"legacy"})
+        # La mise à jour renvoie 204 sans corps ; relire la ressource configurée.
+        pages=api.call(base+"/pages")
     state.update(url=pages["html_url"],status=pages.get("status","pending"))
+    build = api.call(base+"/pages/builds", "POST", {})
+    state.update(build_status=build.get("status"), verified_build=False)
     save_state(state)
     return state
 

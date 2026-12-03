@@ -1,6 +1,5 @@
 """Exporter le radar sans secrets, code serveur privé, documents fournis ou données de comptes."""
 from pathlib import Path
-import shutil
 
 ROOT=Path(__file__).resolve().parents[1]
 FRONT_FILES={"index.html","app.js","account.js","radar.js","ui.js","charts.js","details.js","connections.js","styles.css"}
@@ -18,16 +17,16 @@ def build_pages():
     if any(p.name not in PUBLIC_FILES or not p.is_file() for p in destination.iterdir()):
         raise RuntimeError("Fichier inattendu dans l’export : relire avant publication.")
     for name in FRONT_FILES:
-        shutil.copyfile(ROOT/"frontend"/name,destination/name)
+        (destination/name).write_text((ROOT/"frontend"/name).read_text(encoding="utf-8"),encoding="utf-8",newline="\n")
     for name in SHARED_FILES:
-        shutil.copyfile(ROOT/"backend/edge"/name,destination/name)
-    shutil.copyfile(ROOT/"data/public/radar.json",destination/"radar.json")
+        (destination/name).write_text((ROOT/"backend/edge"/name).read_text(encoding="utf-8"),encoding="utf-8",newline="\n")
+    (destination/"radar.json").write_text((ROOT/"data/public/radar.json").read_text(encoding="utf-8"),encoding="utf-8",newline="\n")
     html=(destination/"index.html").read_text(encoding="utf-8")
     csp="default-src &apos;self&apos;; img-src &apos;self&apos; data:; connect-src &apos;self&apos; https://xlknwceaigsmhzsthldv.supabase.co; object-src &apos;none&apos;; base-uri &apos;self&apos;; form-action &apos;none&apos;"
     html=html.replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'">')
-    (destination/"index.html").write_text(html,encoding="utf-8")
-    (destination/".nojekyll").write_text("",encoding="utf-8")
-    (destination/"README.md").write_text("# Radar — From Social to Screen\n\nVersion web de veille culturelle : sujets suivis, découverte, preuves, modèle exponentiel et analyses privées. Comptes et persistance via Supabase. Clés API conservées côté serveur.\n\nLa branche main contient le code et la passation ; cette branche contient seulement les fichiers publics générés. Les sources nécessitant une clé ne sont actives qu’après configuration et réponse réelle. Aucun résultat simulé.\n",encoding="utf-8")
+    (destination/"index.html").write_text(html,encoding="utf-8",newline="\n")
+    (destination/".nojekyll").write_text("",encoding="utf-8",newline="\n")
+    (destination/"README.md").write_text("# Radar — From Social to Screen\n\nVersion web de veille culturelle : sujets suivis, découverte, preuves, modèle exponentiel et analyses privées. Comptes et persistance via Supabase. Clés API conservées côté serveur.\n\nLa branche main contient le code et la passation ; cette branche contient seulement les fichiers publics générés. Les sources nécessitant une clé ne sont actives qu’après configuration et réponse réelle. Aucun résultat simulé.\n",encoding="utf-8",newline="\n")
     if {p.name for p in destination.iterdir()}!=PUBLIC_FILES:raise RuntimeError("Export incomplet.")
     return destination
 

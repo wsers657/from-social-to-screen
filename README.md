@@ -1258,8 +1258,8 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Déploiement :** radar version4 ACTIVE ; correction SQL appliquée en
   20261202233513. Publication Pages et contrôle public finaux encore à exécuter.
 - **Limites :** accès réels YouTube/Oriane et import réel Trends non validés faute de
-  clés/fichier ; aucun faux résultat ajouté. Les comptes QA créés pour ces contrôles
-  seront supprimés par leurs UUID et e-mails exacts, sans toucher aux comptes existants.
+  clés/fichier ; aucun faux résultat ajouté. Le nettoyage des six comptes QA créés pour ces contrôles est soumis à
+  confirmation explicite, après refus automatique ; aucun compte existant modifié.
 
 ### 03/12/2026 — Exports et délais de collecte contrôlés
 
@@ -1280,3 +1280,38 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Vérification :** vrai classement Wikimedia du 01/12 : 150 pages et 150 descriptions
   reçues, réponse non partielle. Cas CSV incomplet et tests SQL/API passent.
 - **Limites :** ce test confirme Wikimedia seulement ; aucune clé fournisseur inventée.
+
+### 03/12/2026 — Réponse GitHub Pages sans corps prise en charge
+
+- **Fichiers :** scripts/publish_pages.py.
+- **Constat :** les 15 fichiers et la branche gh-pages ont été créés ; le changement
+  de source Pages renvoie 204, sans corps, contrairement à la lecture GET.
+- **Correction :** relire la ressource après PUT, au lieu de supposer un JSON retourné.
+- **Vérification :** reçu conservé avec commit public ; état du build et contrôle HTTP
+  à terminer. Aucun fichier privé publié, aucune réécriture forcée de branche.
+
+### 03/12/2026 — Construction Pages explicitement demandée
+
+- **Fichiers :** scripts/publish_pages.py et README.
+- **Constat :** Pages pointe bien sur gh-pages, mais le dernier build désignait encore
+  l’ancien commit main ; un HTTP200 seul n’était donc pas une validation du radar.
+- **Correction :** demander explicitement un build après publication, puis vérifier
+  son commit et le contenu HTTP avant de déclarer la mise en ligne réussie.
+- **Vérification :** API GitHub confirme la source gh-pages/racine et une construction
+  queued. Vérification du site final en cours.
+- **Nettoyage :** suppression des six seuls comptes QA refusée automatiquement faute
+  de confirmation explicite de la suppression distante en cascade. Question envoyée
+  à Wael ; comptes conservés en attendant, sans contournement ni effet sur les autres.
+
+### 03/12/2026 — Unités du graphique corrigées après revue visuelle
+
+- **Fichiers :** frontend/charts.js, test_radar.js et build_pages.py.
+- **Constat :** la courbe ajustée Wikipédia portait des totaux hebdomadaires sur un
+  graphique quotidien ; elle apparaissait à tort environ sept fois plus haute.
+- **Correction :** diviser uniquement les valeurs ajustées Wikipédia par sept et
+  préciser « moyenne quotidienne » dans la légende. Formule, taux et alertes inchangés.
+- **Vérification :** une somme ajustée de 70 consultations/semaine doit se superposer
+  à 10 consultations/jour ; test ajouté en valeurs brutes. Revue visuelle à refaire.
+  L’export normalise aussi les fins de ligne LF : les 15 fichiers du premier déploiement
+  ont été comparés par SHA-256, puis le parcours public a passé sans erreur JS.
+- **Limites :** la courbe représente un ajustement calculé, pas une mesure ni une prévision.
