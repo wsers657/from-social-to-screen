@@ -120,9 +120,10 @@ restent dans leurs unités respectives.
   originaux. Les œuvres déjà adaptées ou optionnées et les réécritures documentées
   sont disponibles dans les sélections de référence. Le modèle public utilise
   uniquement des séries natives datées de plateformes de lecture. L’instantané
-  du 3 décembre publie 11 progressions de rang issues de WEBTOON, avec 11 compteurs
-  de vues cumulées, 2 compteurs d’abonnements et 2 compteurs de J’aime par épisode.
-  Ces observations ponctuelles servent au repérage. Le flux autorisé de séries
+  du 3 décembre publie 11 progressions de rang WEBTOON et 8 romans originaux
+  signalés par Royal Road Rising Stars, avec 19 compteurs de vues cumulées,
+  10 compteurs d’abonnements et 2 compteurs de J’aime par épisode. Ces observations
+  ponctuelles servent au repérage. Le flux autorisé de séries
   natives reste à obtenir. Perplexity et DeepSeek peuvent enrichir les références.
 - **Corpus de démonstration** : les 26 sujets de départ gardent leurs fiches et
   leurs historiques, regroupés par catégorie dans un volet. Les futures collectes
@@ -219,7 +220,7 @@ scripts/
 data/public/radar.json       observations et référentiel importés, zéro simulation
 data/public/gipsy.json       œuvres créditées, sources et adaptations documentées
 data/public/gipsy-history.json archive Wikimedia des œuvres identifiées
-data/public/gipsy-audience.json repérage WEBTOON et séries natives autorisées
+data/public/gipsy-audience.json repérage WEBTOON et Royal Road, séries natives autorisées
   autres JSON                HISTORIQUES, pas chargés par le radar actuel
 database/
   20261127105943_*.sql        garde-fou des inscriptions, appliqué
@@ -1905,3 +1906,20 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   À 1 440 et 390 px dans Edge, les 11 fiches et les compteurs s’ouvrent,
   GTA 6 ne remonte pas dans les fictions, Reborn Rich reste dans les références,
   sans débordement horizontal ni exception JavaScript.
+
+
+### 03/12/2026 — Webromans originaux Royal Road
+
+- **Fichiers** `data/public/gipsy-audience.json`, modèle, affichage Gipsy, tests
+  et README. Huit titres signalés dans [Rising Stars](https://www.royalroad.com/fictions/rising-stars)
+  ont le label « Original » et des crédits vérifiés sur leur fiche. Les compteurs
+  exacts de vues cumulées et d’abonnés proviennent du relevé de ce classement,
+  consulté le 3 décembre. La présence dans Rising Stars est affichée sans
+  variation chiffrée, les passages datés successifs n’étant pas disponibles.
+- **Recherche** les termes significatifs doivent correspondre à la même fiche.
+  « Star Wars » ne doit pas faire remonter « Emblem Wars ». Les deux plateformes
+  sont nommées dans l’accueil et leurs signaux restent hors du modèle.
+- **Vérification** 19 fiches et recherche testées dans Edge à 1 440 et 390 px,
+  y compris la lecture des compteurs et l’ouverture de Reborn Rich depuis les
+  références. Le test du modèle vérifie la séparation des plateformes,
+  l’absence de score sans série et le rejet d’un faux positif lexical.

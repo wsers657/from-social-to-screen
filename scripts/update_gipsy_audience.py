@@ -29,9 +29,14 @@ def story_key(source):
     url = https(source)
     if url.hostname == "webtoons.com" or url.hostname.endswith(".webtoons.com"):
         number = parse_qs(url.query).get("title_no", [""])[0]
-        if not re.fullmatch(r"[0-9]+", number):
+        if not re.fullmatch(r"title_no=[0-9]+", url.query) or not number:
             raise ValueError("Identifiant WEBTOON manquant.")
         return "webtoon:" + number
+    if url.query:
+        raise ValueError("L’adresse publique de l’œuvre ne doit pas contenir de paramètres privés.")
+    royal_id = re.match(r"/fiction/(\d+)(?:/|$)", url.path)
+    if url.hostname in ("www.royalroad.com", "royalroad.com") and royal_id:
+        return "royalroad:" + royal_id[1]
     return url.hostname.removeprefix("www.") + url.path.rstrip("/")
 
 
