@@ -19,7 +19,7 @@ async function db(path,{body,access,method}={}) {
   catch {throw new RadarError('Le stockage est indisponible. Aucune sauvegarde de secours effectuée.',503);}
   const data=await response.json().catch(()=>({}));
   if(!response.ok) {
-    if(data.code==='40001')throw new RadarError('La veille a changé dans un autre onglet. Rechargez avant d’enregistrer.',409);
+    if(data.code==='PT409'||data.code==='40001'||response.status===409)throw new RadarError('La veille a changé dans un autre onglet. Rechargez avant d’enregistrer.',409);
     if([401,403].includes(response.status))throw new RadarError('Votre session ne permet pas cette opération. Reconnectez-vous.',response.status);
     if(data.message?.includes('workspace limit'))throw new RadarError('Limite de votre espace atteinte : retirez des éléments avant de continuer.',413);
     throw new RadarError('Enregistrement impossible. Les données précédentes sont conservées.',503);
@@ -82,11 +82,14 @@ const text=(value,max=100)=>typeof value==='string'?value.trim().slice(0,max):''
 function validateUserPatch(data,state) {
   if(!['saved','tags','tracked','discovery'].includes(data.section)||typeof data.key!=='string'||!/^[a-zA-Z0-9_:.-]{1,100}$/.test(data.key))throw new RadarError('Modification invalide.');
   if(data.section==='discovery'&&data.value!==null)throw new RadarError('Une collecte doit provenir d’un appel de source.');
-  if(data.value===null)return null;
+  if(data.value===null){if(data.section==='tracked'&&!state.tracked[data.key])throw new RadarError('Seul un sujet ajouté à votre compte peut être retiré du suivi.');return null;}
+  if(['saved','tracked'].includes(data.section)&&(!data.value||typeof data.value!=='object'||Array.isArray(data.value)))throw new RadarError('Valeur de modification invalide.');
   if(data.section==='tracked') {
     const value=data.value;
     if(!value||value.id!==data.key||text(value.name).length<2||text(value.article,200).length<2||!value.id.startsWith('u'))throw new RadarError('Nom et page Wikipédia requis pour un sujet ajouté.');
-    return {id:value.id,name:text(value.name),article:text(value.article,200),category:text(value.category,50)||'À classer',aliases:[],added_at:new Date().toISOString()};
+    const prior=state.tracked[value.id];
+    if(prior&&Object.values(state.series).some(s=>s.subject===value.id)&&(clean(prior.name)!==clean(value.name)||prior.article!==text(value.article,200)))throw new RadarError('Un historique existe : créez un sujet distinct pour changer de contenu ou de page.');
+    return {id:value.id,name:text(value.name),article:text(value.article,200),category:text(value.category,50)||'À classer',aliases:[],added_at:prior?.added_at||new Date().toISOString(),updated_at:new Date().toISOString()};
   }
   const subject=subjectFor(state,data.key);
   if(data.section==='saved') {
@@ -180,7 +183,7 @@ export async function handle(request) {
       const subject=subjectFor(current.state,body.subject);
       let parsed;try {parsed=trendsCSV(body.csv,body.column);}catch(error){throw new RadarError(error.message);}
       const result={subject:subject.id,source:'google_trends',unit:'indice relatif de l’export',cadence:parsed.cadence,points:parsed.points,
-        source_url:url.href,normalization_id:crypto.randomUUID(),column_name:parsed.column_name,
+        source_url:url.href,normalization_id:crypto.randomUUID(),column_name:parsed.column_name,ignored_incomplete:parsed.ignored_incomplete,
         provenance:'declared_official_export',collected_at:new Date().toISOString(),simulated:false};
       await patch(owner,'series',subject.id+':google_trends',result);
       await log(owner,'google_trends','importé',`${subject.name} : ${parsed.points.length} points importés. Origine déclarée par l’utilisateur.`);
@@ -203,8 +206,9 @@ export async function handle(request) {
   } catch(error) {
     const status=error instanceof RadarError||error instanceof ProviderError?error.status:503;
     const message=error instanceof RadarError||error instanceof ProviderError?error.message:'Le service est indisponible. Aucune donnée fictive ajoutée.';
-    if(owner&&source)try{await log(owner,source,'erreur',message);}catch {/* Ne pas masquer l'erreur initiale. */}
-    return respond({error:message},status);
+    let latest;
+    if(owner&&source)try{latest=await log(owner,source,'erreur',message);}catch {/* Ne pas masquer l'erreur initiale. */}
+    return respond({error:message,...(latest?{workspace:latest}:{})},status);
   }
 }
 Deno.serve(handle);

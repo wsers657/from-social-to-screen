@@ -8,10 +8,17 @@ try {
  await db.exec(fs.readFileSync('database/20261127105943_account_registration_limits.sql','utf8'));
  const migration=fs.readdirSync('database').find(n=>n.endsWith('_radar_workspace.sql'));
  await db.exec(fs.readFileSync('database/'+migration,'utf8'));
+ const correction=fs.readdirSync('database').find(n=>n.endsWith('_workspace_conflict_and_removal.sql'));
+ await db.exec(fs.readFileSync('database/'+correction,'utf8'));
  await db.exec(`set role authenticated;set request.jwt.claim.sub='${a}'`);
  const first=(await db.query(`select public.fsts_radar_patch('saved','s01','{"note":"private A","decision":"À explorer"}'::jsonb,0) as data`)).rows[0].data;
+ const logged=(await db.query(`select public.fsts_radar_patch('journal','latest:wikipedia','{"status":"error"}'::jsonb,null) as data`)).rows[0].data;
+ assert.equal(logged.revision,1);
  assert.equal(first.revision,1);assert.equal(first.state.saved.s01.note,'private A');
- await assert.rejects(db.query(`select public.fsts_radar_patch('saved','s01','{}'::jsonb,0)`));
+ await assert.rejects(db.query(`select public.fsts_radar_patch('saved','s01','{}'::jsonb,0)`),error=>error.code==='PT409');
+ await db.exec(`select public.fsts_radar_patch('tracked','uFixture','{"id":"uFixture"}'::jsonb,null);select public.fsts_radar_patch('saved','uFixture','{"note":"temporary"}'::jsonb,null);select public.fsts_radar_patch('tags','uFixture','[]'::jsonb,null);select public.fsts_radar_patch('series','uFixture:wikipedia','{"subject":"uFixture"}'::jsonb,null);`);
+ const removed=(await db.query(`select public.fsts_radar_patch('tracked','uFixture',null,null) as data`)).rows[0].data;
+ assert.equal(removed.state.saved.uFixture,undefined);assert.equal(removed.state.series['uFixture:wikipedia'],undefined);assert.equal(removed.state.saved.s01.note,'private A');
  assert.equal((await db.query('select state from public.fsts_radar_workspace')).rows.length,1);
  await db.exec(`set request.jwt.claim.sub='${b}'`);
  assert.equal((await db.query('select * from public.fsts_radar_workspace')).rows.length,0);

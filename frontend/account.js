@@ -42,13 +42,14 @@ async function call(action, body, token, endpoint = base) {
       credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
       headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(endpoint === base ? 20000 : 45000),
+      signal: AbortSignal.timeout(endpoint === base ? 20000 : 75000),
     });
-  } catch { throw new Error('Le service de compte est injoignable. Réessayez.'); }
+  } catch { throw new Error(endpoint === base ? 'Le service de compte est injoignable. Réessayez.' : 'Le service de veille est injoignable ou la collecte a dépassé son délai. Synchronisez votre veille avant de réessayer.'); }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(result.error || 'Le service est indisponible. Réessayez.');
     error.status = response.status;
+    if (result.workspace) error.workspace = result.workspace;
     throw error;
   }
   return result;
@@ -171,6 +172,7 @@ export async function radarRequest(action, body) {
     if (currentUser?.id !== owner) throw new Error('Le compte actif a changé. Rechargez votre veille.');
     return result;
   } catch (error) {
+    if (currentUser?.id === owner && error.workspace) document.dispatchEvent(new CustomEvent('workspaceupdate', { detail: { owner, workspace: error.workspace } }));
     if (error.status === 401) { remember(null); showUser(null); }
     throw error;
   }

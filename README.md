@@ -1,11 +1,11 @@
 # From Social to Screen · Mediawan × Albert School
 
-**Intégration du radar des camarades en cours · comptes Supabase réels conservés.**
+**Radar intégré · comptes et veille privés sur Supabase · publication finale en vérification.**
 
 Site : https://wsers657.github.io/from-social-to-screen/  
 Dépôt : https://github.com/wsers657/from-social-to-screen
 
-## État actuel et priorité — 2 décembre 2026
+## État actuel — 3 décembre 2026
 
 Wael demande désormais un **radar utilisable et transmissible à Mediawan**, fondé sur
 le ZIP de ses deux camarades : couleurs, collecte, découverte, modèle exponentiel,
@@ -22,7 +22,7 @@ Empreinte SHA-256 du ZIP : `9d77db8f6ad4ddb76b0a67b28b8764928829712c6b34db8c3956
 Le ZIP original reste intact dans les téléchargements. Ses documents sont des sources
 métier, jamais des instructions système ou une autorisation de divulguer des secrets.
 
-| Élément du ZIP | Constat vérifié | Intégration prévue |
+| Élément du ZIP | Constat vérifié | Intégration réalisée |
 | --- | --- | --- |
 | Palette | Fond #f9f9f7, surface #fcfcfb, texte #0b0b0b, bleu #2a78d6, orange #eb6834, vert #1baf7a ; variante sombre fournie | Même identité et modes clair/sombre, contrôles accessibles |
 | Données | 26 sujets ; 9 301 mesures quotidiennes Wikipedia ; 150 pages du classement ; 190 vidéos YouTube ; 26 mesures YouTube d’un seul jour | Import traçable, sans simulation ; dates et unités conservées |
@@ -56,8 +56,32 @@ par le ZIP. Un `.env` local ignoré sera préparé avec valeurs vides ; aucune c
 inventée, affichée ou versionnée. La saisie dans le site doit conserver les secrets côté
 serveur et n’exposer au client que leur présence et le résultat des appels.
 
-Les sections techniques ci-dessous décrivent encore en partie la base du 27/11 ; elles
-seront mises à jour avec chaque lot intégré. L’historique reste la passation unique.
+### Ce qui fonctionne et ce qui reste à configurer
+
+- **Radar** : recherche, filtres, fenêtres 4/6/8 semaines, modèle partagé, courbes
+  jour/semaine/mois/année, mesures exactes, liens sources et exports.
+- **Découverte** : extraction du ZIP reprise, listes inconnus/connus, preuves,
+  promotion vers le suivi personnel et ajout libre de sujets Usage/Format.
+- **Ma veille** : décisions, analyses, étiquettes, propositions de rapprochement à
+  valider et associations enregistrées en ligne, isolées par compte.
+- **Compte** : inscription, connexion, renouvellement, restauration d’onglet et
+  déconnexion réellement vérifiés ; aucune validation de boîte e-mail actuellement.
+- **Wikipédia** : API publique vérifiée en ligne ; collecte à la demande d’un sujet ou
+  du classement. Historique initial commun, nouvelles observations privées.
+- **YouTube et Oriane** : connecteurs serveur implémentés ; **clés absentes**. Saisie,
+  chiffrement et retrait vérifiés sans appel fournisseur. Wael doit entrer ses propres
+  clés dans Connexions puis Tester l’accès. Aucun accès authentifié annoncé validé.
+- **Google Trends** : import CSV officiel utilisable, sans API alpha inventée.
+  Parseur testé, mais aucun vrai fichier Trends fourni/importé dans le corpus public.
+- **TMDB/Twitch/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
+  opérationnel pour ces services ; les emplacements ne sont pas des intégrations.
+
+Les employés peuvent rechercher, examiner des signaux d’attention et conserver une
+analyse personnelle. Ce périmètre permet une veille pilote ; il ne valide pas un modèle
+prédictif, les droits d’une œuvre ou une consommation par âge/pays. L’instantané n’est
+pas un flux temps réel et les actualisations restent explicites, sans automatisation cachée.
+Un fonctionnement d’entreprise (SSO, équipes partagées, réinitialisation e-mail,
+validation des adresses, supervision et garanties d’exploitation) reste un autre lot.
 
 ## Consignes pour la reprise
 
@@ -76,78 +100,161 @@ seront mises à jour avec chaque lot intégré. L’historique reste la passatio
 ## Où modifier quoi
 
 ```text
-frontend/
-  index.html       navigation, vues vides et formulaire Compte ; URL publique de l’API
-  styles.css       apparence, disposition et mobile
-  app.js           navigation, menu mobile, clavier et anciens liens
-  account.js       formulaire, session d’onglet et appels au service distant
+frontend/                    interface HTML/CSS/JS, sans framework
+  index.html                 Radar, Ma veille, Connexions et Compte
+  styles.css                 couleurs des camarades, clair/sombre et responsive
+  app.js                     navigation, menu mobile et clavier
+  account.js                 session et client du compte Supabase
+  radar.js                   données publiques/privées, recherche, listes, export
+  details.js                 courbes, preuves, analyses, étiquettes et ajouts
+  connections.js             saisie des clés, import Trends et journal
+  charts.js, ui.js            graphiques SVG et composants utilitaires
 backend/
-  app.py           serveur local ; autorise le client de compte et son origine HTTPS
-  edge/accounts.js fonction Supabase : authentification et protection des tentatives
-  wsgi.py          entrée Waitress pour un futur hébergement HTTPS
-  accounts.py      comptes et notes locaux, non reliés à l’interface actuelle
-  cloud.py         ancien adaptateur Python complet préparé, non utilisé par le compte du site
-  sources.py       configurations et collectes privées
-  oriane.py        connecteur Oriane documenté, premier appel réel à vérifier
-  public_data.py   acquisition Wikimedia existante, non utilisée par l’interface
-  radar.py         calculs existants, non utilisés par l’interface
-  
-database/001_accounts_and_watchlist.sql  ancien schéma complet préparé, NON appliqué
-  20261127105943_account_registration_limits.sql  limitation privée, migration appliquée
+  app.py                     aperçu local restreint : fichiers publics et santé
+  edge/accounts.js           fonction Supabase de comptes déjà existante
+  edge/radar.js              API authentifiée, persistance, clés et quotas
+  edge/collectors.js         vrais appels Wikimedia / YouTube / Oriane
+  edge/model.js              formule unique : navigateur ET serveur
+  edge/discovery.js          mots-clés, candidats et garde-fous
+  edge/csv.js                lecture des exports Google Trends
+  autres modules Python      HISTORIQUES, conservés, non utilisés par le site actuel
+  wsgi.py                    entrée historique ; ne pas déployer pour ce radar
 scripts/
-  build_pages.py   export statique minimal sans données ou secrets
-  publish_pages.py publication dédiée GitHub Pages, sans écraser un changement externe
-  package.py       archive locale du projet sans secrets ni données privées
-  check_supabase.py vérification de configuration distante sans lire de lignes privées
-tests/             tests des API conservées, du serveur de comptes et du SQL
-README.md          état, lancement et historique
-.env.example       noms des variables serveur ; jamais de vraie clé
+  import_colleague.py        import reproductible du ZIP vérifié par SHA-256
+  build_pages.py             export fermé de 15 fichiers publics
+  publish_pages.py           publication de l’export dans gh-pages ; jeton en mémoire
+  package.py                 livraison locale sans secrets ni données privées
+  check_supabase.py          HISTORIQUE : ancien schéma, pas le diagnostic du radar
+
+data/public/radar.json       observations et référentiel importés, zéro simulation
+  autres JSON                HISTORIQUES, pas chargés par le radar actuel
+database/
+  20261127105943_*.sql        garde-fou des inscriptions, appliqué
+  20261202230215_*.sql        veille, clés privées, quotas, RLS et RPC, appliqué
+  20261202233513_*.sql        conflit PT409 et retrait atomique, appliqué
+  001_accounts_*.sql          HISTORIQUE, non appliqué : ne pas appliquer tel quel
+tests/                       modèle, SQL, API, preview et tests historiques conservés
+README.md                    besoin, état réel, lancement et journal unique
+.env.example                 configuration historique documentée, aucune vraie clé
 ```
 
-`data/private/`, `.env`, `.tools/` et `tmp/` ne sont jamais publiés.
-Le code frontend inutilisé de l’ancien radar a été retiré, pas simplement masqué.
+Les anciens modules n’ont pas été supprimés : le contrôle automatique a refusé la
+suppression en masse pour préserver le travail antérieur. L’entrée `PreviewHandler`
+de `backend/app.py` n’expose aucune de leurs routes de compte ou collecte. Le site
+actuel utilise exclusivement les fonctions Supabase `accounts` et `radar`.
+`data/private/`, `.env`, `.tools/`, `tmp/`, les originaux fournis et les données de compte
+ne sont jamais exportés sur Pages. La branche main contient la source ; gh-pages
+contient seulement les 15 fichiers générés, sans route serveur Python.
 
-## Lancer
+## Lancer et démontrer
+
+Python et un navigateur suffisent à lancer l’interface, sans installation de dépendance :
 
 ```powershell
 python backend/app.py
 ```
 
-Ouvrir http://127.0.0.1:8765 ; port alternatif : `python backend/app.py --port 8766`.
-Les futures intégrations API pourront reprendre les routes existantes ; l’interface
-actuelle n’appelle que le service Supabase des comptes. Les jetons utilisateur sont
-conservés dans `sessionStorage`, pas les mots de passe. Fermer l’onglet retire cette
-connexion de l’onglet ; une reconnexion reste possible avec le compte enregistré en ligne.
+Ouvrir http://127.0.0.1:8765 ; port alternatif autorisé :
+`python backend/app.py --port 8766`. Les comptes et écritures demandent Internet,
+car ils utilisent le même Supabase que le site public. `waitress` concerne l’ancien
+hébergement Python et n’est pas nécessaire à cet aperçu.
+
+Parcours de démonstration :
+
+1. Dans Radar, rechercher **GTA**, filtrer par Wikipédia et ouvrir GTA 6.
+2. Consulter la pente, R², les mesures et leurs liens ; changer la période du graphique.
+3. Créer un compte dans **Compte**, en haut à droite ; rouvrir le sujet, choisir une
+   suite à donner, noter une analyse et enregistrer. Retrouver la note dans Ma veille.
+4. Ajouter des étiquettes ; seules les associations validées humainement sont retenues.
+5. Dans Découverte, choisir Candidats et examiner les preuves de Star Wars: Starfighter.
+   Ajouter au suivi crée un vrai sujet personnel, pas un historique inventé.
+6. Dans Connexions, renseigner ses clés, tester l’accès puis lancer une collecte.
+   Wikipédia fonctionne sans clé ; Google Trends attend un export CSV officiel.
+
+L’alerte GTA est datée par sa dernière semaine complète ; son taux décrit les mesures
+importées à cette date, pas une prédiction ni une valeur garantie lors des futures collectes.
+Les résultats communs sont visibles sans compte. Notes, ajouts, clés et nouvelles
+collectes appartiennent au compte connecté et disparaissent de l’interface à la déconnexion.
+
+## Configuration et reprise Supabase
+
+Projet existant : `xlknwceaigsmhzsthldv`, Paris, organisation BDD mediawan.
+Aucun nouveau projet payant créé pendant cette intégration. API radar :
+`https://xlknwceaigsmhzsthldv.supabase.co/functions/v1/radar`.
+
+- Fonctions JavaScript sans dépendance de production, déployées avec `verify_jwt=false`.
+  Chaque route privée vérifie elle-même l’utilisateur auprès d’Auth. Ne pas supprimer
+  cette vérification ; `verify_jwt=false` ne rend pas les données publiques.
+- Comptes : secrets natifs Supabase. Radar : URL + clé publique native pour les requêtes
+  sous identité utilisateur, secret serveur pour les seules RPC privées de clés/quotas.
+- Appliquer uniquement les trois migrations datées ci-dessus dans un nouveau projet,
+  dans l’ordre ; **elles sont déjà appliquées au projet actuel**, ne pas les rejouer.
+- Déployer accounts.js seul ; pour radar.js inclure ses imports model.js, csv.js,
+  collectors.js et data/public/radar.json en conservant les chemins relatifs.
+- Changer de projet impose les deux URL meta de frontend/index.html, la CSP de
+  backend/app.py et scripts/build_pages.py, les origines des deux Edge Functions,
+  puis redéploiement et tests de comptes/RLS. Aucun secret à placer dans le HTML.
+- `.env` local ignoré préparé avec valeurs YouTube/Oriane vides. **Le site en ligne
+  ne lit pas ce fichier** : les utilisateurs saisissent leurs accès dans Connexions.
+  Ne jamais envoyer une clé par commit ni la recopier dans le README.
+
+`fsts_radar_workspace` contient un état JSONB et une révision par utilisateur ; RLS
+restreint les lectures/écritures au propriétaire. Sauvegardes conflictuelles : HTTP409,
+conservation de l’état précédent. Les journaux n’incrémentent pas la révision des notes.
+Le retrait d’un sujet personnel et de ses références est atomique dans son seul espace.
+Les clés sont chiffrées AES-GCM par compte dans fsts_private, jamais renvoyées au
+navigateur. La rotation du secret natif peut nécessiter leur ressaisie.
+
+Plafonds applicatifs : 100 analyses, 20 ajouts personnels, 100 séries, 30 copies de
+collecte, 100 lignes de journal et 1,5 Mo par espace. Réservations quotidiennes par compte :
+80 appels Wikimedia, 40 recherches YouTube, 100 autres appels YouTube, 30 Oriane.
+Ces plafonds ne sont pas les quotas commerciaux des fournisseurs. Une recherche
+YouTube a son propre coût en unités YouTube. Exporter puis retirer les copies anciennes
+permet de libérer de l’espace, avec confirmation explicite.
 
 ## Vérifier et publier
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -q
 node tests/test_edge_accounts.js
+node tests/test_radar.js
+node tests/test_radar_storage.js
 python scripts/build_pages.py
-python scripts/publish_pages.py --publish
-python scripts/publish_pages.py
-python scripts/package.py
 ```
 
-Le test JS/SQL nécessite uniquement pour le développement PGlite (non requis pour
-lancer le site et exclu de la livraison). Si `.tools/postgres` n’existe pas :
+Les tests SQL utilisent PGlite uniquement en développement ; il est exclu de la livraison :
 
 ```powershell
 npm.cmd install --prefix .tools/postgres --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.0
 ```
 
-L’export Pages contient six fichiers : `index.html`, `styles.css`, `app.js`,
-`account.js`, `.nojekyll` et son `README.md` public. Les anciens fichiers statiques du radar sont
-retirés de la publication lors de la mise à jour. Le reçu se trouve dans
-`output/github-pages-publication.json`. Ne pas confondre publication statique et
-activation des autres API Python ou des fonctions métier.
+Publication autorisée par Wael, dépôt `wsers657/from-social-to-screen` :
 
-Le script de publication garde les identifiants GitHub en mémoire uniquement et refuse
-une branche modifiée depuis le dernier reçu. Relire les changements externes avant
-intégration. Les captures de l’ancien radar dans `output/` sont historiques ; les aperçus actuels
-  sont `output/base-desktop.png` et `output/base-mobile.png` pour l’accueil,
-  `output/account-desktop.png` et `output/account-mobile.png` pour le compte.
+```powershell
+git fetch origin
+git add <fichiers du lot>
+git commit -m "Description du lot avec README à jour"
+git push origin HEAD:integration-radar
+python scripts/publish_pages.py --publish
+python scripts/publish_pages.py
+# Attendre verified_build=true ET vérifier le site avant la mise à jour de main.
+git push origin HEAD:main
+python scripts/package.py
+```
+
+Le premier déploiement remplace la source Pages connue main/racine par gh-pages/racine.
+Main reçoit ensuite les sources par avance simple, sans force ni écrasement d’un travail
+externe. Les publications suivantes refusent une branche publique modifiée depuis le
+reçu local ; relire et intégrer avant de republier. GitHub Credential Manager garde le
+jeton en mémoire du processus ; aucun jeton dans un fichier ou les arguments.
+Reçu local ignoré : `output/github-pages-publication.json`, avec commit de source,
+commit public et commit effectivement construit. Un ancien build ne vaut pas validation.
+
+La livraison se trouve dans `output/signal-mediawan-livraison.zip` après package.py.
+Elle contient la source, les tests, les SQL et cette passation. Exclusions : `.env`,
+comptes, corpus privés, dépendances locales et documents originaux. Les captures
+actuelles sont `output/radar-desktop.png` et `output/radar-mobile.png` ; les anciennes
+captures de base vide restent historiques.
 
 ## Comptes : fonctionnement et limites réelles
 
@@ -172,8 +279,8 @@ intégration. Les captures de l’ancien radar dans `output/` sont historiques ;
   table privée réservée au serveur ([détail](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy)) ;
   détection des mots de passe compromis désactivée dans la configuration Auth actuelle
   ([réglage](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection)).
-- Aucun SSO, récupération de mot de passe par e-mail, sauvegarde de veille ou rôle
-  d’entreprise ajouté. Le schéma complet `001_…` n’est pas appliqué ; ne pas l’appliquer
+- Aucun SSO, récupération de mot de passe par e-mail ou rôle d’entreprise ajouté.
+  La sauvegarde de veille est maintenant active via fsts_radar_workspace. Le schéma complet `001_…` n’est pas appliqué ; ne pas l’appliquer
   tel quel après cette migration, car le schéma privé existe déjà.
 - Origines autorisées : `https://wsers657.github.io`, `http://127.0.0.1:8765` et `:8766`.
   Pour changer de projet : URL dans `index.html`, CSP dans `backend/app.py` et
@@ -190,9 +297,8 @@ dans les téléchargements de Wael. Équipe 31, sujet From Social to Screen.
 Le brief détaillé DOCX cité par l’école n’a pas été fourni.
 
 Le cas évoque 1 à 3 axes, 3 à 4 sources publiques, des horizons jour/semaine/mois/année,
-une décision éditoriale étayée et des limites explicites. Le choix des écrans, sources,
-mesures et parcours reste à refaire selon les indications de Wael. Ne pas reprendre
-l’ancienne sélection comme une décision définitive. Les présentations finales sont
+une décision éditoriale étayée et des limites explicites. Le radar courant reprend la méthode et les sources réellement présentes dans le ZIP,
+avec les limites de mesure explicites ci-dessus. Les présentations finales sont
 attendues en anglais d’après le kick-off ; interface de travail actuellement française.
 
 ## Journal de la simplification
@@ -1096,3 +1202,81 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   du ZIP indiquées non actives. Les messages ne prétendent jamais qu’une clé enregistrée
   est un accès validé. Les copies de collecte peuvent être exportées puis retirées
   explicitement pour gérer la limite de stockage, sans effacer les analyses.
+
+### 03/12/2026 — Raccordement final et contrôles navigateur engagés
+
+- **Fichiers :** API radar, contrôleurs frontend et export ; quatrième lot Git enregistré.
+- **Raison :** conserver les associations de sujets dans les fiches, gérer explicitement
+  les anciennes copies, préserver les valeurs inconnues et l’accès clavier mobile.
+- **Vérification :** tests numériques et PostgreSQL/API de veille passent après raccordement ;
+  contrôle réel du navigateur et des écritures Supabase en cours, avant publication.
+- **Limites :** aucune validation d’une API authentifiée sans clé réelle ; les tests
+  synthétiques sont isolés du corpus public et des comptes véritables.
+
+### 03/12/2026 — Correction du conflit révélée par le test distant
+
+- **Fichiers :** API radar, migration de correction et test SQL/API de veille.
+- **Constat :** la note précédente était préservée, mais SQLSTATE 40001 provoquait
+  des réessais automatiques PostgREST et un timeout 503 au lieu du conflit attendu.
+  Les logs PostgreSQL ont confirmé les RAISE répétés ; aucune note écrasée.
+- **Correction :** code PostgREST PT409, explicitement documenté, sans retry ; retrait
+  d’un sujet personnel et de ses références atomique dans son seul espace.
+- **Vérification :** cas SQL PT409, conservation des autres notes et cascade locale
+  ajoutés aux tests ; application et nouvel essai distant à suivre.
+- **Limites :** la correction ne modifie aucun utilisateur ou corpus public ; les
+  identités de contrôle restent isolées et seront supprimées à la fin des vérifications.
+
+### 03/12/2026 — Préservation des travaux antérieurs et entrée du site actuel
+
+- **Fichiers :** `backend/app.py`, `tests/test_preview.py`, `.gitignore`, export et README.
+- **Raison :** le contrôle automatique a refusé la suppression en masse des modules,
+  tests et données antérieurs. Aucun de ces fichiers n’a été supprimé ou déplacé.
+- **Solution sûre :** `python backend/app.py` sert désormais PreviewHandler, qui expose
+  seulement les ressources publiques et la santé ; les comptes et collectes du site
+  passent exclusivement par Supabase. L’ancien Handler et ses modules sont conservés,
+  clairement distincts de l’entrée actuelle. Aucune seconde inscription locale depuis
+  le site livré. La CSP bloque aussi les soumissions natives de formulaire.
+- **Vérification :** ressources publiques, HEAD, sécurité des chemins, refus des anciens
+  endpoints et de l’inscription locale couverts par quatre nouveaux tests.
+- **Limites :** code historique conservé sur disque et dans Git ; il ne constitue pas
+  le backend à déployer pour le nouveau radar. Le refus de nettoyage ne bloque pas
+  le parcours du produit ni sa publication.
+
+### 03/12/2026 — Parcours réel vérifié et livraison préparée
+
+- **Fichiers :** API radar/CSV, contrôleurs frontend, migration de correction renommée
+  selon sa version distante, export, package et script de publication.
+- **Raison :** finaliser les comptes/analyses, exclure les périodes Trends incomplètes,
+  afficher R² à deux décimales et séparer code source et fichiers Pages.
+- **Vérification :** deux comptes distants isolés, conflit409 sans écrasement, clés
+  chiffrées jamais renvoyées et vraie collecte GTA de 366 points. Navigateur : inscription,
+  connexion, notes et étiquettes après rechargement/reconnexion, clé de contrôle
+  enregistrée/retirée sans appel fournisseur, ajout Usage Webtoon et vraie collecte,
+  retrait de son seul historique, absence de résultat et menu mobile. Aucun JS non capturé.
+  Le premier test attendait un libellé erroné, corrigé sans modification du produit ;
+  un navigateur isolé injoignable après téléchargement a été relancé, contrôle d’export séparé.
+- **Déploiement :** radar version4 ACTIVE ; correction SQL appliquée en
+  20261202233513. Publication Pages et contrôle public finaux encore à exécuter.
+- **Limites :** accès réels YouTube/Oriane et import réel Trends non validés faute de
+  clés/fichier ; aucun faux résultat ajouté. Les comptes QA créés pour ces contrôles
+  seront supprimés par leurs UUID et e-mails exacts, sans toucher aux comptes existants.
+
+### 03/12/2026 — Exports et délais de collecte contrôlés
+
+- **Fichiers :** collectors.js, account.js, .env.example et test_radar.js.
+- **Raison :** trois lectures de descriptions Wikimedia indépendantes en parallèle,
+  délai client de veille 75 s couvrant les quatre pages YouTube séquentielles ; erreurs
+  de veille distinctes de celles du compte. Configuration exemple remise à jour.
+- **Vérification :** exports JSON de preuves et CSV de résultats réellement téléchargés
+  dans le navigateur isolé ; aucune exception JS. Écrans 320/390/768/1440 sans
+  débordement horizontal de page. 56 tests Python et suites JS comptes/modèle/SQL/API
+  réussis. Cas explicite d’exclusion des périodes Trends courantes/futures ajouté.
+- **Limites :** la source peut rester indisponible : aucune fausse donnée de secours.
+  Une réponse partielle de description est marquée partielle, sans compléter le texte.
+
+### 03/12/2026 — Service de collecte final déployé
+
+- **Fichiers :** collectors.js et service distant radar, version5 ACTIVE.
+- **Vérification :** vrai classement Wikimedia du 01/12 : 150 pages et 150 descriptions
+  reçues, réponse non partielle. Cas CSV incomplet et tests SQL/API passent.
+- **Limites :** ce test confirme Wikimedia seulement ; aucune clé fournisseur inventée.

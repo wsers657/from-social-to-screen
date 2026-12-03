@@ -261,11 +261,39 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
 
+class PreviewHandler(Handler):
+    """Entrée du site actuel : fichiers publics et santé uniquement.
+
+    Handler et les modules antérieurs sont conservés pour préserver leur travail,
+    mais ne forment pas le backend des comptes ou de la veille du radar livré.
+    """
+    def dispatch(self, head=False):
+        path = urlsplit(self.path).path
+        if path not in ASSETS and path != "/api/health":
+            self.json_response(404, {"error": "Ressource introuvable."}, head)
+            return
+        super().dispatch(head)
+
+    def do_POST(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if 0 < length <= 1200000:
+                self.rfile.read(length)
+        except (ValueError, OSError):
+            pass
+        self.json_response(405, {"error": "Les comptes et collectes utilisent le service Supabase de la page."})
+
+    def send_header(self, keyword, value):
+        if keyword.casefold() == "content-security-policy":
+            value += "; base-uri 'self'; form-action 'none'"
+        super().send_header(keyword, value)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Maquette locale From Social to Screen")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), PreviewHandler)
     print(f"Radar local : http://127.0.0.1:{args.port}", flush=True)
     try:
         server.serve_forever()

@@ -8,3 +8,5 @@ tmp/
 data/raw/
 data/private/
 *.log
+
+output/

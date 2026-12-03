@@ -1,6 +1,6 @@
 // État et coordination des trois vues métier. Aucun stockage privé dans le navigateur.
 import {currentUser,radarRequest} from './account.js';
-import {$,esc,fmt,pct,dayLabel,table,csv,download,notify,action} from './ui.js';
+import {$,esc,fmt,quality,pct,dayLabel,table,csv,download,notify,action} from './ui.js';
 import {buildRadar,date,clean,SOURCES,evaluateHistory} from './model.js';
 import {discover} from './discovery.js';
 import {initializeDetails} from './details.js';
@@ -74,7 +74,7 @@ export function initializeRadar() {
       const model=eligible.sort((a,b)=>Number(b.alert)-Number(a.alert)||b.rate*b.r2-a.rate*a.r2)[0];
       const pending=subject.models.find(m=>!m.valid&&(!selectedSource||m.source===selectedSource));
       const saved=Boolean(state.workspace.state.saved[subject.id]);
-      return `<tr><td class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button><span class="cell-meta">${esc(subject.category)}</span></td><td>${model?`<span class="source-chip ${esc(model.source)}">${esc(SOURCES[model.source])}</span><span class="cell-meta">au ${dayLabel(model.date)}${model.stale?' · ancien':''}</span>`:`<span class="muted">${esc(pending?.reason||'À collecter')}</span>`}</td><td class="numeric">${model?`<strong class="${model.rate>=0?'positive':'negative'}">${pct(model.rate)}</strong><span class="cell-meta">${model.alert?'Alerte · ':''}${esc(model.strength==='aucune'?'sans montée régulière':model.strength.replaceAll('_',' '))}</span>`:'Non calculable'}</td><td class="numeric">${model?fmt(model.r2):'—'}</td><td><span class="pill ${subject.alert?'alert':'neutral'}">${esc(subject.confidence.label)}</span>${subject.confidence.sources.length?`<span class="cell-meta">${subject.confidence.sources.map(s=>esc(SOURCES[s])).join(' + ')}</span>`:''}</td><td><button class="save-button" type="button" data-save-subject="${esc(subject.id)}" aria-label="${saved?'Retirer de':'Ajouter à'} ma veille : ${esc(subject.name)}" aria-pressed="${saved}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button></td></tr>`;
+      return `<tr><td class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button><span class="cell-meta">${esc(subject.category)}</span></td><td>${model?`<span class="source-chip ${esc(model.source)}">${esc(SOURCES[model.source])}</span><span class="cell-meta">au ${dayLabel(model.date)}${model.stale?' · ancien':''}</span>`:`<span class="muted">${esc(pending?.reason||'À collecter')}</span>`}</td><td class="numeric">${model?`<strong class="${model.rate>=0?'positive':'negative'}">${pct(model.rate)}</strong><span class="cell-meta">${model.alert?'Alerte · ':''}${esc(model.strength==='aucune'?'sans montée régulière':model.strength.replaceAll('_',' '))}</span>`:'Non calculable'}</td><td class="numeric">${model?quality(model.r2):'—'}</td><td><span class="pill ${subject.alert?'alert':'neutral'}">${esc(subject.confidence.label)}</span>${subject.confidence.sources.length?`<span class="cell-meta">${subject.confidence.sources.map(s=>esc(SOURCES[s])).join(' + ')}</span>`:''}</td><td><button class="save-button" type="button" data-save-subject="${esc(subject.id)}" aria-label="${saved?'Retirer de':'Ajouter à'} ma veille : ${esc(subject.name)}" aria-pressed="${saved}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button></td></tr>`;
     }),'Sujets suivis, mesures exponentielles par source et recoupement'):empty('Aucun sujet pour ces filtres.','Essayez un autre mot-clé ou une catégorie plus large.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
   }
   function renderDiscovery() {
@@ -82,7 +82,7 @@ export function initializeRadar() {
     let rows=state.discovery.filter(k=>Boolean(k.known)===known&&(!query||clean(k.name).includes(query))&&(!source||k.sources.includes(source))&&(!$('discovery-status').value||k.status===$('discovery-status').value)&&(!$('discovery-domain').value||k.domain===$('discovery-domain').value));
     if(known) {
       const grouped=new Map();
-      for(const row of rows){const g=grouped.get(row.known)||{...row,key:row.known,name:state.subjects.find(s=>s.id===row.known)?.name||row.name,sources:[],days:0};g.sources=[...new Set([...g.sources,...row.sources])];g.days=Math.max(g.days,row.days);grouped.set(row.known,g);}rows=[...grouped.values()];
+      for(const row of rows){const g=grouped.get(row.known)||{...row,key:row.known,name:state.subjects.find(s=>s.id===row.known)?.name||row.name,sources:[],days:0};g.sources=[...new Set([...g.sources,...row.sources])];g.observedDays=g.observedDays||new Set();row.observations.forEach(o=>g.observedDays.add(o.date));g.days=g.observedDays.size;g.first=g.first<row.first?g.first:row.first;g.last=g.last>row.last?g.last:row.last;grouped.set(row.known,g);}rows=[...grouped.values()];
     }
     if(state.tab==='discovery')state.filtered=rows;
     $('discovery-caption').textContent=`${rows.length} ${known?'contenu(s) reconnu(s)':'mot(s)-clé(s) inconnu(s)'}. Le domaine est un filtre lexical indicatif, pas une classification vérifiée.`;
@@ -157,6 +157,7 @@ export function initializeRadar() {
     download('radar-'+state.asOf+'.csv',csv(rows),'text/csv;charset=utf-8');
   });
   $('export-watch').addEventListener('click',()=>download('ma-veille-'+state.asOf+'.json',{as_of:state.asOf,saved:state.workspace.state.saved,tags:state.workspace.state.tags,subjects:state.subjects.filter(s=>state.workspace.state.saved[s.id])}));
+  $('add-subject').addEventListener('click',detailUI.addSubject);
   $('open-method').addEventListener('click',()=>{if($('menu-button').getAttribute('aria-expanded')==='true')$('menu-button').click();$('method-dialog').showModal();});
   $('evaluate-model').addEventListener('click',event=>action(event.currentTarget,async()=>{
     await new Promise(resolve=>requestAnimationFrame(resolve));
@@ -172,6 +173,7 @@ export function initializeRadar() {
     if(button.hasAttribute('data-reset-filters'))resetFilters();
     if(button.dataset.closeDialog)$(button.dataset.closeDialog).close();
   });
+  document.addEventListener('workspaceupdate',event=>{if(currentUser?.id===event.detail.owner)applyWorkspace(event.detail.workspace);});
   document.addEventListener('accountchange',()=>{
     privateSequence++;detailUI.close();connectionUI.reset();state.workspace=blank();state.connections={};state.privateLoaded=false;mergeData();render();if(currentUser)loadWorkspace();
   });

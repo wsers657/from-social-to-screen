@@ -32,6 +32,8 @@ assert.equal(confidence([fresh,{...fresh,source:'wikipedia',date:'2026-11-20'}],
 assert.equal(confidence([fresh,{...fresh,source:'google_trends'}],'2026-12-02').weight,1.5);
 const unknown=trendsCSV('Semaine,GTA 6\n2026-11-01,<1\n2026-11-08,4\n2026-11-15,6\n2026-11-22,8');
 assert.equal(unknown.points[0][1],null);assert.equal(unknown.points[0][0],'2026-11-07');
+const incomplete=trendsCSV('Jour,Série\n2026-01-01,10\n2026-01-02,12\n2026-01-03,14\n2026-01-04,16\n'+new Date().toISOString().slice(0,10)+',80\n2099-01-01,100');
+assert.equal(incomplete.points.length,4);assert.equal(incomplete.ignored_incomplete,2);
 assert.throws(()=>trendsCSV('Jour,A\n2026-11-01,200\n2026-11-02,2\n2026-11-03,3\n2026-11-04,4'));
 const tags={a:[{category:'Genre',value:'romantasy'}],b:[{category:'Genre',value:'romantasy'}],c:[{category:'Pays',value:'france'}]};
 assert.equal(related('a',tags,[{id:'a'},{id:'b'},{id:'c'}])[0].score,1);

@@ -3,6 +3,8 @@ export const $=id=>document.getElementById(id);
 export const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1});
 export const fmt=value=>Number.isFinite(value)?number.format(value):'Non disponible';
+const qualityNumber=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
+export const quality=value=>Number.isFinite(value)?qualityNumber.format(value):'Non calculable';
 export const pct=value=>Number.isFinite(value)?(value>0?'+':'')+fmt(value*100)+' %':'Non calculable';
 export function dayLabel(value) {
   if(!value)return 'Date inconnue';

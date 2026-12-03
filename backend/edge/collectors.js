@@ -38,14 +38,14 @@ export async function wikiDiscovery(asOf) {
   const top=(data.items?.[0]?.articles||[]).filter(a=>!a.article.split('_')[0].includes(':')).slice(0,150);
   if(!top.length)throw new ProviderError('Classement Wikimedia vide.');
   const descriptions=new Map();let partial=false;
-  for(let i=0;i<top.length;i+=50) {
+  await Promise.all([0,50,100].filter(i=>i<top.length).map(async i=>{
     const names=top.slice(i,i+50).map(a=>a.article.replaceAll('_',' '));
     try {
       const params=new URLSearchParams({action:'query',prop:'description',format:'json',titles:names.join('|'),redirects:'1'});
       const info=await getJSON('https://fr.wikipedia.org/w/api.php?'+params,{headers:agent});
       Object.values(info.data.query?.pages||{}).forEach(p=>descriptions.set(p.title,p.description||''));
     } catch {partial=true;}
-  }
+  }));
   return {date:asOf,source:'wikipedia',provenance:'public_api',collected_at:new Date().toISOString(),partial,
     pages:top.map(p=>({title:p.article.replaceAll('_',' '),description:descriptions.get(p.article.replaceAll('_',' '))||'',views:p.views,rank:p.rank,date:day,source_url:url})),videos:[]};
 }

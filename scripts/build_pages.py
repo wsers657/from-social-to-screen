@@ -23,7 +23,7 @@ def build_pages():
         shutil.copyfile(ROOT/"backend/edge"/name,destination/name)
     shutil.copyfile(ROOT/"data/public/radar.json",destination/"radar.json")
     html=(destination/"index.html").read_text(encoding="utf-8")
-    csp="default-src &apos;self&apos;; img-src &apos;self&apos; data:; connect-src &apos;self&apos; https://xlknwceaigsmhzsthldv.supabase.co; object-src &apos;none&apos;; base-uri &apos;self&apos;; form-action &apos;self&apos;"
+    csp="default-src &apos;self&apos;; img-src &apos;self&apos; data:; connect-src &apos;self&apos; https://xlknwceaigsmhzsthldv.supabase.co; object-src &apos;none&apos;; base-uri &apos;self&apos;; form-action &apos;none&apos;"
     html=html.replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'">')
     (destination/"index.html").write_text(html,encoding="utf-8")
     (destination/".nojekyll").write_text("",encoding="utf-8")
