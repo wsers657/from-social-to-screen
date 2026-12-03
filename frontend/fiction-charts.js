@@ -1,5 +1,5 @@
 import {DAY,date,timestamp} from './model.js';
-import {fictionCurves,signalFor} from './gipsy-model.js';
+import {fictionCurves,fictionSubgenreCurves,signalFor} from './gipsy-model.js';
 import {chartMarkup,observationTable} from './charts.js';
 import {dayLabel,esc,fmt,link,pct} from './ui.js';
 import {currentUser,radarRequest} from './account.js';
@@ -109,4 +109,44 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
   });
   paintChart();
   updateTrends();
+}
+
+
+export function paintSubgenreChart(panel,works,asOf,defaultWeeks,basis,onPeriod) {
+  panel.innerHTML=`<h3>Courbe exponentielle du sous-genre</h3>
+    <div class="gipsy-chart-controls">
+      <label>Période<select data-subgenre-weeks>${windows.map(weeks=>`<option value="${weeks}" ${weeks===defaultWeeks?'selected':''}>${weeks} semaines</option>`).join('')}</select></label>
+      <label data-subgenre-source-label hidden>Mesure<select data-subgenre-source></select></label>
+    </div><div data-subgenre-chart></div>`;
+  const period=panel.querySelector('[data-subgenre-weeks]'), select=panel.querySelector('[data-subgenre-source]');
+  const plot=panel.querySelector('[data-subgenre-chart]');
+  let cohorts;
+  function paint() {
+    const current=cohorts.find(item=>item.key===select.value)||cohorts[0];
+    if(!current) {
+      plot.innerHTML='<p class="fiction-no-chart">Les œuvres de ce sous-genre ne disposent pas de relevés hebdomadaires complets sur la période choisie. Le taux de croissance reste indisponible.</p>';
+      return;
+    }
+    const {series,model,covered,total}=current;
+    const source=series.basis==='wikipedia'?'Consultations hebdomadaires des pages Wikipédia des œuvres':series.label+' par semaine';
+    const coverage=covered===1?'La courbe repose sur une seule œuvre.':'Les mêmes œuvres sont comptées chaque semaine.';
+    plot.innerHTML=`<p><strong>${esc(pct(model.rate))} par semaine</strong> · R² ${fmt(model.r2)} · ${covered}/${total} œuvres couvertes</p>
+      <p class="muted small">${esc(source)}. ${coverage}${model.r2<.5?' Ajustement fragile sur cette période.':''}</p>
+      ${chartMarkup([{...series,color:'var(--accent)'}],[model],{asOf:current.asOf,days:Number(period.value)*7,showFit:true})}
+      <details class="gipsy-measures"><summary>Valeurs et œuvres prises en compte</summary>
+        <div class="table-scroll">${observationTable([series],Number(period.value)*7,current.asOf)}</div>
+        <p>${current.works.map(work=>link(work.url,work.title)).join(' · ')}</p>
+      </details>`;
+  }
+  function recalculate() {
+    const previous=select.value;
+    cohorts=fictionSubgenreCurves(works,asOf,Number(period.value),basis);
+    select.innerHTML=cohorts.map(item=>`<option value="${esc(item.key)}">${esc(item.series.label)}</option>`).join('');
+    if(cohorts.some(item=>item.key===previous))select.value=previous;
+    select.closest('label').hidden=cohorts.length<2;
+    paint();
+  }
+  select.addEventListener('change',paint);
+  period.addEventListener('change',()=>{onPeriod(Number(period.value));recalculate();});
+  recalculate();
 }

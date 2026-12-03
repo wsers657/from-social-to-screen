@@ -116,11 +116,13 @@ restent dans leurs unités respectives.
   YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
   Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
   Les autres sources affichent leurs observations et leur provenance à côté.
-- **Tendances** (`#fictions`) : accueil par cartes de genres, puis grille
-  d’œuvres et fiche dédiée. 72 œuvres, 9 genres, 62 sous-genres, 40 historiques
-  d’attention et 6 744 relevés quotidiens Wikimedia. 20 fiches avec compteurs
-  publics, dont 12 WEBTOON et 8 Royal Road. Les courbes et liens Google Trends
-  sont dans les fiches. Le graphique tiers a renvoyé HTTP 429 au dernier test.
+- **Tendances** (`#tendances`) : accueil commun par types. Jeux vidéo,
+  Animation jeunesse, Animé, Émission, Série et Talent ouvrent les catégories
+  existantes du Radar. **Fiction** (`#fictions`) est le périmètre d’étude
+  approfondi. Ses 62 sous-genres sont visibles par genre. Chaque sous-genre
+  ouvre d’abord son ajustement exponentiel et sa couverture, puis les œuvres.
+  72 œuvres, 40 historiques d’attention et 6 744 relevés quotidiens Wikimedia.
+  20 fiches avec compteurs publics, dont 12 WEBTOON et 8 Royal Road.
 - **Radar** (`#radar`) : À la une, 26 sujets de départ, ajouts privés et export.
   **Ma veille** (`#saved`) conserve les analyses du compte. Le menu Compte
   contient Connexions et Comment lire ces chiffres ?.
@@ -2047,3 +2049,32 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   Captures locales `output/tendances-avant-1440.png`,
   `output/tendances-apres-1440.png`, `output/tendances-avant-390.png` et
   `output/tendances-apres-390.png`.
+
+
+### 04/12/2026 — Types de sujets et analyse des sous-genres de fiction
+
+- **Fichiers** accueil, navigation, Radar, fiche Gipsy, graphiques et modèle
+  des fictions, palette et tests Gipsy. Le blanc, le marron et le noir de
+  la palette Mediawan précédente sont rétablis. L’accueil montre d’abord
+  Jeux vidéo et les autres types du relevé existant. Les liens de catégorie
+  sélectionnent la bonne liste du Radar.
+- **Fiction** les 62 sous-genres sont regroupés sous leurs 9 genres. Le lien
+  d’un sous-genre affiche sa courbe exponentielle en premier, une période
+  de 4 à 24 semaines, le taux, le R², les valeurs et la liste des œuvres
+  comptées. Les fiches d’œuvres suivent. Le lien du sous-genre est partageable.
+- **Calcul** une série de groupe additionne chaque semaine les mesures
+  du même ensemble d’œuvres sur des semaines complètes. Les mesures
+  de lecture et les consultations Wikipédia restent sur des séries
+  séparées. La couverture change selon les dates et la disponibilité des
+  relevés. Un groupe peut s’appuyer sur une œuvre et le signale. Sans
+  période exploitable l’interface explique le manque et ouvre quand même
+  les fiches. Aucun historique artificiel.
+- **Vérification** dans Edge à 1 440 et 390 px, les sept types sont visibles.
+  Jeux vidéo ouvre les quatre sujets filtrés dont GTA 6. Fiction rend
+  les 62 cartes. Sur « Aventure spatiale », la courbe à quatre semaines
+  utilise 3 des 5 œuvres, puis le passage à douze semaines recalcule la
+  cohorte et la courbe. Le sous-genre « Enquête surnaturelle » indique
+  l’absence de série exploitable, et la fiche Purple Hyacinth s’ouvre
+  avec ses preuves. Le test Gipsy vérifie la somme par semaine, les séries
+  distinctes et l’absence de courbe sans mesures. Aucun changement de schéma
+  ni déploiement Supabase pour ce lot.

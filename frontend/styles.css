@@ -1,26 +1,29 @@
-/* Palette du site · ardoise et cyan. */
+/* Palette Mediawan : graphite, blanc et beige doré. */
 :root {
   color-scheme:light dark;
-  --background:light-dark(#eff6f6,#10191c);
-  --surface:light-dark(#fcffff,#17272b);
-  --surface-2:light-dark(#dfeded,#20383f);
+  --mediawan-graphite:#1d1d1d;
+  --mediawan-white:#fdfdfd;
+  --mediawan-gold:#b8ad96;
+  --background:light-dark(#f6f4ef,#151413);
+  --surface:light-dark(var(--mediawan-white),var(--mediawan-graphite));
+  --surface-2:light-dark(#eeebe4,#2c2925);
   --radius-card:14px;
   --radius-pill:999px;
-  --text:light-dark(#142529,#effafb);
-  --muted:light-dark(#486166,#b3cbd0);
-  --field-line:light-dark(#627d83,#759399);
-  --line:light-dark(#ccdfe1,#365158);
-  --accent:light-dark(#08717b,#65d8e3);
-  --accent-text:light-dark(#075965,#9de9ed);
-  --selected:light-dark(#d4ebed,#264850);
-  --button:#08717b;
-  --button-hover:#07565e;
-  --button-text:#fcffff;
+  --text:light-dark(var(--mediawan-graphite),var(--mediawan-white));
+  --muted:light-dark(#57524a,#c6beb1);
+  --field-line:light-dark(#847760,#9b8c73);
+  --accent:light-dark(#8a754f,var(--mediawan-gold));
+  --accent-text:light-dark(#6f5b39,#d1c4a9);
+  --line:light-dark(#d5cbba,#484039);
+  --selected:light-dark(#e8e0d1,#3c352b);
+  --button:light-dark(var(--mediawan-graphite),var(--mediawan-gold));
+  --button-hover:light-dark(#35312b,#d1c4a9);
+  --button-text:light-dark(#eee4d0,var(--mediawan-graphite));
   --negative:light-dark(#a53844,#ffabae);
-  --c1:light-dark(#5b50a4,#c4bafb);
-  --c2:light-dark(#166a83,#78cfe5);
-  --c3:light-dark(#27724a,#8cd8ae);
-  --chart-fit:var(--accent);
+  --c1:light-dark(#2444cb,#aabaff);
+  --c2:light-dark(#a44023,#ffad91);
+  --c3:light-dark(#007456,#79d5b9);
+  --chart-fit:light-dark(#8a754f,var(--mediawan-gold));
   --heading-font: "Schibsted Grotesk", "DM Sans", Arial, sans-serif;
   --body-font:"DM Sans",Arial,sans-serif;
 }
@@ -47,6 +50,12 @@ h3 { font-size:15px; font-weight:600; }
 .skip-link:focus { top:12px; }
 /* Navigation : accueil à gauche, veille centrée, compte à droite. */
 .topbar {
+  --surface:var(--mediawan-graphite);
+  --surface-2:#2c2925;
+  --text:var(--mediawan-white);
+  --muted:var(--mediawan-gold);
+  --accent:var(--mediawan-gold);
+  --accent-text:#e7dac0;
   min-height:76px; padding:16px 36px; display:grid; grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr); align-items:center; gap:12px; background:var(--surface);
 }
 .brand,.top-navigation a { display:inline-flex; align-items:center; gap:10px; min-height:44px; width:fit-content; color:var(--text); text-decoration:none; }
@@ -449,4 +458,24 @@ details[open] > summary::before { content:"−"; }
   .fiction-toolbar { grid-template-columns: minmax(0,1fr) max-content; }
   .fiction-toolbar > label:first-child { grid-column:1/-1; }
   #fiction-detail-content { padding:0 14px 16px; }
+}
+
+
+#view-tendances > .page-heading { padding-bottom: 12px; }
+.type-card { text-decoration: none; }
+.type-card:visited { color: var(--text); }
+.type-card--fiction { background: var(--selected); }
+.fiction-subgenre-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr)); gap:8px; }
+.fiction-subgenre-card { min-height:94px; padding:12px; }
+.fiction-subgenre-card strong { font-size:15px; }
+.fiction-subgenre-genre { margin-top:18px; }
+.fiction-subgenre-genre > h3 { margin-bottom:8px; }
+.fiction-subgenre-analysis { margin-block:12px 22px; background:var(--surface); }
+.fiction-subgenre-analysis .chart-line { max-height:295px; }
+.fiction-subgenre-analysis .gipsy-measures { margin-top:8px; }
+.fiction-subgenre-analysis h3 { margin-bottom:5px; }
+.fiction-subgenre-analysis .fiction-flows { margin-top:7px; }
+@media(max-width:620px) {
+  .fiction-subgenre-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .fiction-subgenre-card .fiction-card-heading { gap:3px; }
 }

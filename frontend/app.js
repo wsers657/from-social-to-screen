@@ -1,8 +1,8 @@
 // Navigation ; l’authentification est isolée dans account.js.
 import { initializeAccount } from "./account.js";
 import { initializeRadar } from "./radar.js";
-const labels = { fictions: 'Tendances', radar: 'Radar', saved: 'Ma veille', connections: 'Connexions', account: 'Compte' };
-const aliases = { home: 'fictions', sources: 'connections' };
+const labels = { tendances: 'Tendances', fictions: 'Fiction', radar: 'Radar', saved: 'Ma veille', connections: 'Connexions', account: 'Compte' };
+const aliases = { home: 'tendances', sources: 'connections' };
 const accountMenu = document.getElementById('account-menu');
 const accountTrigger = document.getElementById('header-account');
 const main = document.getElementById('main-content');
@@ -13,13 +13,14 @@ function navigate(focus = false) {
   const hash = location.hash.slice(1);
   // Le lien d'évitement déplace le focus sans quitter la vue courante.
   if (hash === 'main-content') return;
-  const requested = aliases[hash] || (Object.hasOwn(labels, hash) ? hash : 'fictions');
-  const view = requested === 'connections' && !canManageConnections ? 'fictions' : requested;
+  const route=hash.split('/')[0];
+  const requested = aliases[route] || (Object.hasOwn(labels, route) ? route : 'tendances');
+  const view = requested === 'connections' && !canManageConnections ? 'tendances' : requested;
   // Garder le lien direct pendant la vérification du compte.
-  if (hash !== view && requested !== 'connections') history.replaceState(null, '', `#${view}`);
+  if (route !== view && requested !== 'connections') history.replaceState(null, '', `#${view}`);
   document.querySelectorAll('.view').forEach(section => { section.hidden = section.id !== `view-${view}`; });
   document.querySelectorAll('[data-view]').forEach(link => {
-    if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
+    if (link.dataset.view === view || view === 'fictions' && link.dataset.view === 'tendances') link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
   document.title = `${labels[view]} · From Social to Screen`;
@@ -33,7 +34,7 @@ document.addEventListener('connectionsaccess', event => {
   canManageConnections = event.detail === true;
   connectionsLink.hidden = !canManageConnections;
   if (!canManageConnections && !document.getElementById('view-connections').hidden && location.hash === '#main-content') {
-    history.replaceState(null, '', '#fictions');
+    history.replaceState(null, '', '#tendances');
     navigate();
   } else if (location.hash === '#connections' || location.hash === '#sources') navigate();
 });
