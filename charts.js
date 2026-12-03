@@ -2,21 +2,22 @@
 import { date,DAY,pointsOf,timestamp,SOURCES } from './model.js';
 import { esc,fmt,table } from './ui.js';
 const colors={google_trends:'var(--c1)',wikipedia:'var(--c2)',youtube:'var(--c3)'};
-export function chartMarkup(series,models,{days=365,normalized=false,showFit=false,asOf}={}) {
+export function chartMarkup(series,models,{days=365,normalized=false,showFit=false,asOf,displayBaseline=false}={}) {
   const end=timestamp(asOf),start=end-(days-1)*DAY;
   const lines=[];
   for(const item of series) {
-    const all=pointsOf(item,asOf),mean=all.length?all.reduce((sum,p)=>sum+p[1],0)/all.length:0;
-    const points=all.filter(p=>timestamp(p[0])>=start);
+    const all=pointsOf(item,asOf),points=all.filter(p=>timestamp(p[0])>=start);
+    const baseline=displayBaseline?points:all,mean=baseline.length?baseline.reduce((sum,p)=>sum+p[1],0)/baseline.length:0;
     if(!points.length)continue;
     if(normalized&&mean<=0)continue;
     const scale=normalized?100/mean:1;
-    lines.push({source:item.source,name:SOURCES[item.source],color:colors[item.source],points:points.map(([d,v])=>[d,v*scale]),dashed:false,step:item.cadence==='weekly'?7:1});
+    const name=item.label||SOURCES[item.source],color=item.color||colors[item.source]||'var(--accent)';
+    lines.push({source:item.source,name,color,points:points.map(([d,v])=>[d,v*scale]),dashed:false,step:item.cadence==='weekly'?7:1});
     const model=models.find(m=>m.source===item.source);
     // Wikipédia est ajusté sur des sommes de sept jours : ramener cette courbe
     // en moyenne quotidienne pour la comparer aux observations quotidiennes.
     const modelScale=scale/(item.source==='wikipedia'?7:1);
-    if(showFit&&model?.valid)lines.push({source:item.source,name:SOURCES[item.source]+' · ajustement',color:colors[item.source],points:model.fitted.filter(([d])=>timestamp(d)>=start).map(([d,v])=>[d,v*modelScale]),dashed:true,step:item.source==='wikipedia'||item.cadence==='weekly'?7:1});
+    if(showFit&&model?.valid)lines.push({source:item.source,name:name+' · ajustement',color,points:model.fitted.filter(([d])=>timestamp(d)>=start).map(([d,v])=>[d,v*modelScale]),dashed:true,step:item.source==='wikipedia'||item.cadence==='weekly'?7:1});
   }
   const all=lines.flatMap(l=>l.points);
   if(!all.length)return '<div class="empty"><p>Aucune mesure disponible dans cette période.</p></div>';
@@ -35,10 +36,10 @@ export function chartMarkup(series,models,{days=365,normalized=false,showFit=fal
   }
   const hasFit=lines.some(line=>line.dashed&&line.points.length);
   const wikiFit=lines.some(line=>line.source==='wikipedia'&&line.dashed&&line.points.length);
-  return `<div class="chart-legend">${lines.filter(l=>!l.dashed).map(l=>`<span><i class="legend-${l.source}"></i>${esc(l.name)}</span>`).join('')}${hasFit?'<span>Pointillé · ajustement calculé</span>':''}</div><svg class="chart-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution des mesures du ${esc(date(xMin))} au ${esc(date(xMax))}. Les valeurs exactes sont dans le tableau.">${graphic}</svg><p class="muted small">${normalized?'Base 100 = moyenne disponible de chaque série ; ces indices ne sont pas additionnés.':'Valeurs brutes de la source sélectionnée.'} ${wikiFit?' Ajustement Wikipédia : total hebdomadaire divisé par sept, exprimé en moyenne quotidienne.':''}</p>`;
+  return `<div class="chart-legend">${lines.filter(l=>!l.dashed).map(l=>`<span><i class="legend-${esc(l.source)}" style="background:${esc(l.color)}"></i>${esc(l.name)}</span>`).join('')}${hasFit?'<span>Pointillé · ajustement calculé</span>':''}</div><svg class="chart-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution des mesures du ${esc(date(xMin))} au ${esc(date(xMax))}. Les valeurs exactes sont dans le tableau.">${graphic}</svg><p class="muted small">${normalized?'Base 100 = moyenne disponible de chaque série ; ces indices ne sont pas additionnés.':'Valeurs brutes de la source sélectionnée.'} ${wikiFit?' Ajustement Wikipédia : total hebdomadaire divisé par sept, exprimé en moyenne quotidienne.':''}</p>`;
 }
 export function observationTable(series,days,asOf) {
   const cutoff=timestamp(asOf)-(days-1)*DAY;
-  const rows=series.flatMap(s=>pointsOf(s,asOf).filter(([d])=>timestamp(d)>=cutoff).map(([d,v])=>({day:d,source:s.source,value:v,unit:s.unit}))).sort((a,b)=>b.day.localeCompare(a.day)||a.source.localeCompare(b.source));
-  return table(['Date','Source','Mesure','Unité'],rows.slice(0,200).map(r=>`<tr><td>${esc(r.day)}</td><td>${esc(SOURCES[r.source])}</td><td class="numeric">${fmt(r.value)}</td><td>${esc(r.unit)}</td></tr>`),'Valeurs exactes des observations ; 200 dernières lignes, export intégral disponible');
+  const rows=series.flatMap(s=>pointsOf(s,asOf).filter(([d])=>timestamp(d)>=cutoff).map(([d,v])=>({day:d,source:s.source,label:s.label,value:v,unit:s.unit}))).sort((a,b)=>b.day.localeCompare(a.day)||a.source.localeCompare(b.source));
+  return table(['Date','Source','Mesure','Unité'],rows.slice(0,200).map(r=>`<tr><td>${esc(r.day)}</td><td>${esc(r.label||SOURCES[r.source])}</td><td class="numeric">${fmt(r.value)}</td><td>${esc(r.unit)}</td></tr>`),'Valeurs exactes des observations ; 200 dernières lignes, export intégral disponible');
 }
