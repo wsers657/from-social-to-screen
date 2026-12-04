@@ -23,7 +23,7 @@ const assert=require('node:assert/strict');
   const calls={wiki:0,resolve:0,yt:0,oriane:0};
   const twitchCalls={token:0,categories:0,streams:0,channels:0};
   let deepSeekCalls=0,invalidVerdict=false;
-  let orianeDown=false,patchConflict=false;
+  let orianeDown=false,patchConflict=false,trendsConfigured=false,trendsCalls=0,trendsRecord;
   const readSpace=id=>spaces.get(id)||{state:{saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}},revision:0,updated_at:null};
   const json=Response.json;
   global.fetch=async (target,options={})=>{
@@ -44,13 +44,32 @@ const assert=require('node:assert/strict');
       }];
       return json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({retenus})}}]});
     }
+    if(url.hostname==='www.searchapi.io') {
+      trendsCalls++;
+      assert.equal(token,'Bearer provider-key-for-local-test');
+      const term=url.searchParams.get('q');
+      assert.equal(term,'GTA 6');
+      const [start,end]=url.searchParams.get('time').split(' ');
+      assert.equal(url.searchParams.get('geo'),'FR');
+      const observation=(day,value)=>({timestamp:String(Date.parse(day+'T00:00:00Z')/1000),
+        values:[{query:term,extracted_value:value}]});
+      return json({interest_over_time:{timeline_data:[observation(start,10),observation(end,70)]}});
+    }
     if(url.origin===service) {
       if(path==='/auth/v1/user')return json({id});
       if(path==='/rest/v1/fsts_radar_workspace')return json([readSpace(id)]);
       if(path.endsWith('/fsts_radar_admin_id'))return json(owner);
       if(path.endsWith('/fsts_radar_team_status'))return json({});
       if(path.endsWith('/fsts_radar_reserve'))return json(true);
-      if(path.endsWith('/fsts_radar_credentials'))return json({encrypted:body.p_provider==='twitch'?twitchEncrypted:encrypted});
+      if(path.endsWith('/fsts_radar_credentials')) {
+        if(body.p_provider==='searchapi'&&!trendsConfigured)return json(null);
+        return json({encrypted:body.p_provider==='twitch'?twitchEncrypted:encrypted});
+      }
+      if(path.endsWith('/fsts_trends_history_cache')) {
+        assert.equal(body.p_scope,owner);
+        if(body.p_action==='claim')return json(trendsRecord?{status:'cached',data:trendsRecord}:{status:'collect',lease:'test-lease'});
+        if(body.p_action==='save') {trendsRecord=body.p_payload;return json({status:'collected',data:trendsRecord});}
+      }
       if(path.endsWith('/fsts_radar_patch')) {
         const row=structuredClone(readSpace(id));
         if(patchConflict) {
@@ -133,6 +152,22 @@ const assert=require('node:assert/strict');
     method:query?'POST':'GET',headers:{Origin:'https://wsers657.github.io','Content-Type':'application/json',...(authorization?{Authorization:'Bearer '+authorization}:{})},
     body:query?JSON.stringify({query,refresh,evaluate}):undefined
   }));
+  const historyRequest=(payload,authorization='a'.repeat(48))=>handle(new Request(service+'/functions/v1/radar/trends-history',{
+    method:'POST',headers:{Origin:'https://wsers657.github.io','Content-Type':'application/json',...(authorization?{Authorization:'Bearer '+authorization}:{})},
+    body:JSON.stringify(payload)
+  }));
+  const historyOptions={query:'gta6',weeks:4,geo:'FR'};
+  assert.equal((await historyRequest(historyOptions,'')).status,401);
+  assert.equal(await (await historyRequest(historyOptions)).json().then(result=>result.status),'not-configured');
+  assert.equal((await historyRequest({...historyOptions,weeks:5})).status,400);
+  trendsConfigured=true;
+  const measured=await (await historyRequest(historyOptions)).json();
+  assert.equal(measured.status,'collected');
+  assert.deepEqual(measured.data.series[0].points.map(([,n])=>n),[10,70]);
+  const shared=await (await historyRequest({...historyOptions,query:'GTA VI'},'b'.repeat(48))).json();
+  assert.deepEqual(shared.data,measured.data);
+  assert.equal(shared.status,'cached');
+  assert.equal(trendsCalls,1);
   assert.equal((await request('gta6',false,'')).status,401);
   const first=await (await request('gta6')).json();
   assert.equal(first.query,'GTA 6');

@@ -1,5 +1,5 @@
 // Graphique SVG : mesures et ajustement distincts, mêmes données disponibles en tableau.
-import { date,DAY,pointsOf,timestamp,SOURCES } from './model.js';
+import { date,DAY,pointsOf,timestamp,displaySourceName as sourceName} from './model.js';
 import { esc,fmt,table } from './ui.js';
 const colors={google_trends:'var(--c1)',wikipedia:'var(--c2)',youtube:'var(--c3)'};
 export function chartMarkup(series,models,{days=365,normalized=false,showFit=false,asOf,displayBaseline=false}={}) {
@@ -11,7 +11,7 @@ export function chartMarkup(series,models,{days=365,normalized=false,showFit=fal
     if(!points.length)continue;
     if(normalized&&mean<=0)continue;
     const scale=normalized?100/mean:1;
-    const name=item.label||SOURCES[item.source],color=item.color||colors[item.source]||'var(--accent)';
+    const name=item.label||sourceName(item.source),color=item.color||colors[item.source]||'var(--accent)';
     lines.push({source:item.source,name,color,points:points.map(([d,v])=>[d,v*scale]),dashed:false,step:item.cadence==='weekly'?7:1});
     const model=models.find(m=>m.source===item.source);
     // Wikipédia est ajusté sur des sommes de sept jours : ramener cette courbe
@@ -36,10 +36,10 @@ export function chartMarkup(series,models,{days=365,normalized=false,showFit=fal
   }
   const hasFit=lines.some(line=>line.dashed&&line.points.length);
   const wikiFit=lines.some(line=>line.source==='wikipedia'&&line.dashed&&line.points.length);
-  return `<div class="chart-legend">${lines.filter(l=>!l.dashed).map(l=>`<span><i class="legend-${esc(l.source)}" style="background:${esc(l.color)}"></i>${esc(l.name)}</span>`).join('')}${hasFit?'<span>Pointillé · ajustement calculé</span>':''}</div><svg class="chart-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution des mesures du ${esc(date(xMin))} au ${esc(date(xMax))}. Les valeurs exactes sont dans le tableau.">${graphic}</svg><p class="muted small">${normalized?'Base 100 = moyenne disponible de chaque série ; ces indices ne sont pas additionnés.':'Valeurs brutes de la source sélectionnée.'} ${wikiFit?' Ajustement Wikipédia : total hebdomadaire divisé par sept, exprimé en moyenne quotidienne.':''}</p>`;
+  return `<div class="chart-legend">${lines.filter(l=>!l.dashed).map(l=>`<span><i class="legend-${esc(l.source)}" style="background:${esc(l.color)}"></i>${esc(l.name)}</span>`).join('')}${hasFit?'<span>Pointillé · ajustement calculé</span>':''}</div><svg class="chart-line" viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution des mesures du ${esc(date(xMin))} au ${esc(date(xMax))}. Les valeurs exactes sont dans le tableau.">${graphic}</svg><p class="muted small">${normalized?'Base 100 = moyenne disponible de chaque série ; ces indices ne sont pas additionnés.':'Valeurs brutes de la source sélectionnée.'} ${wikiFit?' L’ajustement des consultations affiche le total hebdomadaire divisé par sept pour obtenir une moyenne quotidienne.':''}</p>`;
 }
 export function observationTable(series,days,asOf) {
   const cutoff=timestamp(asOf)-(days-1)*DAY;
   const rows=series.flatMap(s=>pointsOf(s,asOf).filter(([d])=>timestamp(d)>=cutoff).map(([d,v])=>({day:d,source:s.source,label:s.label,value:v,unit:s.unit}))).sort((a,b)=>b.day.localeCompare(a.day)||a.source.localeCompare(b.source));
-  return table(['Date','Source','Mesure','Unité'],rows.slice(0,200).map(r=>`<tr><td>${esc(r.day)}</td><td>${esc(r.label||SOURCES[r.source])}</td><td class="numeric">${fmt(r.value)}</td><td>${esc(r.unit)}</td></tr>`),'Valeurs exactes des observations ; 200 dernières lignes, export intégral disponible');
+  return table(['Date','Source','Mesure','Unité'],rows.slice(0,200).map(r=>`<tr><td>${esc(r.day)}</td><td>${esc(r.label||sourceName(r.source))}</td><td class="numeric">${fmt(r.value)}</td><td>${esc(r.unit)}</td></tr>`),'Valeurs exactes des observations ; 200 dernières lignes, export intégral disponible');
 }

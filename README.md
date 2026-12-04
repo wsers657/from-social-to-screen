@@ -114,8 +114,9 @@ restent dans leurs unités respectives.
   jour/semaine/mois/année, mesures exactes, liens sources et exports.
 - **Recherche croisée** : un sujet déclenche la consultation de Wikipédia,
   YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
-  Les notes du Radar portent sur les fenêtres Wikipédia de 4, 6 et 8 semaines.
-  Les autres sources affichent leurs observations et leur provenance à côté.
+  Les notes du Radar portent sur les consultations de pages, sur 4, 6 ou 8 semaines.
+  Les résultats affichent les unités et conservent les liens vers les relevés. Google Trends
+  figure à part, avec l’historique SearchAPI lorsque la clé est activée.
 - **Tendances** (`#tendances`) : accueil commun par types. Jeux vidéo,
   Animation jeunesse, Animé, Émission, Série et Talent ouvrent les catégories
   existantes du Radar. **Récits en ligne** (`#fictions`) est le périmètre d’étude
@@ -159,7 +160,7 @@ restent dans leurs unités respectives.
   du relevé. L’administrateur saisit le Client ID et le Client Secret dans
   Connexions. Ces identifiants sont chiffrés côté serveur.
 - **Google Trends** : le flux public reste celui des recherches du moment en France.
-  L’historique chiffré des œuvres utilise SearchAPI dès qu’un administrateur
+  L’historique chiffré des œuvres et des sujets du Radar utilise SearchAPI dès qu’un administrateur
   enregistre sa clé dans **Compte → Connexions → Google Trends · SearchAPI**.
   Le cadre Google public, sujet à des réponses HTTP 429, se charge à la demande.
   Les indices de 0 à 100 sont relatifs à la recherche et distincts du score exponentiel.
@@ -2108,3 +2109,10 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - `frontend/fiction-charts.js` : après connexion, la fiche demande l’historique à l’ouverture. Un bouton applique les changements de période, de zone ou de type de recherche et compare deux termes dans la même requête. La courbe et le tableau gardent les indices sur 100 ; les valeurs indiquées « < 1 » laissent un trou. Il n’y a pas d’interpolation sur les périodes sans mesure. L’intégration publique reste disponible à la demande.
 - `tests/test_gipsy.js` vérifie le contrat d’appel, les valeurs zéro ou inférieures à un, les périodes et le 429 avec réponses simulées de test. L’environnement et le projet consultés ne contiennent aucune clé SearchAPI ; les indices réels de ce fournisseur restent à vérifier après saisie.
 - Migration Supabase appliquée et fonction Radar v24 déployée. Le test SQL transactionnel a vérifié la réservation, le refus d’un appel concurrent, la réutilisation et les droits de la fonction ; aucune donnée de test conservée. Dans Edge à 1 440 et 390 px, les courbes et la comparaison de deux termes ont été vérifiées avec des réponses de test isolées. L’absence de clé a été vérifiée sur l’API déployée depuis un compte membre, puis le compte de contrôle a été déconnecté.
+
+### 04/12/2026 — Résultats par mesure et recherche Google Trends dans le Radar
+
+- Cartes, filtres, fiches et recherche croisée montrent les consultations de pages et leurs unités. Les liens de preuve, la méthode, les exports et les clés de source restent traçables. Pas de changement de calcul.
+- `frontend/google-trends.js` partage le rendu des indices avec les fiches et la recherche croisée. L’onglet Google Trends accepte un sujet libre, avec une fenêtre de 4 à 24 semaines, puis affiche la série dans le site. La recherche croisée utilise quatre semaines en France. `backend/edge/radar.js` valide le sujet et emploie le cache SearchAPI existant. Les recherches actuelles du flux Google restent consultables sans clé.
+- `tests/test_cross_search.js` contrôle le sujet canonique, les périodes rejetées, l’authentification, les points retournés et la réutilisation entre membres sur une réponse SearchAPI simulée. Contrôle amont réel : RSS Google Trends HTTP 200, SearchAPI HTTP 401 sans clé. Le raccordement du compte SearchAPI attend toujours sa clé.
+- Radar Edge v25. Vérifié dans le navigateur à 1 440 et 390 px : filtrage des recherches réelles du flux Google, demande d’historique sans clé avec message d’activation, courbe historique avec réponse de test, fiche d’œuvre avec mesures et libellés neutres. La clé SearchAPI reste absente de la configuration partagée.

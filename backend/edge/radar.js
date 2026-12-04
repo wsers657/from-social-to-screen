@@ -442,16 +442,22 @@ function trendsRange(weeks) {
   const today=Date.now();
   return {start:date(today-weeks*7*DAY),end:date(today-DAY)};
 }
-async function workTrends(current,body) {
-  const work=findAdaptationWork(text(body.workId,350),current.state.discovery);
-  if(!work)throw new RadarError('Œuvre introuvable.',404);
+async function trendsHistory(current,body) {
+  let title;
+  if(body.workId!==undefined) {
+    const work=findAdaptationWork(text(body.workId,350),current.state.discovery);
+    if(!work)throw new RadarError('Œuvre introuvable.',404);
+    const name=work.title.replaceAll(',',' ').trim();
+    title=name.includes(' ')?name:'"'+name+'" '+work.author;
+  } else {
+    title=searchTopic(body.query,current.state).query;
+  }
+  title=text(title.replaceAll(',',' '),100);
   const {weeks,geo='',property=''}=body;
   if(![4,6,8,12,24].includes(weeks)||!['','FR','US'].includes(geo)||!['','youtube'].includes(property))throw new RadarError('Période, zone ou type de recherche invalide.');
   const scope=await providerScope();
   if(!scope||!(await credential(scope,'searchapi'))?.encrypted)return {status:'not-configured'};
   const key=await readKey(scope,'searchapi');
-  const term=text(work.title.replaceAll(',',' '),100);
-  const title=term.includes(' ')?term:'"'+term+'" '+text(work.author.replaceAll(',',' '),90);
   const compare=text(body.compare,80).replace(/[\r\n,]+/g,' ').replace(/\s+/g,' ').trim();
   const terms=[title];
   if(compare&&clean(compare)!==clean(title))terms.push(compare);
@@ -630,7 +636,7 @@ export async function handle(request) {
     if(action==='gipsy-tags')return respond(await updateFictionTags(owner,body));
     const current=await workspace(owner);
     if(action==='gipsy')return respond(await runGipsy(owner,current,body));
-    if(action==='trends-history')return respond(await workTrends(current,body));
+    if(action==='trends-history')return respond(await trendsHistory(current,body));
     if(action==='gipsy-signals')return respond(await workSignals(owner,current,body));
     if(action==='gipsy-adaptation')return respond(await runAdaptation(owner,current,body));
     if(action==='youtube-search')return respond(await runYouTubeSearch(owner,current.state,body));

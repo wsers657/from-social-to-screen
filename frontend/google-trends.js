@@ -1,5 +1,7 @@
-import {$,esc,fmt,link,plural} from './ui.js';
-import {clean} from './model.js';
+import {$,dayLabel,esc,fmt,link,plural} from './ui.js';
+import {DAY,clean,timestamp} from './model.js';
+import {chartMarkup,observationTable} from './charts.js';
+import {currentUser,radarRequest} from './account.js';
 
 const trendsNamespace='https://trends.google.com/trending/rss';
 const formatDate=new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'});
@@ -39,10 +41,64 @@ export async function loadPublicTrends(force=false) {
   return feedRequest;
 }
 
+export function trendsHistoryView(result) {
+  if(result.status==='not-configured')return {message:'L’historique Google Trends attend l’activation de SearchAPI par un administrateur.'};
+  if(result.status==='running'&&!result.data)return {message:'Cette collecte est déjà en cours. Réessayez dans quelques instants.'};
+  if(!result.data)return {message:result.message||'Historique Google Trends indisponible.'};
+  const {start,end,belowOne}=result.data;
+  const colors=['var(--c1)','var(--c3)'];
+  const series=result.data.series.filter(item=>item.points.length).map((item,index)=>({
+    ...item,source:'trends-history-'+index,unit:'Indice Google Trends sur 100',
+    cadence:item.points.length>1&&item.points.slice(1).every(([day],i)=>timestamp(day)-timestamp(item.points[i][0])>=7*DAY)?'weekly':'daily',
+    color:colors[index%colors.length]
+  }));
+  const shown=['cached','stale','running'].includes(result.status)?' · relevé conservé':'';
+  const warning=result.message?' '+result.message:'';
+  if(!series.some(item=>item.points.length>=2))return {message:'Trop peu de points Google Trends pour tracer une courbe sur la période choisie.'+warning};
+  const days=Math.round((timestamp(end)-timestamp(start))/DAY)+1;
+  const chart=chartMarkup(series,[],{asOf:end,days})+`<details class="gipsy-measures"><summary>Consulter les valeurs Google Trends</summary>
+      <div class="table-scroll">${observationTable(series,days,end)}</div></details>`;
+  const quality=belowOne?' Les valeurs « < 1 » restent absentes de la courbe.':'';
+  return {chart,message:`Google Trends via SearchAPI · ${dayLabel(start)} – ${dayLabel(end)}${shown}.${quality}${warning}`};
+}
+
 export function initializeGoogleTrends() {
   const query=$('trends-query'),explore=$('trends-explore'),refresh=$('refresh-trends');
   const status=$('trends-status'),results=$('trends-results');
-  let items=[],loadedAt=0,error='';
+  const historyForm=$('trends-history-form'),historyButton=$('trends-history-submit'),historyStatus=$('trends-history-status');
+  const historyChart=$('trends-history-result');
+  let items=[],loadedAt=0,error='',request=0,previous='';
+  function resetHistory() {
+    request++;
+    previous='';
+    historyButton.textContent='Afficher l’historique';
+    historyButton.disabled=false;
+    historyChart.replaceChildren();
+    historyStatus.textContent='';
+  }
+  historyForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!currentUser) {
+      historyStatus.textContent='Connectez-vous pour charger l’historique Google Trends.';
+      return;
+    }
+    const term=query.value.trim(),weeks=Number($('trends-history-weeks').value);
+    const signature=JSON.stringify([term,weeks]),version=++request;
+    historyButton.disabled=true;
+    historyStatus.textContent='Recherche de l’historique Google Trends…';
+    try {
+      const result=await radarRequest('trends-history',{query:term,weeks,geo:'FR',refresh:signature===previous});
+      if(version!==request)return;
+      const view=trendsHistoryView(result);
+      historyStatus.textContent=view.message;
+      historyChart.innerHTML=view.chart||'';
+      if(result.data){previous=signature;historyButton.textContent='Actualiser l’historique';}
+    } catch (error) {
+      if(version===request)historyStatus.textContent=error.message;
+    } finally {if(version===request)historyButton.disabled=false;}
+  });
+  document.addEventListener('accountchange',resetHistory);
+  $('trends-history-weeks').addEventListener('change',resetHistory);
 
   function render() {
     const term=query.value.trim(),filter=clean(term);
@@ -74,7 +130,7 @@ export function initializeGoogleTrends() {
     }
   }
 
-  query.addEventListener('input',render);
+  query.addEventListener('input',()=>{resetHistory();render();});
   refresh.addEventListener('click',()=>load(true));
   return {open:load};
 }

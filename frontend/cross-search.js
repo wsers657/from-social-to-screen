@@ -1,12 +1,13 @@
 import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,quality,pct,dayLabel,link,table,measureLabel,plural} from './ui.js';
 import {clean,date,modelSeries,momentumScore,topicKey} from './model.js';
-import {exploreURL,formatVolume,loadPublicTrends} from './google-trends.js';
+import {exploreURL,formatVolume,loadPublicTrends,trendsHistoryView} from './google-trends.js';
 
-function wikipediaCard(source) {
-  const {article,series,message}=source;
+function consultationCard(source) {
+  const {article,series,status}=source;
+  const message=status==='unavailable'?'La collecte des consultations est momentanément indisponible.':'';
   const reason=message?`<p class="muted small">${esc(message)}</p>`:'';
-  if(!series)return `<article><h3>Wikipédia</h3>${reason||'<p class="muted">Aucune page trouvée pour ce sujet.</p>'}</article>`;
+  if(!series)return `<article><h3>Consultations de pages</h3>${reason||'<p class="muted">Aucune page trouvée pour ce sujet.</p>'}</article>`;
   const asOf=date(Date.now());
   const models=[4,6,8].map(weeks=>({weeks,model:modelSeries(series,asOf,weeks)}));
   const rows=models.map(({weeks,model})=>{
@@ -16,9 +17,9 @@ function wikipediaCard(source) {
     return `<tr><td>${weeks} sem.${period?`<span class="cell-meta">${esc(period)}</span>`:''}</td><td>${model.valid?pct(model.rate):'—'}</td><td>${model.valid?quality(model.r2):'—'}</td><td>${note===null?'—':`<strong>${fmt(note)} pts</strong>`}${explanation?`<span class="cell-meta">${esc(explanation)}</span>`:''}</td></tr>`;
   });
   const page='https://fr.wikipedia.org/wiki/'+encodeURIComponent(article.replaceAll(' ','_'));
-  return `<article><h3>Wikipédia</h3><p class="muted small">Consultations de ${link(page,article)} · relevé du ${dayLabel(series.collected_at)}.</p>
-    ${reason}<div class="cross-model">${table(['Période','Variation / sem.','R²','Note Radar'],rows,'Notes par période pour les consultations Wikipédia')}</div>
-    <p class="muted small">Note du Radar. La hausse hebdomadaire positive, en %, est multipliée par le R² lorsque celui-ci atteint 0,50. ${link(series.source_url,'Relevés Wikimedia')}</p></article>`;
+  return `<article><h3>Consultations de pages</h3><p class="muted small">Consultations de ${link(page,article)} · relevé du ${dayLabel(series.collected_at)}.</p>
+    ${reason}<div class="cross-model">${table(['Période','Variation / sem.','R²','Note Radar'],rows,'Notes par période pour les consultations de pages')}</div>
+    <p class="muted small">Note du Radar. La hausse hebdomadaire positive, en %, est multipliée par le R² lorsque celui-ci atteint 0,50. ${link(series.source_url,'Détail des relevés')}</p></article>`;
 }
 
 function evidenceList(entries,summary,render) {
@@ -46,11 +47,12 @@ function orianeCard(source) {
     ${evidenceList(records,plural(records.length,'publication consultable','publications consultables'),record=>`${link(record.url,record.author||record.platform)} <span class="muted small">· ${esc(record.platform)} · ${dayLabel(record.published_at)}</span><p class="small">${esc(record.excerpt)}</p>`)}</article>`;
 }
 
-function googleCard(result,feed,submitted) {
+function googleCard(result,feed,submitted,history) {
+  const view=trendsHistoryView(history);
   const terms=[submitted,result.query,...result.aliases].map(clean).filter(Boolean);
   const matches=(feed?.items||[]).filter(item=>terms.some(term=>topicKey(item.title)===topicKey(term)||` ${clean(item.title)} `.includes(` ${term} `)));
   const status=!feed?'Flux du moment indisponible.':matches.length?'Recherches associées dans le flux public France.':'Aucune recherche correspondante dans le flux du moment en France.';
-  return `<article><h3>Google Trends</h3><p class="muted small">${status}</p>
+  return `<article><h3>Google Trends</h3><p class="muted small">${esc(view.message)}</p>${view.chart||''}<p class="muted small">${status}</p>
     ${evidenceList(matches,plural(matches.length,'recherche remontée','recherches remontées'),item=>`${link(exploreURL(item.title),item.title)} <span class="muted small">${esc(formatVolume(item.volume))}</span>`)}
     <p>${link(exploreURL(result.query),'Voir la courbe du sujet sur Google Trends')}</p></article>`;
 }
@@ -103,15 +105,17 @@ export function initializeCrossSearch({onStored,canEvaluate}) {
     setBusy(true);
     status.textContent=evaluate?'Recherche des contenus et évaluation pour Mediawan…':force?'Actualisation des sources…':'Recherche en cours et vérification des relevés enregistrés…';
     try {
-      const [result,feed]=await Promise.all([
+      const [result,feed,history]=await Promise.all([
         radarRequest('cross-search',{query:term,refresh:force,evaluate}),
-        evaluate?null:loadPublicTrends(force).catch(()=>null)
+        evaluate?null:loadPublicTrends(force).catch(()=>null),
+        evaluate?null:radarRequest('trends-history',{query:term,weeks:4,geo:'FR',refresh:force})
+          .catch(error=>({status:'unavailable',message:error.message}))
       ]);
       if(version!==generation)return;
       current=result.query;
       input.value=current;
       const content=evaluate?editorialCard(result.editorial||{status:'unavailable',message:'L’évaluation est indisponible sur ce serveur.'}):
-        wikipediaCard(result.wikipedia)+youtubeCard(result.youtube)+orianeCard(result.oriane)+twitchCard(result.twitch||{message:'Connecteur Twitch en cours de mise à jour.'},current)+googleCard(result,feed,term);
+        consultationCard(result.wikipedia)+youtubeCard(result.youtube)+orianeCard(result.oriane)+twitchCard(result.twitch||{message:'Connecteur Twitch en cours de mise à jour.'},current)+googleCard(result,feed,term,history);
       results.innerHTML=`<h3>${esc(current)}</h3>${content}`;
       results.hidden=false;
       status.textContent=result.saveError?'Résultats disponibles. '+result.saveError:result.saved?'Recherche conservée dans votre compte.':'Signaux et relevés disponibles par source.';

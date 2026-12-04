@@ -144,7 +144,7 @@ export function fictionCurves(work,asOf,weeks) {
   });
   if(work.series?.source==='wikipedia') {
     const source='wiki-attention', model=modelSeries(work.series,asOf,weeks);
-    curves.push({series:{source,groupKey:'wikimedia|en|pageviews',basis:'wikipedia',label:'Wikipédia · attention',unit:'Consultations par semaine',cadence:'weekly',
+    curves.push({series:{source,groupKey:'wikimedia|en|pageviews',basis:'wikipedia',label:'Attention · consultations de pages',unit:'Consultations par semaine',cadence:'weekly',
       url:work.series.url,points:weekly(pointsOf(work.series,asOf),asOf)},
       model:model.valid?{source,valid:true,fitted:model.fitted}:null,analysis:model.valid&&!model.stale?measure(model.window,'views'):null,
       missing:model.stale?'Dernière semaine complète trop ancienne pour noter la tendance.':model.reason});

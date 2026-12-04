@@ -9,6 +9,7 @@ const adaptationLabels={confirmed:'Adaptée',announced:'Adaptation annoncée',op
 const pageSize=12;
 const pluralWorks=total=>`${fmt(total)} œuvre${total===1?'':'s'}`;
 const dailyArchive=()=>document.querySelector('meta[name=radar-api]').content.replace(/\/$/,'')+'/gipsy-daily';
+const platformLabel=name=>name==='Wikimedia'?'Notice publique':name;
 const dateLabel=value=>value?dayLabel(value):'Date inconnue';
 
 function viewLabel(work) {
@@ -27,16 +28,16 @@ function renderCard(work) {
   const label=viewLabel(work),gain=work.chart?.gain,rank=work.chart?.rank;
   const signal=work.signal;
   const delta=Number.isFinite(gain)&&gain!==0?`${gain>0?'↑':'↓'} ${fmt(Math.abs(gain))} place${Math.abs(gain)===1?'':'s'}`:
-    signal?.direction==='up'||signal?.direction==='down'?`${pct(signal.model.rate)} / sem. · ${signal.basis==='wikipedia'?'Wikipédia':'audience'}`:'';
+    signal?.direction==='up'||signal?.direction==='down'?`${pct(signal.model.rate)} / sem. · ${signal.basis==='wikipedia'?'consultations':'audience'}`:'';
   const down=Number.isFinite(gain)&&gain!==0?gain<0:signal?.direction==='down';
   const missing=signal?.direction==='missing';
   return `<button class="fiction-card" type="button" data-work="${esc(adaptationWorkId(work))}">
     <span class="fiction-card-heading"><strong>${esc(work.title)}</strong>${missing?'<span class="fiction-missing" title="Série temporelle insuffisante"><span class="sr-only">Série temporelle insuffisante</span></span>':''}<span aria-hidden="true">↗</span></span>
-    <span class="muted small">${esc(work.author)} · ${esc(fictionPlatform(work))}</span>
+    <span class="muted small">${esc(work.author)} · ${esc(platformLabel(fictionPlatform(work)))}</span>
     <span class="fiction-card-figures">${label?`<span><strong>${esc(label)}</strong> vues</span>`:'<span class="muted small">—</span>'}
       ${delta?`<span class="${down?'fiction-down':'fiction-up'}">${esc(delta)}</span>`:rank?`<span class="muted small">n° ${fmt(rank)}</span>`:''}</span>
     <span class="fiction-chips"><span class="fiction-label">${esc(work.genre)}</span><span class="fiction-label">${esc(work.subgenre)}</span></span>
-    ${signal?.score?`<span class="muted small">Score exponentiel ${fmt(signal.score.value)} pt · ${signal.basis==='wikipedia'?'Wikipédia':'lecture'}</span>`:''}
+    ${signal?.score?`<span class="muted small">Score exponentiel ${fmt(signal.score.value)} pt · ${signal.basis==='wikipedia'?'consultations':'lecture'}</span>`:''}
     ${adaptationLabels[work.adaptation?.status]?`<span class="muted small">${esc(adaptationLabels[work.adaptation.status])}</span>`:''}
   </button>`;
 }
@@ -78,7 +79,7 @@ function renderCoverage(base) {
       <div><dt>Relevés quotidiens</dt><dd>${fmt(series.reduce((sum,item)=>sum+item.points.length,0))}</dd></div>
       <div><dt>Fiches avec compteurs publics</dt><dd>${fmt(counters.length)}</dd></div></dl>
     <div class="fiction-flows"><strong>Sources</strong>
-      ${link('https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html',`Wikimedia · ${fmt(series.length)} historiques`)}
+      ${link('https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html',`Relevés d’attention · ${fmt(series.length)} historiques`)}
       ${link('https://www.webtoons.com/en/ranking',`WEBTOON · ${fmt(from('WEBTOON'))} fiches`)}
       ${link('https://www.royalroad.com/fictions/rising-stars',`Royal Road · ${fmt(from('Royal Road'))} fiches`)}
     </div>`;
@@ -116,7 +117,7 @@ function counts(works,field) {
 }
 
 function chips(values,selected,field,all) {
-  return [[all,''],...values.map(([label,count])=>[`${label} · ${fmt(count)}`,label])].map(([label,value])=>
+  return [[all,''],...values.map(([label,count])=>[`${field==='platform'?platformLabel(label):label} · ${fmt(count)}`,label])].map(([label,value])=>
     `<button class="fiction-chip" type="button" aria-pressed="${selected===value}" data-filter="${field}" data-value="${esc(value)}">${esc(label)}</button>`).join('');
 }
 
@@ -225,7 +226,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     if(!work)return;
     opener=button;
     detail.dataset.work=button.dataset.work;
-    $('fiction-detail-source').textContent=fictionPlatform(work);
+    $('fiction-detail-source').textContent=platformLabel(fictionPlatform(work));
     detail.innerHTML=detailMarkup(work);
     paintFictionChart(detail.querySelector('[data-work-chart]'),work,latest.asOf,Number(modelWindow.value));
     paintTags(detail.querySelector('[data-work-tags]'),button.dataset.work);
@@ -385,7 +386,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
       $('gipsy-coverage').innerHTML=renderCoverage(base);
       onCatalog(base.works.length);
       const lastDay=Object.values(base.history.series).map(series=>series.points.at(-1)?.[0]).filter(Boolean).sort().at(-1);
-      status.textContent=[lastDay?`Wikimedia jusqu’au ${dayLabel(lastDay)}`:'',base.evidence?.date?`compteurs des plateformes relevés le ${dayLabel(base.evidence.date)}`:''].filter(Boolean).join(' · ');
+      status.textContent=[lastDay?`Relevés d’attention jusqu’au ${dayLabel(lastDay)}`:'',base.evidence?.date?`compteurs des plateformes relevés le ${dayLabel(base.evidence.date)}`:''].filter(Boolean).join(' · ');
       render();
       if(!fetchOnline)return;
       refresh.disabled=true;
