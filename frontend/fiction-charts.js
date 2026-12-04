@@ -1,5 +1,5 @@
 import {DAY,date,pointsOf,timestamp} from './model.js';
-import {adaptationWorkId,fictionCurves,fictionSubgenreCurves,scoreFiction} from './gipsy-model.js';
+import {adaptationWorkId,fictionCurves,fictionSubgenreCurves,scoreFiction,wikiArticle} from './gipsy-model.js';
 import {scoreCohort} from './gipsy-scores.js';
 import {chartMarkup,observationTable} from './charts.js';
 import {dayLabel,esc,fmt,link,pct} from './ui.js';
@@ -161,7 +161,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},o
     sourcesPayload=payload;
     const wiki=payload?.wikipedia;
     const article=wiki?.article||work.article;
-    const href=article?'https://en.wikipedia.org/wiki/'+encodeURIComponent(article):null;
+    const href=article?wikiArticle(article).page:null;
     const wikiMessage=work.series?.points.length?` ${fmt(work.series.points.length)} relevés quotidiens, jusqu’au ${dayLabel(work.series.points.at(-1)[0])}.`:
       (wiki?.status==='unavailable'?'Historique momentanément indisponible.':wiki?.status==='not-found'?'Aucune page de l’œuvre n’a pu être identifiée avec ses crédits.':article?'Historique indisponible.':'Historique à rechercher.');
     results.innerHTML=`<div><h4>Consultations de pages</h4><p>${esc(wikiMessage)}</p>${href?link(href,'Ouvrir la page source'):''}</div>`

@@ -2462,3 +2462,30 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   pas d’API publique. Lire la Wikipédia coréenne demanderait d’ouvrir le collecteur
   `storyHistory` de `backend/edge/gipsy.js` à ko.wikipedia : il est aujourd’hui
   limité à en.wikipedia.
+
+### 04/12/2026 — Wikipédia coréenne dans le collecteur d’historiques
+
+- **Fichiers** — `backend/edge/gipsy-model.js` (`wikiArticle`), `backend/edge/gipsy.js`
+  (`storyHistory`), `frontend/fiction-charts.js` (lien source),
+  `scripts/import_korean_wikipedia.py`, `data/public/gipsy.json` et `gipsy-history.json`.
+- **Convention** — Un article `ko:Titre` désigne la Wikipédia coréenne ; sans préfixe,
+  l’anglaise. Le collecteur interroge alors `ko.wikipedia` et note `project:"ko"`.
+  Les clés d’historique, l’archive statique et la collecte quotidienne Supabase restent
+  inchangées. Les courbes coréennes forment une cohorte distincte
+  (`wikimedia|ko|pageviews`), car les publics coréen et anglophone ne s’additionnent pas.
+- **Import** — Les catégories Naver, Kakao, Lezhin, Comico, les webtoons et les
+  webromans sud-coréens donnent 450 pages, dont 344 avec une infobox et un auteur.
+  293 œuvres sont ajoutées et 6 fiches existantes reliées à leur article coréen.
+  Les adaptations viennent de trois sources : le bloc drame ou film de l’infobox, les
+  catégories coréennes de drames et de films tirés de webtoons ou de webromans (via
+  le champ 원작 de l’article d’adaptation) et Wikidata P144. 38 œuvres sont adaptées
+  en série et 3 en film. 168 œuvres portent le profil K-drama, selon la même règle
+  que l’import Wikidata. 82 restent en « genre à préciser » : ni le champ 장르 ni les
+  catégories de la page ne donnent de genre.
+- **Historiques** — `node scripts/update_gipsy_history.js --missing-only` : 299
+  historiques chargés, 57 œuvres sans relevé. Au total : 602 séries et 101 224 points.
+- **Vérification** — Tous les tests JS passent. Le tableau des scores se calcule
+  avec les nouvelles cohortes.
+- **Mise en ligne** — Redéployer la fonction Radar pour que la collecte quotidienne
+  lise les articles `ko:`. L’ancienne version les interrogerait sur en.wikipedia
+  et n’obtiendrait aucun relevé.

@@ -1,6 +1,6 @@
 import catalog from '../../data/public/gipsy.json' with {type:'json'};
 import {DAY,clean,date} from './model.js';
-import {gipsyRanking,hasWords,lexicalScore,matchesQuery,searchWords} from './gipsy-model.js';
+import {gipsyRanking,hasWords,lexicalScore,matchesQuery,searchWords,wikiArticle} from './gipsy-model.js';
 import {deepSeekJSON} from './editorial.js';
 import {ProviderError} from './collectors.js';
 
@@ -131,14 +131,15 @@ export async function findStoryArticle(work) {
 
 async function storyHistory(article,asOf,days=70) {
   const end=date(Date.parse(asOf+'T00:00:00Z')-DAY),start=date(Date.parse(asOf+'T00:00:00Z')-days*DAY);
-  const url=`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/${encodeURIComponent(article)}/daily/${start.replaceAll('-','')}/${end.replaceAll('-','')}`;
+  const {lang,title}=wikiArticle(article);
+  const url=`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/${lang}.wikipedia/all-access/user/${encodeURIComponent(title)}/daily/${start.replaceAll('-','')}/${end.replaceAll('-','')}`;
   const response=await fetch(url,{headers:{'User-Agent':agent},redirect:'error',signal:AbortSignal.timeout(7500)});
   if(!response.ok)throw new ProviderError('Historique Wikimedia indisponible.');
   const payload=await response.json();
   if(!Array.isArray(payload.items))throw new ProviderError('Historique Wikimedia illisible.');
-  const points=payload.items.filter(item=>item.article===article&&/^\d{10}$/.test(item.timestamp)&&Number.isSafeInteger(item.views)&&item.views>=0)
+  const points=payload.items.filter(item=>item.article===title&&/^\d{10}$/.test(item.timestamp)&&Number.isSafeInteger(item.views)&&item.views>=0)
     .map(item=>[item.timestamp.replace(/^(\d{4})(\d{2})(\d{2})\d{2}$/,'$1-$2-$3'),item.views]);
-  return {source:'wikipedia',unit:'consultations de la page Wikipédia de l’œuvre',url,points};
+  return {source:'wikipedia',project:lang,unit:lang==='ko'?'consultations de la page Wikipédia coréenne de l’œuvre':'consultations de la page Wikipédia de l’œuvre',url,points};
 }
 
 export async function collectWorkHistory(work,asOf,days=182) {

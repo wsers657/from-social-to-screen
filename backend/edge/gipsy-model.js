@@ -21,6 +21,12 @@ const platformLabels={webtoon:'WEBTOON',wattpad:'Wattpad',royalroad:'Royal Road'
 const metricOrder=Object.keys(metricLabels);
 const minimumVolume={views:100,reads:100,readers:100,subscribers:20,likes:20};
 
+// « ko:Titre » désigne un article de la Wikipédia coréenne ; sans préfixe, l’anglaise.
+export function wikiArticle(article='') {
+  const [,lang='en',title=article]=/^(ko):(.+)$/.exec(article)||[];
+  return {lang,title,page:`https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}`};
+}
+
 export function storyKey(work) {
   try {
     const url=new URL(work.source);
@@ -203,7 +209,9 @@ export function fictionCurves(work,asOf,weeks) {
   });
   if(work.series?.source==='wikipedia') {
     const source='wiki-attention', model=modelSeries(work.series,asOf,weeks);
-    curves.push({series:{source,groupKey:'wikimedia|en|pageviews',basis:'wikipedia',label:'Attention · consultations de pages',unit:'Consultations par semaine',cadence:'weekly',
+    // Une cohorte par édition de Wikipédia : les publics coréen et anglophone ne s’additionnent pas.
+    const lang=work.series.project||'en';
+    curves.push({series:{source,groupKey:`wikimedia|${lang}|pageviews`,basis:'wikipedia',label:lang==='ko'?'Attention · consultations de pages (Wikipédia coréenne)':'Attention · consultations de pages',unit:'Consultations par semaine',cadence:'weekly',
       url:work.series.url,points:weekly(pointsOf(work.series,asOf),asOf)},
       model:model.valid?{source,valid:true,fitted:model.fitted}:null,analysis:model.valid&&!model.stale?measure(model.window,'views'):null,
       missing:model.stale?'Dernière semaine complète trop ancienne pour noter la tendance.':model.reason});
