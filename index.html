@@ -207,6 +207,16 @@
             <button class="text-button danger" type="button" data-remove-provider="searchapi">Retirer la clé</button>
             <a class="source-doc" href="https://www.searchapi.io/google-trends" target="_blank" rel="noopener noreferrer">Obtenir une clé SearchAPI</a>
           </article>
+          <article class="panel connector">
+            <div class="source-name"><span class="source-mark trends">G</span><div><h2>Google Trends · Apify</h2><span class="source-mode" id="apify-state">Jeton à renseigner</span></div></div>
+            <p>Source prioritaire pour charger les courbes Google Trends. Les résultats sont partagés entre les membres.</p>
+            <form id="apify-config" method="post">
+              <label>Jeton API Apify<input id="apify-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required></label>
+              <div class="button-row"><button class="secondary-button" type="submit">Enregistrer le jeton</button><button class="secondary-button" type="button" data-test-provider="apify">Tester le jeton</button></div>
+            </form>
+            <button class="text-button danger" type="button" data-remove-provider="apify">Retirer le jeton</button>
+            <a class="source-doc" href="https://console.apify.com/settings/integrations" target="_blank" rel="noopener noreferrer">Obtenir un jeton Apify</a>
+          </article>
         </div>
         <details class="panel"><summary>Copies de collecte conservées</summary><p class="muted small">Retrouvez, exportez ou retirez les collectes de votre compte.</p><div id="stored-collections" class="table-scroll"></div></details>
         <details class="panel"><summary>Sources supplémentaires non actives</summary><p>TMDB, Spotify et Reddit attendent une connexion.</p></details>

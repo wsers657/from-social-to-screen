@@ -62,11 +62,21 @@ export async function loadPublicTrends(force=false) {
   return feedRequest;
 }
 
+export async function awaitTrendsHistory(request,isCurrent,initial=null) {
+  let result=initial||await radarRequest('trends-history',request);
+  for(let attempt=0;result.status==='running'&&attempt<22&&isCurrent();attempt++) {
+    await new Promise(resolve=>setTimeout(resolve,6000));
+    if(!isCurrent())break;
+    result=await radarRequest('trends-history',{...request,refresh:false});
+  }
+  return result;
+}
+
 export function trendsHistoryView(result) {
-  if(result.status==='not-configured')return {message:'L’historique Google Trends attend l’activation de SearchAPI par un administrateur.'};
-  if(result.status==='running'&&!result.data)return {message:'Cette collecte est déjà en cours. Réessayez dans quelques instants.'};
+  if(result.status==='not-configured')return {message:'L’historique Google Trends attend une connexion Apify ou SearchAPI.'};
+  if(result.status==='running'&&!result.data)return {message:'La collecte est toujours en cours. Revenez sur cette recherche dans quelques instants.'};
   if(!result.data)return {message:result.message||'Historique Google Trends indisponible.'};
-  const {start,end,belowOne}=result.data;
+  const {start,end,belowOne,provider}=result.data;
   const colors=['var(--c1)','var(--c3)'];
   const series=result.data.series.filter(item=>item.points.length).map((item,index)=>({
     ...item,source:'trends-history-'+index,unit:'Indice Google Trends sur 100',
@@ -80,7 +90,7 @@ export function trendsHistoryView(result) {
   const chart=chartMarkup(series,[],{asOf:end,days})+`<details class="gipsy-measures"><summary>Consulter les valeurs Google Trends</summary>
       <div class="table-scroll">${observationTable(series,days,end)}</div></details>`;
   const quality=belowOne?' Les valeurs « < 1 » restent absentes de la courbe.':'';
-  return {chart,message:`Google Trends via SearchAPI · ${dayLabel(start)} – ${dayLabel(end)}${shown}.${quality}${warning}`};
+  return {chart,message:`Google Trends via ${provider==='apify'?'Apify':'SearchAPI'} · ${dayLabel(start)} – ${dayLabel(end)}${shown}.${quality}${warning}`};
 }
 
 export function initializeGoogleTrends() {
@@ -113,7 +123,7 @@ export function initializeGoogleTrends() {
     historyButton.disabled=true;
     historyStatus.textContent='Recherche de l’historique Google Trends…';
     try {
-      const result=await radarRequest('trends-history',{query:term,weeks,geo:'FR',refresh:signature===previous});
+      const result=await awaitTrendsHistory({query:term,weeks,geo:'FR',refresh:signature===previous},()=>version===request);
       if(version!==request)return;
       const view=trendsHistoryView(result);
       historyStatus.textContent=view.message;

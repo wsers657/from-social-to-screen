@@ -3,7 +3,7 @@ import {adaptationWorkId,fictionCurves,fictionSubgenreCurves,scoreFiction} from 
 import {chartMarkup,observationTable} from './charts.js';
 import {dayLabel,esc,fmt,link,pct} from './ui.js';
 import {currentUser,radarRequest} from './account.js';
-import {embedTrends,trendsHistoryView,trendsURLs} from './google-trends.js';
+import {awaitTrendsHistory,embedTrends,trendsHistoryView,trendsURLs} from './google-trends.js';
 
 export const windows=[4,6,8,12,24];
 const colors=['var(--c2)','var(--c3)','var(--c1)','var(--accent)'];
@@ -109,7 +109,8 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     load.disabled=true;
     trendsStatus.textContent='Chargement de l’historique Google Trends…';
     try {
-      const result=await radarRequest('trends-history',{workId:adaptationWorkId(work),...options,refresh});
+      const result=await awaitTrendsHistory({workId:adaptationWorkId(work),...options,refresh},
+        ()=>panel.isConnected&&request===activeRequest&&user===currentUser?.id);
       if(!panel.isConnected||request!==activeRequest||user!==currentUser?.id)return;
       const view=trendsHistoryView(result);
       trendsChart.innerHTML=view.chart||'';
