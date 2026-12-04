@@ -112,7 +112,7 @@ async function checkAdaptations(works,key,deepseek,reserve) {
   return checked;
 }
 
-async function findStoryArticle(work) {
+export async function findStoryArticle(work) {
   const plain=work.title.replaceAll('|',' ').trim();
   const titleOptions=[plain,plain+' (webtoon)',plain+' (webcomic)',plain+' (novel)'];
   const params=new URLSearchParams({action:'query',prop:'extracts',exintro:'1',explaintext:'1',exlimit:'max',

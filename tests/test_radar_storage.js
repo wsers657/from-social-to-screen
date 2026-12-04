@@ -28,6 +28,7 @@ try {
  await db.exec(fs.readFileSync('database/20261204130000_apify_trends.sql','utf8'));
  await db.exec('create schema cron;create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$');
  await db.exec(fs.readFileSync('database/20261204150000_work_trends_and_youtube.sql','utf8'));
+ await db.exec(fs.readFileSync('database/20261204153000_work_archive.sql','utf8'));
  const c='33333333-3333-4333-8333-333333333333';
  const d='44444444-4444-4444-8444-444444444444';
  await db.query('insert into auth.users(id) values($1)',[c]);
@@ -81,6 +82,16 @@ try {
  const trendsSaved=async ids=>(await db.query('select public.fsts_gipsy_trends($1,$2) as data',[a,ids])).rows[0].data;
  assert.deepEqual((await trendsSaved(['recit-test']))['recit-test'],trendFixture);
  assert.deepEqual(await trendsSaved(['autre-recit']),{});
+ const synopsisRecord={status:'found',provider:'wikipedia',text:'Un synopsis de contrôle.'};
+ const captureAt=new Date().toISOString();
+ await db.query('select public.fsts_radar_work_archive($1,$2,$3,$4,$5)',[a,testWork,'synopsis',captureAt,synopsisRecord]);
+ await db.query('select public.fsts_radar_work_archive($1,$2,$3,$4,$5)',[a,testWork,'synopsis',captureAt,synopsisRecord]);
+ const savedArchive=(await db.query('select public.fsts_radar_work_archive($1,$2) as data',[a,testWork])).rows[0].data;
+ assert.equal(savedArchive.latest.synopsis.text,synopsisRecord.text);
+ assert.equal(savedArchive.journal.length,1);
+ const archivedEntry=(await db.query('select public.fsts_radar_work_archive($1,$2,$3,$4) as data',[a,testWork,'synopsis',captureAt])).rows[0].data;
+ assert.equal(archivedEntry.text,synopsisRecord.text);
+ assert.deepEqual((await db.query('select public.fsts_radar_work_archive($1,$2) as data',[b,testWork])).rows[0].data.journal,[]);
  await db.exec('reset role');
 
  await db.exec(`set role authenticated;set request.jwt.claim.sub='${a}'`);
@@ -97,6 +108,7 @@ try {
  assert.equal(removed.state.saved.uFixture,undefined);assert.equal(removed.state.series['uFixture:wikipedia'],undefined);assert.equal(removed.state.saved.s01.note,'private A');
  await assert.rejects(db.query('select public.fsts_radar_editorial_policy($1)',[a]),/permission denied/);
  await assert.rejects(db.query('select public.fsts_gipsy_trends($1,$2)',[a,[]]),/permission denied/);
+ await assert.rejects(db.query('select public.fsts_radar_work_archive($1,$2)',[a,testWork]),/permission denied/);
  await assert.rejects(db.query('select public.fsts_gipsy_video_views($1,$2,$3,now())',[a,testWork,'[]']),/permission denied/);
  await assert.rejects(db.query('select public.fsts_radar_work_credits($1,$2,$3)',[a,'claim',testWork]),/permission denied/);
  assert.equal((await db.query('select state from public.fsts_radar_workspace')).rows.length,1);
@@ -134,6 +146,8 @@ const {adaptationEvidence,evaluateAdaptation,findAdaptationWork}=await import('.
 const {precedentsFor}=await import('../backend/edge/adaptation-precedents.js');
 const {creditsFromResults}=await import('../backend/edge/work-credits.js');
 const storedCredits=new Map();
+const archives=new Map();
+let workWikiCalls=0,workSynopsisPerplexityCalls=0,archiveClock=0;
 let policy={priorities:'',revision:0};
 const memberDiscovery={};
 let forceInvalidPrecedent=false;
@@ -211,8 +225,36 @@ globalThis.fetch=async(url,options)=>{
    }
    if(body.p_action==='release')return Response.json(null);
  }
+ if(url.endsWith('/fsts_radar_work_archive')) {
+   assert.equal(options.headers.apikey,'server-sentinel');
+   const key=body.p_scope+':'+body.p_key,entries=archives.get(key)||[];
+   if(body.p_capture) {
+     const date=body.p_collected||new Date(Date.now()+archiveClock++).toISOString();
+     if(!entries.some(entry=>entry.channel===body.p_channel&&entry.date===date))entries.push({channel:body.p_channel,date,...body.p_capture});
+     archives.set(key,entries);
+     return Response.json(true);
+   }
+   if(body.p_channel)return Response.json(entries.find(entry=>entry.channel===body.p_channel&&entry.date===body.p_collected)||null);
+   const journal=[...entries].sort((a,b)=>b.date.localeCompare(a.date));
+   const latest=Object.fromEntries([...journal].reverse().map(entry=>[entry.channel,entry]));
+   return Response.json({latest,journal:journal.filter(row=>!body.p_before||row.date<body.p_before)});
+ }
+ if(url.startsWith('https://en.wikipedia.org/w/api.php?')) {
+   workWikiCalls++;
+   const query=new URL(url).searchParams;
+   if(query.get('titles')!=='Space Boy (webcomic)')return Response.json({query:{pages:[]}});
+   assert.equal(query.get('exsectionformat'),'wiki');
+   return Response.json({query:{pages:[{title:'Space Boy (webcomic)',revisions:[{revid:12345}],
+     extract:'Published by a platform.\n== Plot ==\nA teenager leaves her home in space for Earth and meets a boy who has troubling secrets. Their friendship changes how she sees her new planet.\n== References ==\nSources'}]}});
+ }
  if(url==='https://api.perplexity.ai/search') {
    assert.equal(options.headers.Authorization,'Bearer perplexity-private-sentinel-value');
+   if(body.max_results===7) {
+     workSynopsisPerplexityCalls++;
+     const fallback=body.query.includes('Fiction du phare');
+     return Response.json({results:fallback?[{title:'Fiction du phare',url:'https://www.royalroad.com/fiction/99999/fiction-du-phare',
+       snippet:'The story follows a sailor who discovers an abandoned lighthouse and must help her village prepare for a dangerous storm.'}]:[]});
+   }
    assert.match(body.query,/My Perfect Senior/);
    assert.equal(body.max_results,10);
    return Response.json({results:[
@@ -221,7 +263,10 @@ globalThis.fetch=async(url,options)=>{
      {title:"My Perfect Senior's Secret",url:'https://example.test/other-work',snippet:'Director: Inventé.'}
    ]});
  }
- if(url.endsWith('/fsts_radar_reserve')){assert.equal(body.p_owner,owner);return Response.json(true);}
+ if(url.endsWith('/fsts_radar_reserve')){
+   assert.ok(body.p_owner===owner||body.p_kind==='wikipedia'&&body.p_owner===b);
+   return Response.json(true);
+ }
  if(url.endsWith('/fsts_radar_patch')){
    assert.equal(options.headers.Authorization,'Bearer '+memberToken);
    if(body.p_key==='gipsy-adaptations'||body.p_key==='gipsy-tags') {
@@ -383,6 +428,38 @@ try {
    genre:'Fantasy',subgenre:'Aventure',source:'https://example.test/fiction/no-history'};
  memberDiscovery['gipsy:fixture']={source:'gipsy',works:[workWithoutHistory]};
  const unknown=adaptationWorkId(workWithoutHistory);
+ const nowCatalogue=require('../data/public/gipsy.json');
+ const spaceBoy=nowCatalogue.find(work=>work.title==='Space Boy');
+ const spaceId=adaptationWorkId(spaceBoy);
+ assert.equal((await request('gipsy-record',{workId:spaceId},null)).status,401);
+ const collectedRecord=await (await request('gipsy-record',{workId:spaceId},memberToken)).json();
+ assert.match(collectedRecord.synopsis.text,/terr?ager|teenager/i);
+ assert.equal(collectedRecord.synopsis.revision,12345);
+ assert.equal(workWikiCalls,1);
+ const reread=await (await request('gipsy-record',{workId:spaceId},memberToken)).json();
+ assert.equal(reread.synopsis.text,collectedRecord.synopsis.text);
+ assert.equal(workWikiCalls,1);
+ const synopsisEvent=reread.journal.find(row=>row.channel==='synopsis');
+ const reopened=await (await request('gipsy-record',{workId:spaceId,entry:{channel:'synopsis',date:synopsisEvent.date}},memberToken)).json();
+ assert.equal(reopened.text,collectedRecord.synopsis.text);
+ const enriched=adaptationEvidence(spaceBoy,'2026-12-03',4,{synopsis:reopened});
+ assert.equal(enriched.source_synopsis,reopened.url);
+ assert.match(enriched.synopsis,/friendship/);
+
+ const alt={title:'Fiction du phare',author:'Auteur vérifié',genre:'Drame',subgenre:'Aventure',
+   source:'https://www.royalroad.com/fiction/99999/fiction-du-phare'};
+ memberDiscovery['gipsy:fixture'].works.push(alt);
+ const fallback=await (await request('gipsy-record',{workId:adaptationWorkId(alt)},memberToken)).json();
+ assert.equal(fallback.synopsis.provider,'perplexity');
+ assert.ok(fallback.synopsis.text.split(' ').length<=25);
+ assert.equal(workSynopsisPerplexityCalls,1);
+ const party=await (await request('gipsy-record',{workId,collect:false},memberToken)).json();
+ assert.equal(party.opinions.length,1);
+ assert.ok(party.journal.some(row=>row.channel==='deepseek'));
+ assert.ok(party.journal.some(row=>row.channel==='credits'));
+ assert.ok(party.journal.some(row=>row.channel==='youtube'));
+ const otherAccount=await (await request('gipsy-record',{workId,collect:false})).json();
+ assert.ok(otherAccount.journal.every(row=>row.channel!=='deepseek'));
  assert.equal((await (await request('gipsy-adaptation',{workId:unknown},memberToken)).json()).evaluated,false);
  assert.equal(deepseekCalls().length,1);
  const sixWeekOpinion=await (await request('gipsy-adaptation',{workId,weeks:6},memberToken)).json();

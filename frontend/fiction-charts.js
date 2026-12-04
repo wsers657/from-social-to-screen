@@ -9,7 +9,7 @@ import {awaitTrendsHistory,embedTrends,trendsHistoryView,trendsURLs} from './goo
 export const windows=[4,6,8,12,24];
 const colors=['var(--c2)','var(--c3)','var(--c1)','var(--accent)'];
 
-export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{}) {
+export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},onCaptured=()=>{}) {
   panel.dataset.storyTitle=work.title;
   work={...work};
   const storedTrends=work.trends;
@@ -121,7 +121,8 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{}) 
       if(!panel.isConnected||request!==activeRequest||user!==currentUser?.id)return;
       const view=trendsHistoryView(result);
       trendsChart.innerHTML=view.chart||'';
-      trendsStatus.textContent=view.message;
+      trendsStatus.textContent=view.message+(result.archiveUnavailable?' L’écriture dans l’historique de la fiche est indisponible.':'');
+      if(result.status==='collected')onCaptured();
       if(result.data) {
         if(!options.compare&&result.data.series?.length===1) {
           work.trends=result.data;
@@ -209,7 +210,11 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{}) 
     paintSources(sourcesPayload);
     try {
       const youtube=await radarRequest('gipsy-youtube',{workId:adaptationWorkId(work)});
-      if(panel.isConnected&&currentUser?.id===user) sourcesPayload={...sourcesPayload,youtube};
+      if(panel.isConnected&&currentUser?.id===user) {
+        sourcesPayload={...sourcesPayload,youtube};
+        if(youtube.archiveUnavailable)status.textContent='L’écriture dans l’historique de la fiche est indisponible.';
+        onCaptured();
+      }
     } catch(error) {
       if(panel.isConnected&&currentUser?.id===user)sourcesPayload={...sourcesPayload,youtube:{...sourcesPayload?.youtube,message:error.message}};
     } finally {
@@ -231,7 +236,10 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{}) 
         paintChart();
       }
       paintSources(payload);
-      status.textContent=payload.cached?'Relevé conservé affiché.':'Recherche terminée. Les résultats sont détaillés par source.';
+      status.textContent=Object.values(payload).some(item=>item?.archiveUnavailable)?
+        'Des résultats sont affichés, mais leur historique n’a pas pu être enregistré.':
+        payload.cached?'Relevé conservé affiché.':'Recherche terminée. Les résultats sont détaillés par source.';
+      if(!payload.cached)onCaptured();
     } catch (error) {
       status.textContent=error.message;
     } finally {

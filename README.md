@@ -2360,3 +2360,33 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   et le filtre des œuvres sans score. 364 points de deux séries nouvellement
   prises en compte ont été comparés à la réponse Wikimedia. Le déploiement
   du site et de Radar reste à effectuer.
+
+### 04/12/2026 — Synopsis sourcés et historique par œuvre
+
+- **Fichiers** — `backend/edge/work-synopsis.js`, `gipsy.js`, `radar.js` et
+  `adaptation.js`, `frontend/gipsy.js`, `frontend/fiction-charts.js`, test Radar
+  et migration `20261204153000_work_archive.sql`.
+- **Synopsis** — À l’ouverture en session connectée, le radar vérifie la page
+  de l’œuvre, puis consulte la section de récit ou un passage narratif de
+  l’introduction. Pour une page sans synopsis, Perplexity peut retrouver un
+  bref extrait de la fiche d’origine ou d’une source dont le titre et
+  l’auteur concordent. La source et la date sont conservées. Les résultats
+  trouvés sont réutilisés, et une recherche vide peut être relancée depuis la
+  fiche. DeepSeek reçoit l’extrait sourcé lorsqu’on demande une analyse.
+- **Archivage** — Les nouveaux relevés de consultation, résultats YouTube,
+  relevés des autres sources, historiques Google Trends et crédits restent
+  consultables dans la fiche, avec leur date et leur provenance. Les avis
+  DeepSeek et leurs événements restent isolés par compte. Les relevés YouTube
+  suivent la fenêtre de conservation de 29 jours. Les réponses déjà en
+  cache sont dédupliquées, et certaines collectes réutilisent leur relevé
+  de fiche pendant douze heures. Les archives se lisent par groupes de trente.
+- **Contrôle réel** — L’API MediaWiki a retourné un passage narratif vérifiable
+  pour Space Boy. Le titre et la révision de la page ont été contrôlés.
+  Perplexity et DeepSeek sont testés avec des réponses de contrôle dans la suite.
+- **Vérifications locales** — Suite JavaScript et 56 tests Python réussis.
+  Les tests SQL contrôlent la déduplication et l’accès par compte. Edge a
+  vérifié l’affichage du synopsis, la réouverture d’un relevé et le
+  déclenchement de DeepSeek au clic, sans erreur JavaScript.
+- **Mise en ligne** — Appliquer la migration d’archive avant de déployer Radar
+  et le frontend. L’ancienne version publique ne charge pas encore ce
+  synopsis ni l’historique de fiche.

@@ -41,7 +41,7 @@ export function findAdaptationWork(id,discovery) {
   return adaptationWorks(discovery).find(work=>adaptationWorkId(work)===id);
 }
 
-export function adaptationEvidence(work,asOf,weeks,{daily,signals,policy,credits,trends}={}) {
+export function adaptationEvidence(work,asOf,weeks,{daily,signals,policy,credits,trends,synopsis}={}) {
   const historical=archive.series[work.article];
   const collected=signals?.wikipedia?.series;
   const attention=[historical,work.series,daily,collected].filter(series=>series?.source==='wikipedia');
@@ -68,12 +68,13 @@ export function adaptationEvidence(work,asOf,weeks,{daily,signals,policy,credits
   return {
     titre:work.title,auteur:work.author,source:work.source,
     genre_source:work.genre,sous_genre_source:work.subgenre,
-    synopsis:clip(work.synopsis,650),
+    synopsis:clip(work.synopsis||synopsis?.text,650),
+    source_synopsis:work.synopsis?work.source:synopsis?.url,
     mots_cles:clip(work.keywords,160),
     age_source:Number.isInteger(work.sourceRating)?work.sourceRating:null,
     adaptation_documentee:['confirmed','announced','optioned'].includes(work.adaptation?.status)
       ?{statut:work.adaptation.status,format:work.adaptation.type,preuve:work.adaptation.url}:null,
-    precedents:precedentsFor(work),
+    precedents:precedentsFor({...work,synopsis:work.synopsis||synopsis?.text}),
     priorites_mediawan:policy?.priorities||'',
     credits_sourcés:(credits?.credits||[]).map(({name,role,stage,url,proof})=>
       ({nom:name,credit:role,objet:stage,source:url,extrait:proof})),

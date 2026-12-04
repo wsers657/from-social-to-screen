@@ -8,6 +8,7 @@ import {adaptationWorkId} from './gipsy-model.js';
 import catalogue from '../../data/public/gipsy.json' with {type:'json'};
 import {adaptationEvidence,adaptationFingerprint,adaptationWorks,canEvaluateAdaptation,evaluateAdaptation,findAdaptationWork} from './adaptation.js';
 import {editorialCriteria} from './editorial-criteria.js';
+import {lookupPerplexitySynopsis,lookupWikiSynopsis} from './work-synopsis.js';
 import {collectWorkCredits,workCreditsKey} from './work-credits.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
 const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity','searchapi','apify'];
@@ -397,9 +398,103 @@ async function savedWorkTrends(scope,works) {
   return scope&&works.length?db('/rest/v1/rpc/fsts_gipsy_trends',{body:{p_scope:scope.id,p_works:works}}):{};
 }
 
-async function workYouTube(owner,current,work,workId,refresh,scope) {
+async function workArchiveKey(workId) {
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(workId));
-  const workKey=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
+  return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
+async function workArchive(scope,workId) {
+  const key=await workArchiveKey(workId);
+  return (channel=null,date=null,capture=null,before=null)=>db('/rest/v1/rpc/fsts_radar_work_archive',{body:{
+    p_scope:scope.id,p_key:key,p_channel:channel,p_collected:date,p_capture:capture,p_before:before
+  }});
+}
+
+async function archiveCapture(archive,channel,result,provider=channel) {
+  if(!['found','collected','not-found','unavailable'].includes(result.status))return result;
+  const count=result.count??result.series?.points?.length??result.items?.length;
+  const capture={...result,provider,count,url:result.url||result.series?.url||result.items?.[0]?.url};
+  // L’historique des vues reste dans sa table soumise à la purge YouTube.
+  if(channel==='youtube')capture.items=result.items?.map(({history,...video})=>video);
+  try {
+    await archive(channel,result.date||result.collected_at||null,capture);
+    return result;
+  } catch {return {...result,archiveUnavailable:true};}
+}
+
+const archiveLifetime=12*60*60*1000;
+const recentCaptureAt=(entry,maxAge)=>entry?.date&&Date.now()-Date.parse(entry.date)<maxAge;
+const sharedArchives=['wikipedia','youtube','oriane','twitch','trends-rss'];
+
+async function searchWorkSynopsis(owner,scope,work,archive,prior,retry=false) {
+  if(work.synopsis?.trim())return {status:'catalogue',text:work.synopsis,url:work.source};
+  const previous=prior?.latest?.synopsis;
+  if(previous?.text||!retry&&recentCaptureAt(previous,24*60*60*1000))return previous;
+  const key=await workArchiveKey('synopsis:'+adaptationWorkId(work));
+  const cache=workCache(scope||owner,key);
+  const claim=await cache('claim');
+  if(claim.status!=='collect')return {status:'running'};
+  const lease={p_lease:claim.lease};
+  const attempt=async (provider,lookup)=>{
+    const capture=await sourceResult(async()=>{
+      const record=await lookup();
+      return record?{status:'found',...record}:{status:'not-found'};
+    });
+    return archiveCapture(archive,'synopsis',capture,provider);
+  };
+  try {
+    const current=(await archive()).latest?.synopsis;
+    if(current?.text||!retry&&recentCaptureAt(current,24*60*60*1000))return current;
+    await reserve(owner,'wikipedia',work.article?1:2);
+    const wiki=await attempt('wikipedia',()=>lookupWikiSynopsis(work));
+    if(wiki.text)return wiki;
+    const configured=scope&&await credential(scope,'perplexity');
+    if(!configured?.encrypted)return wiki;
+    const token=await readKey(scope,'perplexity',configured);
+    await reserve(scope,'perplexity');
+    return await attempt('perplexity',()=>lookupPerplexitySynopsis(token,work));
+  } finally {await cache('release',lease).catch(()=>{});}
+}
+
+async function readWorkRecord(owner,current,body) {
+  const work=findAdaptationWork(text(body.workId,500),current.state.discovery);
+  if(!work)throw new RadarError('Œuvre introuvable.',404);
+  const workId=adaptationWorkId(work),scope=await providerScope();
+  const archive=await workArchive(scope||owner,workId);
+  const privateArchive=await workArchive(owner,'private:'+workId);
+  if(body.entry!==undefined) {
+    const channel=body.entry?.channel,at=body.entry?.date;
+    if(!['synopsis',...sharedArchives,'trends','credits','deepseek'].includes(channel)||
+      typeof at!=='string'||!Number.isFinite(Date.parse(at)))throw new RadarError('Relevé de fiche invalide.');
+    const saved=await (channel==='deepseek'?privateArchive:archive)(channel,at);
+    if(!saved)throw new RadarError('Ce relevé n’est plus disponible.',404);
+    return saved;
+  }
+  const before=body.before??null;
+  if(before!==null&&(typeof before!=='string'||!Number.isFinite(Date.parse(before))))throw new RadarError('Date de pagination invalide.');
+  const [shared,personal]=await Promise.all([archive(null,null,null,before),privateArchive(null,null,null,before)]);
+  let synopsis=work.synopsis?.trim()?{status:'catalogue',text:work.synopsis,url:work.source}:shared.latest?.synopsis;
+  if(body.collect!==false&&!synopsis?.text) {
+    synopsis=await searchWorkSynopsis(owner,scope,work,archive,shared,body.retry===true);
+    if(!synopsis?.archiveUnavailable) {
+      const currentArchive=await archive();
+      shared.latest=currentArchive.latest;
+      shared.journal=currentArchive.journal;
+    }
+  }
+  const opinions=Object.entries(current.state.discovery['gipsy-adaptations']?.entries||{}).flatMap(([key,value])=>{
+    let parsed;
+    try {parsed=JSON.parse(key);}catch {return [];}
+    return Array.isArray(parsed)&&parsed[0]===workId?[{...value.opinion,weeks:parsed[1],saved:true}]:[];
+  });
+  const combined=[...shared.journal,...personal.journal].sort((a,b)=>b.date.localeCompare(a.date));
+  const journal=combined.slice(0,30);
+  return {synopsis:synopsis?.text?{...synopsis,date:shared.latest?.synopsis?.date||synopsis.date}:synopsis,
+    opinions,journal,next:combined.length>journal.length?journal.at(-1).date:null};
+}
+
+async function workYouTube(owner,current,work,workId,refresh,scope) {
+  const workKey=await workArchiveKey(workId);
   const result=await runYouTubeSearch(owner,current.state,{query:work.title,refresh},'story:'+workKey);
   if(result.status==='running')return {status:'running'};
   const videos=result.data?.evidence||[];
@@ -407,13 +502,17 @@ async function workYouTube(owner,current,work,workId,refresh,scope) {
     .map(video=>({title:video.title,url:video.url,value:Number.isFinite(video.views)?video.views:null,
       publishedAt:video.published_at,videoId:video.url?.match(/^https:\/\/www\.youtube\.com\/watch\?v=([a-zA-Z0-9_-]{11})$/)?.[1]}))
     .filter(video=>video.videoId);
+  return attachVideoHistory(scope,workKey,{status:items.length?'found':'not-found',
+    date:result.collected_at,candidates:videos.length,from:result.data?.published_after,items});
+}
+
+async function attachVideoHistory(scope,workKey,result) {
   let histories={};
-  if(scope&&items.length&&result.collected_at) {
+  if(scope&&result.items?.length&&result.date) {
     histories=await db('/rest/v1/rpc/fsts_gipsy_video_views',{body:{p_scope:scope.id,p_work:workKey,
-      p_videos:items.map(item=>({video_id:item.videoId,views:item.value})),p_observed:result.collected_at}}).catch(()=>null);
+      p_videos:result.items.map(item=>({video_id:item.videoId,views:item.value})),p_observed:result.date}}).catch(()=>null);
   }
-  return {status:items.length?'found':'not-found',date:result.collected_at,candidates:videos.length,from:result.data?.published_after,
-    historyAvailable:histories!==null,items:items.map(item=>({...item,history:histories?.[item.videoId]||[]}))};
+  return {...result,historyAvailable:histories!==null,items:result.items.map(item=>({...item,history:histories?.[item.videoId]||[]}))};
 }
 
 const workLookups=new Map();
@@ -435,14 +534,29 @@ async function workSignals(owner,current,body) {
   const lookup={};
   workLookups.set(key,lookup);
   lookup.pending=(async()=>{
+    const archive=await workArchive(scope||owner,adaptationWorkId(work));
+    const {latest}=await archive();
+    const get=(channel,collect)=>{
+      const cached=latest[channel];
+      if(!refresh&&recentCaptureAt(cached,archiveLifetime)&&['found','collected','not-found'].includes(cached.status)) {
+        return channel==='youtube'?workArchiveKey(adaptationWorkId(work)).then(key=>attachVideoHistory(scope,key,cached)):cached;
+      }
+      return sourceResult(async()=>{
+        try {return await archiveCapture(archive,channel,await collect());}
+        catch(error) {
+          if(error instanceof ProviderError)await archiveCapture(archive,channel,{status:'unavailable'});
+          throw error;
+        }
+      },cached);
+    };
     const [wikipedia,youtube,oriane,twitch,trends]=await Promise.all([
-      sourceResult(async()=>{
+      get('wikipedia',async()=>{
         if(work.article&&!refresh&&body.hasArchive===true)return {status:'archive',article:work.article};
         await reserve(owner,'wikipedia',work.article?1:2);
         return collectWorkHistory(work,asOf);
       }),
-      sourceResult(()=>workYouTube(owner,current,work,body.workId,refresh,scope),previous?.value?.youtube),
-      sourceResult(async()=>{
+      get('youtube',()=>workYouTube(owner,current,work,body.workId,refresh,scope)),
+      get('oriane',async()=>{
         const apiKey=await readKey(scope,'oriane');
         await reserve(scope,'oriane');
         const result=await searchOriane(apiKey,query);
@@ -450,13 +564,13 @@ async function workSignals(owner,current,body) {
           .map(record=>({title:text(record.excerpt,150),url:record.url}));
         return {status:items.length?'found':'not-found',items,date:result.collected_at};
       }),
-      sourceResult(async()=>{
+      get('twitch',async()=>{
         const result=await lookupTwitch(query,null,refresh);
         const items=(result.streams||[]).filter(stream=>storyMention(stream.title,work)).slice(0,4)
           .map(stream=>({title:stream.title,url:stream.url,value:stream.viewers}));
         return {status:items.length?'found':'not-found',items,date:result.collected_at};
       }),
-      sourceResult(async()=>{
+      get('trends-rss',async()=>{
         const rss=await fetchTrends();
         const match=[...rss.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<title>([^<]+)<\/title>/gi)].map(item=>item[1])
           .find(title=>exactTitle(title,work.title)&&clean(work.title).includes(' '));
@@ -509,7 +623,17 @@ async function trendsHistory(current,body) {
   if(!['collect','poll'].includes(claim.status))return claim;
   const lease={p_lease:claim.lease};
   const options={terms,...trendsRange(weeks,Boolean(workId)),geo,property};
-  const save=data=>cache('save',{...lease,p_payload:{...data,provider,...(workId&&terms.length===1?{work_id:workId}:{})}});
+  const save=async data=>{
+    const report=await cache('save',{...lease,p_payload:{...data,provider,...(workId&&terms.length===1?{work_id:workId}:{})}});
+    if(workId&&report.status==='collected') {
+      const archive=await workArchive(scope,workId);
+      const event=await archiveCapture(archive,'trends',{status:'collected',date:report.collected_at,
+        count:data.series?.reduce((total,series)=>total+series.points.length,0),url:'https://trends.google.com/trends/',
+        series:data.series,start:data.start,end:data.end,geo:data.geo,property:data.property},provider);
+      if(event.archiveUnavailable)return {...report,archiveUnavailable:true};
+    }
+    return report;
+  };
   let recordedLaunch=false,terminalFailure=false;
   try {
     if(provider==='apify'&&claim.status==='collect') {
@@ -535,6 +659,10 @@ async function trendsHistory(current,body) {
     return await save(data);
   } catch(error) {
     if(!recordedLaunch)await cache(terminalFailure?'finish-failed':'release',lease).catch(()=>{});
+    if(workId&&error instanceof ProviderError) {
+      const archive=await workArchive(scope,workId);
+      await archiveCapture(archive,'trends',{status:'unavailable'},provider);
+    }
     if(claim.data)return {status:'stale',data:claim.data,collected_at:claim.collected_at,message:error instanceof RadarError||error instanceof ProviderError?error.message:'Actualisation indisponible.'};
     throw error;
   }
@@ -575,9 +703,11 @@ async function saveAdaptation(owner,workId,fingerprint,opinion) {
   return false;
 }
 
-async function creditsCache(scope,work) {
-  const key=await workCreditsKey(work);
+function workCache(scope,key) {
   return (action,body={})=>db('/rest/v1/rpc/fsts_radar_work_credits',{body:{p_scope:scope.id,p_action:action,p_key:key,...body}});
+}
+async function creditsCache(scope,work) {
+  return workCache(scope,await workCreditsKey(work));
 }
 
 async function runWorkCredits(current,body) {
@@ -599,9 +729,20 @@ async function runWorkCredits(current,body) {
     const key=await readKey(scope,'perplexity',credentialRow);
     await reserve(scope,'perplexity');
     const data=await collectWorkCredits(key,work);
-    return await cached('save',{...lease,p_payload:data});
+    const report=await cached('save',{...lease,p_payload:data});
+    if(report.status==='collected') {
+      const archive=await workArchive(scope,adaptationWorkId(work));
+      const event=await archiveCapture(archive,'credits',{status:data.credits.length?'found':'not-found',date:report.collected_at,
+        count:data.credits.length,url:data.credits[0]?.url,credits:data.credits,sources:data.sources},'perplexity');
+      if(event.archiveUnavailable)return {...report,archiveUnavailable:true};
+    }
+    return report;
   } catch(error) {
     await cached('release',lease).catch(()=>{});
+    if(error instanceof ProviderError) {
+      const archive=await workArchive(scope,adaptationWorkId(work));
+      await archiveCapture(archive,'credits',{status:'unavailable'},'perplexity');
+    }
     if(claim.data)return {status:'stale',data:claim.data,collected_at:claim.collected_at};
     throw error;
   }
@@ -613,18 +754,23 @@ async function runAdaptation(owner,current,body) {
   if(!work)throw new RadarError('Œuvre introuvable dans le radar.',404);
   const weeks=body.weeks===undefined?4:body.weeks;
   if(![4,6,8,12,24].includes(weeks))throw new RadarError('Période d’analyse invalide.');
-  const signals=workLookups.get(owner.id+':'+body.workId)?.value;
-  const article=work.article||signals?.wikipedia?.article;
-  const path=new URLSearchParams({select:'points,url',article:'eq.'+article});
   const scope=await providerScope();
-  const [daily,policy,credits,trends]=await Promise.all([
+  const archive=await workArchive(scope||owner,adaptationWorkId(work));
+  const stored=await archive();
+  const sourceResults=Object.fromEntries(sharedArchives.filter(channel=>stored.latest[channel]).map(channel=>[channel,stored.latest[channel]]));
+  const signals={...sourceResults,...workLookups.get(owner.id+':'+body.workId)?.value};
+  const article=work.article||signals.wikipedia?.article;
+  const path=new URLSearchParams({select:'points,url',article:'eq.'+article});
+  const [daily,policy,credits,trends,synopsis]=await Promise.all([
     article?db('/rest/v1/fsts_gipsy_daily?'+path).catch(()=>[]):[],
     editorialPolicy(scope),
     scope?(await creditsCache(scope,work))('read'):null,
-    savedWorkTrends(scope,[body.workId])
+    savedWorkTrends(scope,[body.workId]),
+    searchWorkSynopsis(owner,scope,work,archive,stored)
   ]);
+  if(!work.synopsis&&synopsis.status==='running')throw new RadarError('La recherche du synopsis est en cours. Réessayez dans quelques instants.',409);
   const evidence=adaptationEvidence(work,date(Date.now()),weeks,{
-    signals,daily:daily[0]?{...daily[0],source:'wikipedia'}:null,policy,credits:credits?.data,trends:trends[body.workId]
+    signals,daily:daily[0]?{...daily[0],source:'wikipedia'}:null,policy,credits:credits?.data,trends:trends[body.workId],synopsis
   });
   const fingerprint=await adaptationFingerprint(evidence);
   const cacheId=JSON.stringify([body.workId,weeks]);
@@ -637,9 +783,17 @@ async function runAdaptation(owner,current,body) {
       key=await readKey(scope,'deepseek');
       await reserve(scope,'deepseek');
     }
-    const opinion={...await evaluateAdaptation(key,evidence),date:new Date().toISOString()};
+    const personal=await workArchive(owner,'private:'+adaptationWorkId(work));
+    let opinion;
+    try {opinion={...await evaluateAdaptation(key,evidence),date:new Date().toISOString()};}
+    catch(error) {
+      if(key)await archiveCapture(personal,'deepseek',{status:'unavailable'});
+      throw error;
+    }
     const saved=opinion.evaluated&&await saveAdaptation(owner,cacheId,fingerprint,opinion).catch(()=>false);
-    return {...opinion,saved};
+    const entry=opinion.evaluated&&await archiveCapture(personal,'deepseek',{status:'collected',date:opinion.date,
+      orientation:opinion.orientation,verdict:opinion.verdict,genre:opinion.genre,format:opinion.format,caveat:opinion.caveat});
+    return {...opinion,saved,...(entry?.archiveUnavailable?{archiveUnavailable:true}:{})};
   })().finally(()=>adaptationPending.delete(pendingKey)));
   return await adaptationPending.get(pendingKey);
 }
@@ -714,7 +868,7 @@ export async function handle(request) {
     if(request.method==='GET'&&action==='gipsy-history')return respond(Object.values((await workspace(owner)).state.discovery)
       .filter(record=>record.source==='gipsy').map(({query,collected_at})=>({query,collected_at}))
       .sort((a,b)=>b.collected_at.localeCompare(a.collected_at)));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy','gipsy-signals','gipsy-youtube','trends-history','gipsy-adaptation','gipsy-credits','gipsy-tags','editorial-policy'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy','gipsy-signals','gipsy-youtube','trends-history','gipsy-adaptation','gipsy-record','gipsy-credits','gipsy-tags','editorial-policy'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
@@ -753,10 +907,13 @@ export async function handle(request) {
     if(action==='gipsy')return respond(await runGipsy(owner,current,body));
     if(action==='trends-history')return respond(await trendsHistory(current,body));
     if(action==='gipsy-signals')return respond(await workSignals(owner,current,body));
+    if(action==='gipsy-record')return respond(await readWorkRecord(owner,current,body));
     if(action==='gipsy-youtube') {
       const work=findAdaptationWork(text(body.workId,350),current.state.discovery);
       if(!work)throw new RadarError('Œuvre introuvable dans le radar.',404);
-      const youtube=await workYouTube(owner,current,work,adaptationWorkId(work),true,await providerScope());
+      const scope=await providerScope(),workId=adaptationWorkId(work);
+      const archive=await workArchive(scope||owner,workId);
+      const youtube=await archiveCapture(archive,'youtube',await workYouTube(owner,current,work,workId,true,scope));
       const cached=workLookups.get(owner.id+':'+body.workId);
       if(cached?.value)cached.value.youtube=youtube;
       return respond(youtube);

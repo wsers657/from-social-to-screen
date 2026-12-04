@@ -3,6 +3,7 @@ import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,dayLabel,pct,link} from './ui.js';
 import {adaptationWorkId,canonicalFictionLabels,fictionPlatform,gipsyRanking,isReference,lexicalScore,mergeFictionEvidence,matchesQuery,signalFor} from './gipsy-model.js';
 import {paintFictionChart,paintSubgenreChart} from './fiction-charts.js';
+import {observationTable} from './charts.js';
 import {fictionScoreBoard} from './gipsy-scores.js';
 
 const adaptationLabels={confirmed:'Adaptée',announced:'Adaptation annoncée',optioned:'Droits d’adaptation acquis',not_found:'Aucune adaptation repérée dans les sources consultées'};
@@ -57,7 +58,7 @@ function detailMarkup(work) {
   return `<h2 id="fiction-detail-title">${esc(work.title)}</h2>
     <p class="fiction-detail-meta">${esc([work.author,work.format,work.genre,work.subgenre].filter(Boolean).join(' · '))}</p>
     <section class="fiction-proof"><h3>Éléments vérifiés</h3>
-      ${work.synopsis?`<p>${esc(work.synopsis)}</p>`:''}
+      <section data-work-synopsis>${work.synopsis?`<h4>Synopsis</h4><p>${esc(work.synopsis)}</p>`:''}</section>
       ${counterLabels.length?`<p><strong>${esc(counterLabels.join(' · '))}</strong> · relevé du ${dateLabel(counters?.date||work.audience?.date)}</p>`:''}
       ${work.publicationStatus?`<p>Publication sur la plateforme · ${esc(work.publicationStatus)}</p>`:''}
       ${work.chart?`<p>${work.chart.rank?`n° ${fmt(work.chart.rank)} · `:''}${link(work.chart.url,`Classement ${work.chart.platform}`)} · ${dateLabel(work.chart.date)}</p>`:''}
@@ -72,6 +73,10 @@ function detailMarkup(work) {
     <section class="fiction-proof" data-work-credits></section>
     <div class="gipsy-work-chart" data-work-chart></div>
     <section class="gipsy-opinion" data-opinion="${esc(adaptationWorkId(work))}"></section>
+    <details class="gipsy-measures fiction-proof" data-work-journal>
+      <summary>Historique des collectes de cette œuvre</summary>
+      <div data-work-journal-body></div>
+    </details>
     <section class="gipsy-tags" data-work-tags></section>`;
 }
 
@@ -163,7 +168,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
   const tag=$('gipsy-tag'),tagFilter=$('gipsy-tag-filter'),catalogueFilters=$('gipsy-catalogue-filters'),toggle=$('gipsy-filter-toggle');
   const dialog=$('fiction-dialog'),detail=$('fiction-detail-content');
   const filters={genre:'',subgenre:'',platform:''};
-  let latest=null,publicCatalog,generation=0,opinions=new Map(),credits=new Map(),workTrends={},tags={},visibleWorks=new Map(),scored,showAll=false,page=1;
+  let latest=null,publicCatalog,generation=0,opinions=new Map(),credits=new Map(),records=new Map(),workTrends={},tags={},visibleWorks=new Map(),scored,showAll=false,page=1;
 
   function render(focus=false) {
     if(!latest)return;
@@ -266,12 +271,19 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
       const id=adaptationWorkId(work),previous=workTrends[id];
       if(previous&&(previous.end>data.end||previous.end===data.end&&previous.start<data.start))return;
       workTrends={...workTrends,[id]:data};
-    });
+    },()=>{if(detail.querySelector('[data-work-journal]')?.open)loadWorkRecord(work,false);});
     paintTags(detail.querySelector('[data-work-tags]'),button.dataset.work);
     paintOpinions();
     paintWorkCredits();
+    paintWorkRecord(work);
     dialog.showModal();
-    if(currentUser)loadWorkCredits(button.dataset.work);
+    detail.querySelector('[data-work-journal]').addEventListener('toggle',event=>{
+      if(event.target.open&&currentUser)loadWorkRecord(work,false);
+    });
+    if(currentUser) {
+      loadWorkRecord(work,true);
+      loadWorkCredits(button.dataset.work);
+    }
   });
 
   dialog.addEventListener('close',()=>{
@@ -361,6 +373,103 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     } finally {button.disabled=false;}
   });
 
+  const archiveLabels={synopsis:'Synopsis',wikipedia:'Consultations de pages',youtube:'Vidéos YouTube',
+    oriane:'Publications Oriane',twitch:'Chaînes Twitch',trends:'Historique Google Trends',
+    'trends-rss':'Recherches du moment',credits:'Crédits',deepseek:'Avis DeepSeek'};
+  const providerLabels={wikipedia:'Wikipédia',perplexity:'Perplexity',apify:'Apify',searchapi:'SearchAPI'};
+  const archiveStatuses={found:'Résultat trouvé',collected:'Collecte réussie','not-found':'Aucun résultat',unavailable:'Source indisponible'};
+
+  function paintWorkRecord(work) {
+    const synopsisPanel=detail.querySelector('[data-work-synopsis]');
+    const journalPanel=detail.querySelector('[data-work-journal-body]');
+    if(!synopsisPanel||!journalPanel)return;
+    const state=records.get(adaptationWorkId(work)),record=state?.data,synopsis=record?.synopsis;
+    const text=work.synopsis||synopsis?.text;
+    if(text) {
+      const credit=work.synopsis?'':`<p class="muted small">${link(synopsis.url,synopsis.provider==='wikipedia'?'Wikipédia':'Page source repérée par Perplexity')}
+        ${synopsis.date?' · '+dayLabel(synopsis.date):''}${synopsis.license?' · '+esc(synopsis.license)+' · extrait':''}
+        ${synopsis.revision?' · '+link('https://en.wikipedia.org/w/index.php?oldid='+encodeURIComponent(synopsis.revision),'Version consultée'):''}</p>`;
+      synopsisPanel.innerHTML=`<h4>Synopsis</h4><p>${esc(text)}</p>${credit}
+        ${synopsis?.archiveUnavailable?'<p class="muted small">Le synopsis est disponible pour cette session. L’enregistrement est indisponible.</p>':''}`;
+    } else {
+      const message=state?.busy?'Recherche d’un synopsis sourcé…':state?.error||
+        (synopsis?.status==='running'?'La recherche est en cours dans un autre onglet.':
+          synopsis?.status==='unavailable'?'La source du synopsis est momentanément indisponible.':
+          currentUser?'Aucun synopsis suffisamment fiable n’a été trouvé.':'Connectez-vous pour rechercher un synopsis.');
+      synopsisPanel.innerHTML=`<h4>Synopsis</h4><p class="muted small" role="status">${esc(message)}</p>
+        ${currentUser&&!state?.busy?`<button class="text-button" type="button" data-retry-synopsis>${synopsis?.status==='running'?'Reprendre la lecture':'Rechercher le synopsis'}</button>`:''}`;
+    }
+    const items=record?.journal||[];
+    journalPanel.innerHTML=!currentUser?'<p class="muted small">Connectez-vous pour consulter les collectes conservées.</p>':
+      items.length?`<ul>${items.map(row=>`<li><strong>${esc(archiveLabels[row.channel])}</strong>
+        · ${esc(archiveStatuses[row.status]||row.status)} · ${dayLabel(row.date)}
+        ${providerLabels[row.provider]&&row.channel!=='wikipedia'?' · '+esc(providerLabels[row.provider]):''}
+        ${Number.isFinite(row.count)?' · '+fmt(row.count)+' éléments':''}
+        ${row.url?' · '+link(row.url,'Source'):''}
+        <details data-archive-entry data-channel="${esc(row.channel)}" data-date="${esc(row.date)}"><summary>Consulter le relevé</summary>
+          <div class="muted small" role="status">Relevé à charger.</div>
+        </details></li>`).join('')}</ul>
+        ${record.next?`<button class="text-button" type="button" data-more-archive ${state?.busy?'disabled':''}>Charger les relevés précédents</button>`:''}`:
+        `<p class="muted small">${esc(state?.busy?'Chargement de l’historique…':state?.error||'Aucune collecte enregistrée pour cette œuvre.')}</p>`;
+  }
+
+  async function loadWorkRecord(work,collect,retry=false,before=null) {
+    const id=adaptationWorkId(work),active=records;
+    if(!currentUser||active.get(id)?.busy)return;
+    const previous=active.get(id)?.data;
+    active.set(id,{data:previous,busy:true});
+    paintWorkRecord(work);
+    paintOpinions();
+    try {
+      const data=await radarRequest('gipsy-record',{workId:id,collect,retry,before});
+      if(before&&previous?.journal)data.journal=[...previous.journal,...data.journal];
+      active.set(id,{data});
+      if(active===records)for(const opinion of data.opinions||[]) {
+        const key=opinionKey(id,opinion.weeks);
+        if(!opinions.has(key))opinions.set(key,{result:opinion});
+      }
+    } catch(error) {active.set(id,{data:previous,error:error.message});}
+    if(active===records&&detail.dataset.work===id) {paintWorkRecord(work);paintOpinions();}
+  }
+
+  detail.addEventListener('click',event=>{
+    const id=detail.dataset.work,work=visibleWorks.get(id);
+    if(!work)return;
+    if(event.target.closest('[data-retry-synopsis]'))loadWorkRecord(work,true,true);
+    if(event.target.closest('[data-more-archive]'))loadWorkRecord(work,false,false,records.get(id)?.data?.next);
+  });
+
+  function captureMarkup(capture) {
+    const series=Array.isArray(capture.series)?capture.series:capture.series?[capture.series]:[];
+    const dated=series.filter(item=>item.points?.length).map(item=>({...item,source:item.source||item.label,
+      unit:item.unit||'Indice de recherche'}));
+    const last=dated.map(item=>item.points.at(-1)[0]).sort().at(-1);
+    const items=capture.items||capture.credits||[];
+    return `${capture.text?`<p>${esc(capture.text)}</p>`:''}
+      ${capture.verdict?`<p>${esc(verdicts[capture.verdict]||capture.verdict)}${capture.genre?' · '+esc(capture.genre):''}</p>`:''}
+      ${capture.caveat?`<p>${esc(capture.caveat)}</p>`:''}
+      ${items.length?`<ul>${items.map(row=>`<li>${row.url?link(row.url,row.title||row.name):esc(row.name||row.title)}
+        ${row.role?' · '+esc(creditRoles[row.role]||row.role):''}
+        ${Number.isFinite(row.value)?' · '+fmt(row.value):''}</li>`).join('')}</ul>`:''}
+      ${last?`<div class="table-scroll">${observationTable(dated,365,last)}</div>`:''}
+      ${!capture.text&&!capture.verdict&&!items.length&&!last?`<p>${esc(archiveStatuses[capture.status]||'Aucune donnée supplémentaire.')}</p>`:''}`;
+  }
+  detail.addEventListener('toggle',async event=>{
+    const entry=event.target;
+    if(!entry.matches?.('[data-archive-entry]')||!entry.open||entry.dataset.loaded||!currentUser)return;
+    const panel=entry.querySelector('div');
+    entry.dataset.loaded='true';
+    panel.textContent='Chargement du relevé…';
+    try {
+      const result=await radarRequest('gipsy-record',{workId:detail.dataset.work,
+        entry:{channel:entry.dataset.channel,date:entry.dataset.date}});
+      if(panel.isConnected)panel.innerHTML=captureMarkup(result);
+    } catch(error) {
+      if(panel.isConnected)panel.textContent=error.message;
+      delete entry.dataset.loaded;
+    }
+  },true);
+
   function paintWorkCredits() {
     const panel=detail.querySelector('[data-work-credits]');
     if(!panel)return;
@@ -381,6 +490,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
       ${!rows.length&&sources.length?`<p>Sources à examiner · ${sources.map(source=>link(source.url,source.title)).join(' · ')}</p>`:''}
       ${result?.collected_at?`<p class="muted small">Recherche Perplexity du ${dayLabel(result.collected_at)}</p>`:''}
       <p class="muted small" role="status" ${status?'':'hidden'}>${esc(status)}</p>
+      ${result?.archiveUnavailable?'<p class="muted small">L’écriture de ce relevé dans l’historique de la fiche est indisponible.</p>':''}
       ${!currentUser?'<p class="muted small"><a href="#account">Connectez-vous</a> pour consulter les crédits recherchés.</p>':
         !state?.busy&&(state?.error||['running','not-configured','stale'].includes(result?.status))?
           '<button class="text-button" type="button" data-load-work-credits>Réessayer</button>':''}`;
@@ -394,7 +504,11 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     try {
       active.set(id,{result:await radarRequest('gipsy-credits',{workId:id})});
     } catch(error) {active.set(id,{result:active.get(id)?.result,error:error.message});}
-    if(active===credits&&detail.dataset.work===id) {paintWorkCredits();paintOpinions();}
+    if(active===credits&&detail.dataset.work===id) {
+      paintWorkCredits();paintOpinions();
+      const work=visibleWorks.get(id);
+      if(work&&detail.querySelector('[data-work-journal]')?.open)loadWorkRecord(work,false);
+    }
   }
   detail.addEventListener('click',event=>{
     if(event.target.closest('[data-load-work-credits]'))loadWorkCredits(detail.dataset.work);
@@ -406,12 +520,14 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
   function paintOpinions() {
     const panel=detail.querySelector('[data-opinion]');
     if(!panel)return;
-    const weeks=opinionWeeks();
-    const state=opinions.get(opinionKey(panel.dataset.opinion,weeks));
+    const id=panel.dataset.opinion,weeks=opinionWeeks();
+    const state=opinions.get(opinionKey(id,weeks));
     panel.innerHTML=`<h3>Potentiel d’adaptation</h3>
       ${currentUser?`<div aria-live="polite">${state?.result?opinionText(state.result):''}
+        ${state?.result?.verdict==='insuffisant'&&records.get(id)?.data?.synopsis?.text?
+          '<p class="muted small">Un synopsis est disponible. Relancez l’analyse pour le prendre en compte.</p>':''}
         ${state?.error?`<p class="muted small">${esc(state.error)}</p>`:''}</div>
-        <button class="text-button" type="button" data-request-opinion ${state?.busy||credits.get(panel.dataset.opinion)?.busy?'disabled':''}>
+        <button class="text-button" type="button" data-request-opinion ${state?.busy||records.get(id)?.busy||credits.get(id)?.busy?'disabled':''}>
           ${state?.busy?'DeepSeek analyse…':`Analyser avec DeepSeek · ${weeks} semaines`}</button>
         ${state?.busy?'<p class="muted small" role="status">Analyse de l’œuvre en cours.</p>':''}`:
         '<p class="muted small"><a href="#account">Connectez-vous</a> pour lancer l’analyse de cette œuvre.</p>'}`;
@@ -436,7 +552,11 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     } catch (error) {
       active.set(cacheKey,{result:previous?.result,error:error.message});
     }
-    if(active===opinions&&detail.dataset.work===id&&opinionWeeks()===weeks)paintOpinions();
+    if(active===opinions&&detail.dataset.work===id&&opinionWeeks()===weeks) {
+      paintOpinions();
+      const work=visibleWorks.get(id);
+      if(work&&detail.querySelector('[data-work-journal]')?.open)loadWorkRecord(work,false);
+    }
   });
 
   async function loadPublic() {
@@ -516,6 +636,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     latest=null;
     opinions=new Map();
     credits=new Map();
+    records=new Map();
     workTrends={};
     tags={};
     output.replaceChildren();
