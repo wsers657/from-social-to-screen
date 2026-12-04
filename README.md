@@ -160,8 +160,9 @@ restent dans leurs unités respectives.
   du relevé. L’administrateur saisit le Client ID et le Client Secret dans
   Connexions. Ces identifiants sont chiffrés côté serveur.
 - **Google Trends** : le flux public reste celui des recherches du moment en France.
-  L’historique chiffré des œuvres et des sujets du Radar utilise SearchAPI dès qu’un administrateur
-  enregistre sa clé dans **Compte → Connexions → Google Trends · SearchAPI**.
+  L’historique chiffré des œuvres et des sujets du Radar utilise Apify si un jeton est
+  enregistré dans **Compte → Connexions → Google Trends · Apify**. SearchAPI
+  reste utilisable quand seul son accès est configuré.
   Le cadre Google public, sujet à des réponses HTTP 429, se charge à la demande.
   Les indices de 0 à 100 sont relatifs à la recherche et distincts du score exponentiel.
 - **TMDB/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
@@ -2117,3 +2118,11 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - `tests/test_cross_search.js` contrôle le sujet canonique, les périodes rejetées, l’authentification, les points retournés et la réutilisation entre membres sur une réponse SearchAPI simulée. Contrôle amont réel : RSS Google Trends HTTP 200, SearchAPI HTTP 401 sans clé. Le raccordement du compte SearchAPI attend toujours sa clé.
 - Radar Edge v25. Vérifié dans le navigateur à 1 440 et 390 px : filtrage des recherches réelles du flux Google, demande d’historique sans clé avec message d’activation, courbe historique avec réponse de test, fiche d’œuvre avec mesures et libellés neutres. La clé SearchAPI reste absente de la configuration partagée.
 - Le lancement d’un historique dans l’onglet Google Trends utilise le graphique public de Google lorsque le membre n’est pas connecté ou que SearchAPI est absent. Le fichier Pages généré autorise expressément ce cadre externe. Le navigateur peut ainsi l’afficher lorsque Google répond avec des données. Les autres cadres restent soumis à la politique existante.
+
+### 04/12/2026 — Actor Apify pour les historiques Google Trends
+
+- `backend/edge/collectors.js` appelle l’Actor `apify/google-trends-scraper` d’identifiant `DyNQEYDj9awfGQf9A` via l’API officielle Apify. Les paramètres proviennent de la fiche ou du Radar. Les comparaisons n’affichent que les points dont les termes partagent la même série. Les valeurs partielles, absentes ou indiquées « < 1 » restent absentes. Aucun tableur d’exemple, serveur MCP ou paquet supplémentaire.
+- `backend/edge/radar.js` privilégie Apify dès que son jeton est enregistré. La base réutilise le cache partagé et conserve l’identifiant du lancement pour reprendre la même collecte après fermeture de la fiche. Délai Apify limité à 120 secondes, plafond de 0,05 USD par lancement transmis à Apify et 10 nouveaux lancements maximum par jour dans le radar.
+- `database/20261204130000_apify_trends.sql` : jeton chiffré via la gestion existante des connexions ; suivi de la collecte et lecture du jeu de résultats côté serveur. Les paramètres et le jeton de l’exemple ne sont pas repris. `frontend/connections.js` et `frontend/index.html` : saisie et test du jeton par l’administrateur. Le test du jeton vérifie l’API Apify sans lancer l’Actor.
+- L’identifiant de l’Actor a été confirmé par l’API publique d’Apify. L’extrait transmis contient un emplacement de jeton ; une exécution réelle demande un jeton Apify valide.
+- Migration Supabase appliquée et Radar Edge v26 déployé. Le test SQL transactionnel a confirmé le suivi du même lancement, l’exclusion des interrogations concurrentes et la réutilisation des valeurs. Le test de l’API confirme qu’un second membre réutilise le même lancement sans mobiliser SearchAPI. À 1 440 et 390 px, les courbes et l’attente ont été contrôlées avec réponses de test isolées. Apify répond 401 sans jeton et le formulaire déployé l’attend ; aucun lancement facturable réel effectué.

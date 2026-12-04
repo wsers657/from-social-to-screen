@@ -1,13 +1,13 @@
 // API de veille : flux public Google Trends, routes privées authentifiées et données sous RLS.
 import seed from '../../data/public/radar.json' with { type: 'json' };
 import { DAY, date, clean, topicKey } from './model.js';
-import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch,searchTrendsHistory } from './collectors.js';
+import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch,searchTrendsHistory,startApifyTrends,readApifyTrends,testApify } from './collectors.js';
 import {editorialEvidence,editorialFingerprint,editorialMatches,evaluateEditorial,testDeepSeek} from './editorial.js';
 import {collectStoryHistories,collectWorkHistory,gipsySearch,testPerplexity} from './gipsy.js';
 import catalogue from '../../data/public/gipsy.json' with {type:'json'};
 import {adaptationFingerprint,evaluateAdaptation,findAdaptationWork} from './adaptation.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
-const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity','searchapi'];
+const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity','searchapi','apify'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
 class RadarError extends Error {constructor(message,status=400){super(message);this.status=status;}}
 const trendsURL='https://trends.google.com/trending/rss?geo=FR';
@@ -79,8 +79,8 @@ async function encrypt(owner,value) {
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv},await encryptionKey(owner),new TextEncoder().encode(value));
   return encode(iv)+'.'+encode(encrypted);
 }
-async function readKey(scope,provider) {
-  const row=scope&&await credential(scope,provider);
+async function readKey(scope,provider,row) {
+  row??=scope&&await credential(scope,provider);
   if(!row?.encrypted)throw new RadarError('La source '+provider+' attend une configuration par l’administrateur.',409);
   try {
     const [iv,encrypted]=row.encrypted.split('.');
@@ -126,6 +126,7 @@ async function probeCredential(scope,source,value) {
   else if(source==='twitch'){await reserve(scope,'twitch');await searchTwitch(JSON.parse(value),'Fortnite');}
   else if(source==='deepseek')await testDeepSeek(value);
   else if(source==='perplexity'){await reserve(scope,'perplexity');await testPerplexity(value);}
+  else if(source==='apify')await testApify(value);
   else if(source==='searchapi'){
     await reserve(scope,'searchapi');
     const result=await searchTrendsHistory(value,{terms:['webtoon'],...trendsRange(4)});
@@ -456,23 +457,49 @@ async function trendsHistory(current,body) {
   const {weeks,geo='',property=''}=body;
   if(![4,6,8,12,24].includes(weeks)||!['','FR','US'].includes(geo)||!['','youtube'].includes(property))throw new RadarError('Période, zone ou type de recherche invalide.');
   const scope=await providerScope();
-  if(!scope||!(await credential(scope,'searchapi'))?.encrypted)return {status:'not-configured'};
-  const key=await readKey(scope,'searchapi');
+  if(!scope)return {status:'not-configured'};
+  const apify=await credential(scope,'apify');
+  const provider=apify?.encrypted?'apify':'searchapi';
+  const config=provider==='apify'?apify:await credential(scope,'searchapi');
+  if(!config?.encrypted)return {status:'not-configured'};
+  const key=await readKey(scope,provider,config);
   const compare=text(body.compare,80).replace(/[\r\n,]+/g,' ').replace(/\s+/g,' ').trim();
   const terms=[title];
   if(compare&&clean(compare)!==clean(title))terms.push(compare);
-  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([terms,weeks,geo,property])));
+  const criteria=[terms,weeks,geo,property];
+  if(provider==='apify')criteria.push(provider);
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(criteria)));
   const cacheKey=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
   const cache=(action,body={})=>db('/rest/v1/rpc/fsts_trends_history_cache',{body:{p_scope:scope.id,p_action:action,p_key:cacheKey,...body}});
   const claim=await cache('claim',{p_refresh:body.refresh===true});
-  if(claim.status!=='collect')return claim;
+  if(!['collect','poll'].includes(claim.status))return claim;
   const lease={p_lease:claim.lease};
+  const options={terms,...trendsRange(weeks),geo,property};
+  let recordedLaunch=false,terminalFailure=false;
   try {
-    await reserve(scope,'searchapi');
-    const data=await searchTrendsHistory(key,{terms,...trendsRange(weeks),geo,property});
-    return await cache('save',{...lease,p_payload:data});
+    if(provider==='apify'&&claim.status==='collect') {
+      await reserve(scope,provider);
+      const run=await startApifyTrends(key,options);
+      recordedLaunch=true;
+      return await cache('record-run',{...lease,p_payload:run});
+    }
+    if(provider==='apify') {
+      const result=await readApifyTrends(key,claim.run,options);
+      if(result.status==='running') {
+        await cache('release',lease);
+        return {status:'running',data:claim.data,collected_at:claim.collected_at};
+      }
+      if(result.status==='failed') {
+        terminalFailure=true;
+        throw new ProviderError('L’Actor Apify n’a pas terminé cette collecte. Réessayez depuis la fiche.');
+      }
+      return await cache('save',{...lease,p_payload:result.data});
+    }
+    await reserve(scope,provider);
+    const data=await searchTrendsHistory(key,options);
+    return await cache('save',{...lease,p_payload:{...data,provider}});
   } catch(error) {
-    await cache('release',lease).catch(()=>{});
+    if(!recordedLaunch)await cache(terminalFailure?'finish-failed':'release',lease).catch(()=>{});
     if(claim.data)return {status:'stale',data:claim.data,collected_at:claim.collected_at,message:error instanceof RadarError||error instanceof ProviderError?error.message:'Actualisation indisponible.'};
     throw error;
   }

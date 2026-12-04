@@ -41,6 +41,73 @@ export async function searchTrendsHistory(key,{terms,start,end,geo='',property='
   return {start,end,geo,property,belowOne,series:[...series].map(([label,points])=>({label,points:[...points].sort()}))};
 }
 
+const apifyTrendsActor='DyNQEYDj9awfGQf9A';
+const apifyId=value=>typeof value==='string'&&/^[a-zA-Z0-9]{12,40}$/.test(value);
+async function apifyJSON(key,path,body) {
+  const {data}=await getJSON('https://api.apify.com/v2/'+path,{method:body?'POST':'GET',
+    headers:{Authorization:'Bearer '+key,...(body?{'Content-Type':'application/json'}:{})},
+    ...(body?{body:JSON.stringify(body)}:{})});
+  return data;
+}
+export async function testApify(key) {
+  const {data}=await apifyJSON(key,'users/me');
+  if(!apifyId(data?.id))throw new ProviderError('Jeton Apify non vérifiable.');
+}
+export async function startApifyTrends(key,{terms,start,end,geo,property}) {
+  const period=start+' '+end;
+  const input={isMultiple:terms.length>1,geo,customTimeRange:period,
+    maxItems:terms.length,maxConcurrency:1,maxRequestRetries:1};
+  if(property) {
+    const query=new URLSearchParams({q:terms.join(','),date:period,geo,gprop:property});
+    input.startUrls=[{url:'https://trends.google.com/trends/explore?'+query}];
+  } else input.searchTerms=[terms.join(',')];
+  const options=new URLSearchParams({timeout:'120',maxItems:String(terms.length),
+    maxTotalChargeUsd:'0.05',forcePermissionLevel:'LIMITED_PERMISSIONS'});
+  const {data}=await apifyJSON(key,'actors/'+apifyTrendsActor+'/runs?'+options,input);
+  if(!apifyId(data?.id))throw new ProviderError('Apify n’a pas confirmé le lancement de la collecte.');
+  return {id:data.id,start,end};
+}
+function requestedTerms(row) {
+  if(Array.isArray(row.searchTerm))return row.searchTerm;
+  try {
+    const url=new URL(row.inputUrlOrTerm);
+    if(url.origin==='https://trends.google.com')return (url.searchParams.get('q')||'').split(',');
+  } catch { /* L’Actor accepte aussi un terme direct. */ }
+  return String(row.searchTerm||row.inputUrlOrTerm||'').split(',');
+}
+export async function readApifyTrends(key,run,{terms,geo,property}) {
+  if(!apifyId(run?.id))throw new ProviderError('Identifiant de collecte Apify invalide.');
+  const {data}=await apifyJSON(key,'actor-runs/'+run.id+'?waitForFinish=2');
+  if(['READY','RUNNING','TIMING-OUT','ABORTING'].includes(data?.status))return {status:'running'};
+  if(data?.status!=='SUCCEEDED')return {status:'failed'};
+  if(!apifyId(data.defaultDatasetId))throw new ProviderError('Jeu de résultats Apify introuvable.');
+  const options=new URLSearchParams({format:'json',limit:String(terms.length),
+    fields:'searchTerm,inputUrlOrTerm,interestOverTime_timelineData',clean:'1'});
+  const rows=await apifyJSON(key,'datasets/'+data.defaultDatasetId+'/items?'+options);
+  if(!Array.isArray(rows))throw new ProviderError('Historique Apify illisible.');
+  const normal=value=>String(value??'').trim().normalize('NFC').toLowerCase();
+  const timeline=rows.find(row=>{
+    const names=requestedTerms(row);
+    return names.length===terms.length&&terms.every((term,index)=>normal(term)===normal(names[index]))&&
+      Array.isArray(row.interestOverTime_timelineData);
+  })?.interestOverTime_timelineData||[];
+  const series=terms.map(label=>({label,points:new Map()}));
+  let belowOne=false;
+  for(const item of timeline.slice(0,400)) {
+    if(item.isPartial||!/^\d{10}$/.test(String(item.time))||item.value?.length!==terms.length)continue;
+    const day=date(Number(item.time)*1000);
+    if(day<run.start||day>run.end)continue;
+    series.forEach((entry,index)=>{
+      if(!item.hasData?.[index])return;
+      if(/^\s*<\s*1/.test(item.formattedValue?.[index]||'')){belowOne=true;return;}
+      const value=item.value[index];
+      if(Number.isFinite(value)&&value>=0&&value<=100)entry.points.set(day,value);
+    });
+  }
+  return {status:'collected',data:{provider:'apify',start:run.start,end:run.end,geo,property,belowOne,
+    series:series.map(({label,points})=>({label,points:[...points].sort()}))}};
+}
+
 export async function collectWikipedia(subject,current,asOf) {
   const end=date(Date.parse(asOf+'T00:00:00Z')-DAY);
   const start=date(Date.parse(end+'T00:00:00Z')-(current?.points?.length?14:365)*DAY);
