@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;self&apos;; style-src &apos;self&apos; https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src &apos;self&apos; data:; connect-src &apos;self&apos; https://xlknwceaigsmhzsthldv.supabase.co; object-src &apos;none&apos;; base-uri &apos;self&apos;; form-action &apos;none&apos;">
+  <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src &apos;self&apos;; style-src &apos;self&apos; https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src &apos;self&apos; data:; connect-src &apos;self&apos; https://xlknwceaigsmhzsthldv.supabase.co; object-src &apos;none&apos;; frame-src &apos;self&apos; https://trends.google.com; base-uri &apos;self&apos;; form-action &apos;none&apos;">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="account-api" content="https://xlknwceaigsmhzsthldv.supabase.co/functions/v1/accounts">
@@ -129,7 +129,7 @@
             <button type="submit" class="secondary-button" id="trends-history-submit">Afficher l’historique</button>
           </form>
           <p class="muted small" id="trends-history-status" role="status"></p>
-          <div id="trends-history-result"></div>
+          <div id="trends-history-result" class="gipsy-trends"></div>
           <div class="button-row trends-links">
             <a class="text-button" id="trends-explore" target="_blank" rel="noopener noreferrer" hidden>Explorer ce sujet sur Google Trends</a>
             <a class="text-button" href="https://trends.google.com/trending?geo=FR&amp;hl=fr" target="_blank" rel="noopener noreferrer">Voir les tendances sur Google</a>

@@ -1,5 +1,5 @@
 import {$,dayLabel,esc,fmt,link,plural} from './ui.js';
-import {DAY,clean,timestamp} from './model.js';
+import {DAY,clean,date,timestamp} from './model.js';
 import {chartMarkup,observationTable} from './charts.js';
 import {currentUser,radarRequest} from './account.js';
 
@@ -10,6 +10,27 @@ export function exploreURL(query) {
   const url=new URL('https://trends.google.com/trends/explore');
   url.search=new URLSearchParams({q:query,geo:'FR',date:'today 3-m',hl:'fr'});
   return url.href;
+}
+
+export function trendsURLs(terms,asOf,weeks,{geo='',property=''}={}) {
+  const end=timestamp(asOf),first=date(end-(weeks*7-1)*DAY),time=first+' '+asOf;
+  const queries=terms.map(term=>term.trim()).filter(Boolean).slice(0,2);
+  const search=new URLSearchParams({q:queries.join(','),date:time,hl:'fr'});
+  if(geo)search.set('geo',geo);
+  if(property)search.set('gprop',property);
+  const embed=new URL('https://trends.google.com/trends/embed/explore/TIMESERIES');
+  embed.search=new URLSearchParams({req:JSON.stringify({comparisonItem:queries.map(keyword=>({keyword,geo,time})),
+    category:0,property}),tz:'0',hl:'fr',eq:search.toString()});
+  return {embed:embed.href,explore:'https://trends.google.com/trends/explore?'+search};
+}
+
+export function embedTrends(container,url,term) {
+  const iframe=document.createElement('iframe');
+  iframe.title='Intérêt de recherche sur Google Trends pour '+term;
+  iframe.loading='lazy';
+  iframe.referrerPolicy='strict-origin-when-cross-origin';
+  iframe.src=url;
+  container.replaceChildren(iframe);
 }
 
 function parseFeed(xml) {
@@ -78,11 +99,16 @@ export function initializeGoogleTrends() {
   }
   historyForm.addEventListener('submit',async event=>{
     event.preventDefault();
+    const term=query.value.trim(),weeks=Number($('trends-history-weeks').value);
+    const showPublic=()=>{
+      const publicChart=trendsURLs([term],date(Date.now()),weeks,{geo:'FR'});
+      embedTrends(historyChart,publicChart.embed,term);
+    };
     if(!currentUser) {
-      historyStatus.textContent='Connectez-vous pour charger l’historique Google Trends.';
+      showPublic();
+      historyStatus.textContent='Graphique fourni par Google. Connectez-vous pour charger les indices dans le radar.';
       return;
     }
-    const term=query.value.trim(),weeks=Number($('trends-history-weeks').value);
     const signature=JSON.stringify([term,weeks]),version=++request;
     historyButton.disabled=true;
     historyStatus.textContent='Recherche de l’historique Google Trends…';
@@ -92,6 +118,7 @@ export function initializeGoogleTrends() {
       const view=trendsHistoryView(result);
       historyStatus.textContent=view.message;
       historyChart.innerHTML=view.chart||'';
+      if(result.status==='not-configured')showPublic();
       if(result.data){previous=signature;historyButton.textContent='Actualiser l’historique';}
     } catch (error) {
       if(version===request)historyStatus.textContent=error.message;
