@@ -90,17 +90,24 @@ const screenFormats={serie:'Série',film:'Film'};
 const verdicts={favorable:'Piste prometteuse',a_creuser:'À approfondir',faible:'Potentiel limité',insuffisant:'Données insuffisantes'};
 const youthAges=['6+','6-9','9-12','6-15','10-15','13-15'];
 
+const orientations={developpement:'Développement à examiner',distribution:'Distribution à examiner',veille:'À garder en veille',ecarter:'À écarter'};
 function opinionText(result) {
   const age=result.publicAge==='6+'?'Famille, dès 6 ans':result.publicAge?.includes('-')?result.publicAge.replace('-','–')+' ans':result.publicAge?result.publicAge+' ans':'À déterminer';
   const medium=[screenFormats[result.format],techniques[result.technique]].filter(Boolean).join(' · ');
   const genre=[result.genre,result.subgenre].filter(Boolean).join(' · ');
-  return `<p><strong>${esc(verdicts[result.verdict])}</strong>${result.evaluated?` · DeepSeek · ${dayLabel(result.date)}`:''}${result.weeks?` · ${fmt(result.weeks)} semaines`:''}</p>
+  const comparisons=result.comparisons?.map(item=>`<li><strong>${esc(item.title)}</strong> · ${esc(item.genres.join(', '))}
+    <p>${esc(item.common)}</p><p class="muted small">${esc(item.limit)}</p>
+    <p class="muted small">${item.adaptations.map(ref=>link(ref.url,`${ref.title} · ${ref.format}`)).join(' · ')}</p></li>`).join('');
+  return `<p><strong>${esc(orientations[result.orientation]||verdicts[result.verdict])}</strong>${result.evaluated?` · DeepSeek · ${dayLabel(result.date)}`:''}${result.weeks?` · ${fmt(result.weeks)} semaines`:''}</p>
+    ${result.orientation&&result.evaluated?`<p class="muted small">${esc(verdicts[result.verdict])}</p>`:''}
     ${result.dataReading?`<p><strong>Lecture des données</strong><br>${esc(result.dataReading)}</p>`:''}
     ${result.mediawanFit?`<p><strong>Pertinence pour Mediawan</strong><br>${esc(result.mediawanFit)}</p>`:''}
-    <dl><dt>Format conseillé</dt><dd>${esc(medium||'À déterminer')}</dd>
+    ${medium||genre||result.publicAge?`<dl>${medium?`<dt>Format conseillé</dt><dd>${esc(medium)}</dd>`:''}
       ${result.alternative?`<dt>Autre piste</dt><dd>${esc(techniques[result.alternative])}</dd>`:''}
-      <dt>Genre envisagé</dt><dd>${esc(genre||'À déterminer')}</dd>
-      <dt>Public conseillé</dt><dd>${esc(age)}${youthAges.includes(result.publicAge)?' · Piste jeunesse':''}</dd></dl>
+      ${genre?`<dt>Genre envisagé</dt><dd>${esc(genre)}</dd>`:''}
+      ${result.publicAge?`<dt>Public conseillé</dt><dd>${esc(age)}${youthAges.includes(result.publicAge)?' · Piste jeunesse':''}</dd>`:''}</dl>`:''}
+    ${result.genreReason?`<p><strong>Concordance des genres</strong><br>${result.genreSource?`Genre source : ${esc(result.genreSource)}. `:''}${esc(result.genreReason)}</p>`:''}
+    ${comparisons?`<h4>Précédents vérifiés</h4><ul>${comparisons}</ul>`:result.evaluated&&result.comparisons?`<p class="muted small">Aucun précédent suffisamment proche dans le référentiel.</p>`:''}
     ${result.rating?`<p class="muted small">${link(result.rating.url,'Âge indiqué sur l’œuvre originale')} · ${fmt(result.rating.minimum)} ans et plus</p>`:''}
     ${result.reason?`<p>${esc(result.reason)}</p>`:''}<p class="muted small"><strong>À vérifier</strong> · ${esc(result.caveat)}</p>
     <p class="muted small">${link(result.reference,'Activité Mediawan correspondante')} · Avis éditorial à valider.${result.evaluated&&!result.saved?' Avis disponible pour cette session.':''}</p>`;

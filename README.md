@@ -131,9 +131,10 @@ restent dans leurs unités respectives.
   contient Connexions et Comment lire ces chiffres ?.
 - **Potentiel d’adaptation** — Dans une fiche, choisissez une période sur la
   courbe, puis cliquez sur « Analyser avec DeepSeek ». L’avis interprète les
-  mesures disponibles et explique la piste pour Mediawan, dont le format, le
-  genre, le public et la vérification à mener. La note d’audience reste celle du
-  modèle exponentiel. Le compte conserve l’avis par œuvre et période et le
+  mesures disponibles. Il vérifie la concordance du genre, rapproche l’œuvre
+  de précédents sourcés et explique la décision proposée pour Mediawan, le
+  format, le public et la vérification à mener. La note d’audience reste celle
+  du modèle exponentiel. Le compte conserve l’avis par œuvre et période et le
   réutilise si les données sont identiques.
 - **Pertinence Mediawan** : DeepSeek est configurable dans **Connexions** pour
   les administrateurs. Une fois la clé renseignée, cochez le filtre dans **Recherche
@@ -214,6 +215,7 @@ backend/
   edge/collectors.js         vrais appels Wikimedia / YouTube / Oriane
   edge/editorial.js          règles Mediawan et appel JSON partagé DeepSeek
   edge/adaptation.js         preuves et avis sur le format, le genre et le public
+  edge/adaptation-precedents.js  précédents audiovisuels sourcés et présélection par genre
   edge/gipsy.js              recherche Perplexity, contrôle et historiques par genre
   edge/gipsy-model.js        calcul partagé au niveau des œuvres, sous-genres et genres
   edge/model.js              formule unique : navigateur ET serveur
@@ -2154,3 +2156,39 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   Les réponses DeepSeek ont été simulées pour ces vérifications. Le frontend
   et la fonction Radar doivent être déployés ensemble pour rendre cet avis
   disponible sur le site public.
+
+### 04/12/2026 — Précédents audiovisuels dans l’analyse manuelle
+
+- **Fichiers** `backend/edge/adaptation-precedents.js`, `backend/edge/adaptation.js`,
+  `frontend/gipsy.js`, `data/public/gipsy.json` et tests Radar.
+- **Référentiel** — 30 cas retenus dans la liste fournie, avec liens
+  d’éditeurs, de diffuseurs ou du Korean Film Council. Un même titre peut avoir
+  plusieurs formats. *True Beauty* est marqué adapté dans le catalogue
+  existant ([WEBTOON](https://about.webtoon.com/press-release/67) et
+  [Crunchyroll](https://www.crunchyroll.com/id/news/announcements/2024/8/19/true-beauty-english-dub-reveals-cast-crew-release-date)).
+  *The 8 Show* réunit les webtoons *Money Game* et *Pie Game*
+  ([Netflix](https://about.netflix.com/en/news/the-8-show-da-launch-asset)).
+  *Our Beloved Summer* est écarté car le webtoon est un prequel du drama
+  ([bande-annonce WEBTOON](https://www.youtube.com/watch?v=QHLvfinIx8M)).
+  *Badland Hunters* est écarté des adaptations directes de *Pleasant Outcast*,
+  la filiation étant contestée par son réalisateur
+  ([entretien du réalisateur](https://thenerdsofcolor.org/2024/01/25/director-myeong-haeng-heo-and-star-don-lee-says-badland-hunters-is-more-than-an-action-movie/)).
+  Le référentiel est une sélection vérifiée de la liste, qui peut être étoffée.
+- **Analyse** — Le genre filtre les exemples, puis les éléments de récit
+  classent les comparables. DeepSeek justifie le genre envisagé et donne
+  au plus deux parallèles avec, pour chacun, un point transférable et une
+  différence. Les liens sont repris du référentiel côté serveur. Un parallèle
+  faible laisse l’œuvre en veille. Une adaptation, une annonce ou une
+  option documentée bloque la recommandation de développement et impose
+  l’examen des droits avant une éventuelle opération.
+- **Limites** — Corpus de cas positifs, principalement coréens. Aucun
+  taux de réussite ni disponibilité des droits ne peut en être déduit.
+  Pas de modification des scores d’audience. Parcours toujours déclenché à la
+  demande, par œuvre.
+
+- **Vérifications locales** — Tests JavaScript et 56 tests Python réussis.
+  Le test Radar vérifie le filtrage par genre, l’exclusion de l’œuvre elle-même,
+  le rejet des références inventées et l’orientation des œuvres déjà adaptées.
+  Edge confirme le lancement manuel et l’affichage du genre et des liens.
+  Les appels DeepSeek des tests sont simulés. Le frontend et la fonction Radar
+  doivent être publiés pour rendre la mise à jour disponible sur le site.

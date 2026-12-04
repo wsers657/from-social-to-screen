@@ -92,8 +92,10 @@ globalThis.Deno={env:{get:key=>({SUPABASE_URL:'https://test.supabase.co',SUPABAS
 await import('../backend/edge/radar.js');
 const nativeFetch=globalThis.fetch;
 const {adaptationWorkId}=await import('../backend/edge/gipsy-model.js');
-const {adaptationEvidence,findAdaptationWork}=await import('../backend/edge/adaptation.js');
+const {adaptationEvidence,evaluateAdaptation,findAdaptationWork}=await import('../backend/edge/adaptation.js');
+const {precedentsFor}=await import('../backend/edge/adaptation-precedents.js');
 const memberDiscovery={};
+let forceInvalidPrecedent=false;
 let memberRevision=0,adaptationConflict=true;
 let delegated=false;
 globalThis.fetch=async(url,options)=>{
@@ -139,9 +141,16 @@ globalThis.fetch=async(url,options)=>{
      assert.equal(evidence.age_source,16);
      assert.ok(evidence.synopsis.includes('campus'));
      assert.ok(evidence.compteurs_publics.date);
+     assert.ok(evidence.precedents.some(row=>row.id==='true-beauty'&&row.pointsCommuns.includes('secret')));
+     assert.ok(evidence.precedents.every(row=>row.genres.includes('Romance')));
    }
    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
-     verdict:'favorable',genre:'Romance',sous_genre:'Romance de campus',technique:'live_action',format:'serie',
+     verdict:'favorable',orientation:'developpement',genre:'Romance',sous_genre:'Romance de campus',technique:'live_action',format:'serie',
+     concordance_genre:'Les relations et le secret au campus portent le récit.',
+     comparaisons:[
+       {id:forceInvalidPrecedent?'invente':'true-beauty',point_commun:'Le secret change la dynamique du groupe.',limite:'Le cadre est universitaire plutôt que lycéen.'},
+       {id:'solo-leveling',point_commun:'Hors genre.',limite:'Fantasy.',url:'https://example.test/false'}
+     ],
      alternative:'animation',public:'6-15',lecture_donnees:'Les compteurs sont des instantanés.',
      pertinence_mediawan:'Examiner la piste en fiction avant une lecture complète.',motif:'Le secret sur le campus donne un enjeu de fiction.',vigilance:'Vérifier le ton.'
    })}}]});
@@ -225,6 +234,11 @@ try {
  assert.equal(opinion.weeks,4);
  assert.match(opinion.dataReading,/instantanés/);
  assert.match(opinion.mediawanFit,/fiction/);
+ assert.equal(opinion.orientation,'developpement');
+ assert.match(opinion.genreReason,/campus/);
+ assert.deepEqual(opinion.comparisons.map(row=>row.id),['true-beauty']);
+ assert.equal(opinion.comparisons[0].adaptations.length,2);
+ assert.ok(opinion.comparisons[0].adaptations.every(item=>item.url.startsWith('https://')));
  assert.equal(deepseekCalls().length,1);
  assert.equal((await (await request('gipsy-adaptation',{workId},memberToken)).json()).date,opinion.date);
  assert.equal(deepseekCalls().length,1);
@@ -238,6 +252,24 @@ try {
  assert.equal(deepseekCalls().length,2);
 
  const catalog=require('../data/public/gipsy.json');
+ const trueBeauty=catalog.find(work=>work.title==='True Beauty');
+ assert.equal(trueBeauty.adaptation.status,'confirmed');
+ assert.ok(precedentsFor(trueBeauty).every(row=>row.id!=='true-beauty'));
+ const thriller=precedentsFor({title:'Nouvelle piste',genre:'Thriller',synopsis:'Une enquête dans un immeuble isolé.'});
+ assert.ok(thriller.some(row=>row.id==='concrete-utopia'));
+ assert.ok(thriller.every(row=>row.genres.includes('Thriller')));
+ const documented=adaptationEvidence(trueBeauty,'2026-12-03',4);
+ const limited=await evaluateAdaptation('deepseek-private-sentinel-value',documented);
+ assert.equal(limited.orientation,'veille');
+ assert.equal(limited.technique,undefined);
+ assert.match(limited.mediawanFit,/droits/);
+ const uncited=adaptationEvidence(findAdaptationWork(workId,{}),'2026-12-03',4);
+ forceInvalidPrecedent=true;
+ const noComparison=await evaluateAdaptation('deepseek-private-sentinel-value',uncited);
+ assert.equal(noComparison.orientation,'veille');
+ assert.deepEqual(noComparison.comparisons,[]);
+ forceInvalidPrecedent=false;
+
  const comic=findAdaptationWork(adaptationWorkId(catalog.find(work=>work.title==='Cursed Princess Club')),{});
  const archived=adaptationEvidence(comic,'2026-12-03',4);
  const attention=archived.series.find(row=>row.mesure.includes('consultations'));
