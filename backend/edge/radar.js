@@ -5,7 +5,7 @@ import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDi
 import {editorialEvidence,editorialFingerprint,editorialMatches,evaluateEditorial,testDeepSeek} from './editorial.js';
 import {collectStoryHistories,collectWorkHistory,gipsySearch,testPerplexity} from './gipsy.js';
 import catalogue from '../../data/public/gipsy.json' with {type:'json'};
-import {adaptationFingerprint,evaluateAdaptation,findAdaptationWork} from './adaptation.js';
+import {adaptationEvidence,adaptationFingerprint,canEvaluateAdaptation,evaluateAdaptation,findAdaptationWork} from './adaptation.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
 const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity','searchapi','apify'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
@@ -544,19 +544,27 @@ async function runAdaptation(owner,current,body) {
   if(typeof body.workId!=='string'||body.workId.length>500)throw new RadarError('Œuvre invalide.');
   const work=findAdaptationWork(body.workId,current.state.discovery);
   if(!work)throw new RadarError('Œuvre introuvable dans le radar.',404);
-  const fingerprint=await adaptationFingerprint(work);
-  const previous=current.state.discovery[adaptationCache]?.entries?.[body.workId];
+  const weeks=body.weeks===undefined?4:body.weeks;
+  if(![4,6,8,12,24].includes(weeks))throw new RadarError('Période d’analyse invalide.');
+  const signals=workLookups.get(owner.id+':'+body.workId)?.value;
+  const article=work.article||signals?.wikipedia?.article;
+  const path=new URLSearchParams({select:'points,url',article:'eq.'+article});
+  const daily=article?(await db('/rest/v1/fsts_gipsy_daily?'+path).catch(()=>[]))[0]:null;
+  const evidence=adaptationEvidence(work,date(Date.now()),weeks,{signals,daily:daily?{...daily,source:'wikipedia'}:null});
+  const fingerprint=await adaptationFingerprint(evidence);
+  const cacheId=JSON.stringify([body.workId,weeks]);
+  const previous=current.state.discovery[adaptationCache]?.entries?.[cacheId];
   if(previous?.fingerprint===fingerprint)return {...previous.opinion,saved:true};
   const pendingKey=owner.id+':'+fingerprint;
   if(!adaptationPending.has(pendingKey))adaptationPending.set(pendingKey,(async()=>{
     let key=null;
-    if(work.synopsis?.trim()) {
+    if(canEvaluateAdaptation(evidence)) {
       const scope=await providerScope();
       key=await readKey(scope,'deepseek');
       await reserve(scope,'deepseek');
     }
-    const opinion={...await evaluateAdaptation(key,work),date:new Date().toISOString()};
-    const saved=opinion.evaluated&&await saveAdaptation(owner,body.workId,fingerprint,opinion).catch(()=>false);
+    const opinion={...await evaluateAdaptation(key,evidence),date:new Date().toISOString()};
+    const saved=opinion.evaluated&&await saveAdaptation(owner,cacheId,fingerprint,opinion).catch(()=>false);
     return {...opinion,saved};
   })().finally(()=>adaptationPending.delete(pendingKey)));
   return await adaptationPending.get(pendingKey);

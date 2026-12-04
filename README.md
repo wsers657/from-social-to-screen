@@ -129,10 +129,12 @@ restent dans leurs unités respectives.
 - **Radar** (`#radar`) : À la une, 26 sujets de départ, ajouts privés et export.
   **Ma veille** (`#saved`) conserve les analyses du compte. Le menu Compte
   contient Connexions et Comment lire ces chiffres ?.
-- **Potentiel d’adaptation** : dans chaque fiche, un membre connecté peut
-  lancer un avis DeepSeek sur le potentiel, le genre, le public conseillé et
-  le format, dont animation, prises de vues réelles et hybride. La note
-  d’audience est indépendante. L’avis est conservé dans la veille privée.
+- **Potentiel d’adaptation** — Dans une fiche, choisissez une période sur la
+  courbe, puis cliquez sur « Analyser avec DeepSeek ». L’avis interprète les
+  mesures disponibles et explique la piste pour Mediawan, dont le format, le
+  genre, le public et la vérification à mener. La note d’audience reste celle du
+  modèle exponentiel. Le compte conserve l’avis par œuvre et période et le
+  réutilise si les données sont identiques.
 - **Pertinence Mediawan** : DeepSeek est configurable dans **Connexions** pour
   les administrateurs. Une fois la clé renseignée, cochez le filtre dans **Recherche
   croisée** puis lancez une recherche. Le filtre affiche uniquement les contenus
@@ -2126,3 +2128,29 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - `database/20261204130000_apify_trends.sql` : jeton chiffré via la gestion existante des connexions ; suivi de la collecte et lecture du jeu de résultats côté serveur. Les paramètres et le jeton de l’exemple ne sont pas repris. `frontend/connections.js` et `frontend/index.html` : saisie et test du jeton par l’administrateur. Le test du jeton vérifie l’API Apify sans lancer l’Actor.
 - L’identifiant de l’Actor a été confirmé par l’API publique d’Apify. L’extrait transmis contient un emplacement de jeton ; une exécution réelle demande un jeton Apify valide.
 - Migration Supabase appliquée et Radar Edge v26 déployé. Le test SQL transactionnel a confirmé le suivi du même lancement, l’exclusion des interrogations concurrentes et la réutilisation des valeurs. Le test de l’API confirme qu’un second membre réutilise le même lancement sans mobiliser SearchAPI. À 1 440 et 390 px, les courbes et l’attente ont été contrôlées avec réponses de test isolées. Apify répond 401 sans jeton et le formulaire déployé l’attend ; aucun lancement facturable réel effectué.
+
+### 04/12/2026 — Analyse DeepSeek lancée depuis la fiche
+
+- **Fichiers** `frontend/gipsy.js`, `backend/edge/adaptation.js`,
+  `backend/edge/radar.js` et tests Radar.
+- L’analyse part au clic pour une œuvre et la période affichée. Le serveur
+  transmet les séries réellement collectées, leur couverture, les résultats du
+  modèle exponentiel et les limites qui expliquent un score faible ou négatif.
+  Les compteurs de lecture et les vidéos déjà relevées sont des instantanés.
+- L’avis explique le lien avec les activités publiques de Mediawan, propose
+  une piste éditoriale si le synopsis le permet et indique quoi vérifier.
+  L’état connu d’une adaptation est communiqué au modèle. Le score reste
+  indépendant de cet avis. Aucun appel de collecte Google Trends n’est déclenché
+  par le bouton. L’index Google Trends affiché dans la fiche reste consultable
+  séparément.
+- Les avis sont privés, réutilisés pour des données identiques et conservés dans
+  la limite des 40 dernières analyses du compte. Une fiche sans synopsis ni
+  mesure exploitable ne consomme aucun appel DeepSeek.
+
+- **Vérifications locales** — Tests JavaScript et 56 tests Python réussis.
+  Le test Radar vérifie les périodes distinctes, le cache et le score négatif.
+  Dans Edge, ouvrir la fiche ne déclenche aucun appel d’analyse. Choisir
+  8 semaines puis cliquer déclenche une seule requête et affiche les deux volets.
+  Les réponses DeepSeek ont été simulées pour ces vérifications. Le frontend
+  et la fonction Radar doivent être déployés ensemble pour rendre cet avis
+  disponible sur le site public.

@@ -94,13 +94,15 @@ function opinionText(result) {
   const age=result.publicAge==='6+'?'Famille, dès 6 ans':result.publicAge?.includes('-')?result.publicAge.replace('-','–')+' ans':result.publicAge?result.publicAge+' ans':'À déterminer';
   const medium=[screenFormats[result.format],techniques[result.technique]].filter(Boolean).join(' · ');
   const genre=[result.genre,result.subgenre].filter(Boolean).join(' · ');
-  return `<p><strong>${esc(verdicts[result.verdict])}</strong>${result.evaluated?` · DeepSeek · ${dayLabel(result.date)}`:''}</p>
+  return `<p><strong>${esc(verdicts[result.verdict])}</strong>${result.evaluated?` · DeepSeek · ${dayLabel(result.date)}`:''}${result.weeks?` · ${fmt(result.weeks)} semaines`:''}</p>
+    ${result.dataReading?`<p><strong>Lecture des données</strong><br>${esc(result.dataReading)}</p>`:''}
+    ${result.mediawanFit?`<p><strong>Pertinence pour Mediawan</strong><br>${esc(result.mediawanFit)}</p>`:''}
     <dl><dt>Format conseillé</dt><dd>${esc(medium||'À déterminer')}</dd>
       ${result.alternative?`<dt>Autre piste</dt><dd>${esc(techniques[result.alternative])}</dd>`:''}
       <dt>Genre envisagé</dt><dd>${esc(genre||'À déterminer')}</dd>
       <dt>Public conseillé</dt><dd>${esc(age)}${youthAges.includes(result.publicAge)?' · Piste jeunesse':''}</dd></dl>
     ${result.rating?`<p class="muted small">${link(result.rating.url,'Âge indiqué sur l’œuvre originale')} · ${fmt(result.rating.minimum)} ans et plus</p>`:''}
-    <p>${esc(result.reason)}</p><p class="muted small"><strong>À vérifier</strong> · ${esc(result.caveat)}</p>
+    ${result.reason?`<p>${esc(result.reason)}</p>`:''}<p class="muted small"><strong>À vérifier</strong> · ${esc(result.caveat)}</p>
     <p class="muted small">${link(result.reference,'Activité Mediawan correspondante')} · Avis éditorial à valider.${result.evaluated&&!result.saved?' Avis disponible pour cette session.':''}</p>`;
 }
 
@@ -230,7 +232,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     detail.innerHTML=detailMarkup(work);
     paintFictionChart(detail.querySelector('[data-work-chart]'),work,latest.asOf,Number(modelWindow.value));
     paintTags(detail.querySelector('[data-work-tags]'),button.dataset.work);
-    paintOpinions(button.dataset.work);
+    paintOpinions();
     dialog.showModal();
   });
 
@@ -317,31 +319,43 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     } finally {button.disabled=false;}
   });
 
-  function paintOpinions(only) {
-    for(const panel of detail.querySelectorAll('[data-opinion]')) {
-      const id=panel.dataset.opinion;
-      if(only&&only!==id)continue;
-      const state=opinions.get(id);
-      panel.innerHTML=`<h3>Potentiel d’adaptation</h3><div aria-live="polite">${state?.result?opinionText(state.result):
-        currentUser?`<button class="text-button" type="button" data-request-opinion ${state?.busy?'disabled':''}>${state?.busy?'DeepSeek analyse…':'Évaluer avec DeepSeek'}</button>
-        ${state?.error?`<p class="muted small">${esc(state.error)}</p>`:''}`:'<p class="muted small"><a href="#account">Connectez-vous</a> pour évaluer le format et le public avec DeepSeek.</p>'}</div>`;
-    }
+  const opinionWeeks=()=>Number(detail.querySelector('[data-chart-weeks]')?.value||modelWindow.value);
+  const opinionKey=(id,weeks)=>JSON.stringify([id,weeks]);
+
+  function paintOpinions() {
+    const panel=detail.querySelector('[data-opinion]');
+    if(!panel)return;
+    const weeks=opinionWeeks();
+    const state=opinions.get(opinionKey(panel.dataset.opinion,weeks));
+    panel.innerHTML=`<h3>Potentiel d’adaptation</h3>
+      ${currentUser?`<div aria-live="polite">${state?.result?opinionText(state.result):''}
+        ${state?.error?`<p class="muted small">${esc(state.error)}</p>`:''}</div>
+        <button class="text-button" type="button" data-request-opinion ${state?.busy?'disabled':''}>
+          ${state?.busy?'DeepSeek analyse…':`Analyser avec DeepSeek · ${weeks} semaines`}</button>
+        ${state?.busy?'<p class="muted small" role="status">Analyse de l’œuvre en cours.</p>':''}`:
+        '<p class="muted small"><a href="#account">Connectez-vous</a> pour lancer l’analyse de cette œuvre.</p>'}`;
   }
+
+  detail.addEventListener('change',event=>{
+    if(event.target.matches('[data-chart-weeks]'))paintOpinions();
+  });
 
   detail.addEventListener('click',async event=>{
     const button=event.target.closest('[data-request-opinion]');
     if(!button||!currentUser)return;
-    const id=button.closest('[data-opinion]').dataset.opinion,active=opinions;
-    if(active.get(id)?.busy)return;
-    active.set(id,{busy:true});
-    paintOpinions(id);
+    const id=button.closest('[data-opinion]').dataset.opinion,active=opinions,weeks=opinionWeeks();
+    const cacheKey=opinionKey(id,weeks);
+    const previous=active.get(cacheKey);
+    if(previous?.busy)return;
+    active.set(cacheKey,{result:previous?.result,busy:true});
+    paintOpinions();
     try {
-      const result=await radarRequest('gipsy-adaptation',{workId:id});
-      active.set(id,{result});
+      const result=await radarRequest('gipsy-adaptation',{workId:id,weeks});
+      active.set(cacheKey,{result});
     } catch (error) {
-      active.set(id,{error:error.message});
+      active.set(cacheKey,{result:previous?.result,error:error.message});
     }
-    if(active===opinions)paintOpinions(id);
+    if(active===opinions&&detail.dataset.work===id&&opinionWeeks()===weeks)paintOpinions();
   });
 
   async function loadPublic() {

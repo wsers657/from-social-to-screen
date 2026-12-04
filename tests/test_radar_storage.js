@@ -92,12 +92,13 @@ globalThis.Deno={env:{get:key=>({SUPABASE_URL:'https://test.supabase.co',SUPABAS
 await import('../backend/edge/radar.js');
 const nativeFetch=globalThis.fetch;
 const {adaptationWorkId}=await import('../backend/edge/gipsy-model.js');
-const {findAdaptationWork}=await import('../backend/edge/adaptation.js');
+const {adaptationEvidence,findAdaptationWork}=await import('../backend/edge/adaptation.js');
 const memberDiscovery={};
 let memberRevision=0,adaptationConflict=true;
 let delegated=false;
 globalThis.fetch=async(url,options)=>{
  const body=options.body?JSON.parse(options.body):null;calls.push({url,options,body});
+ if(url.includes('/fsts_gipsy_daily?'))return Response.json([]);
  if(url.endsWith('/auth/v1/user')) {
    const bearer=options.headers.Authorization;
    if(bearer==='Bearer '+token)return Response.json({id:owner});
@@ -133,11 +134,16 @@ globalThis.fetch=async(url,options)=>{
  if(url==='https://api.deepseek.com/chat/completions') {
    assert.equal(options.headers.Authorization,'Bearer deepseek-private-sentinel-value');
    const evidence=JSON.parse(body.messages[1].content);
-   assert.equal(evidence.age_source,16);
-   assert.ok(evidence.synopsis.includes('campus'));
+   assert.ok([4,6].includes(evidence.semaines));
+   if(evidence.titre==="My Perfect Senior's Secret") {
+     assert.equal(evidence.age_source,16);
+     assert.ok(evidence.synopsis.includes('campus'));
+     assert.ok(evidence.compteurs_publics.date);
+   }
    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
      verdict:'favorable',genre:'Romance',sous_genre:'Romance de campus',technique:'live_action',format:'serie',
-     alternative:'animation',public:'6-15',motif:'Le secret sur le campus donne un enjeu de fiction.',vigilance:'Vérifier le ton.'
+     alternative:'animation',public:'6-15',lecture_donnees:'Les compteurs sont des instantanés.',
+     pertinence_mediawan:'Examiner la piste en fiction avant une lecture complète.',motif:'Le secret sur le campus donne un enjeu de fiction.',vigilance:'Vérifier le ton.'
    })}}]});
  }
  if(url.startsWith('https://www.googleapis.com/youtube/v3/videos?')) {
@@ -204,6 +210,7 @@ try {
  assert.equal(findAdaptationWork(workId,{}).author,'DUZY');
  assert.equal((await request('gipsy-adaptation',{workId},null)).status,401);
  assert.equal((await request('gipsy-adaptation',{workId:'invalid'},memberToken)).status,404);
+ assert.equal((await request('gipsy-adaptation',{workId,weeks:5},memberToken)).status,400);
  assert.equal((await request('gipsy-adaptation',{workId},memberToken)).status,409);
  assert.equal((await request('configure',{provider:'deepseek',key:'deepseek-private-sentinel-value'})).status,200);
  const deepseekCalls=()=>calls.filter(call=>call.url==='https://api.deepseek.com/chat/completions');
@@ -215,12 +222,41 @@ try {
  assert.equal(opinion.publicAge,null);
  assert.equal(opinion.rating.minimum,16);
  assert.equal(opinion.saved,true);
+ assert.equal(opinion.weeks,4);
+ assert.match(opinion.dataReading,/instantanés/);
+ assert.match(opinion.mediawanFit,/fiction/);
  assert.equal(deepseekCalls().length,1);
  assert.equal((await (await request('gipsy-adaptation',{workId},memberToken)).json()).date,opinion.date);
  assert.equal(deepseekCalls().length,1);
  const unknown=adaptationWorkId({title:'Alchemised',source:'https://www.penguinrandomhouse.com/the-read-down/dark-fantasy-books/'});
  assert.equal((await (await request('gipsy-adaptation',{workId:unknown},memberToken)).json()).evaluated,false);
  assert.equal(deepseekCalls().length,1);
+ const sixWeekOpinion=await (await request('gipsy-adaptation',{workId,weeks:6},memberToken)).json();
+ assert.equal(sixWeekOpinion.weeks,6);
+ assert.equal(deepseekCalls().length,2);
+ assert.equal((await (await request('gipsy-adaptation',{workId,weeks:4},memberToken)).json()).date,opinion.date);
+ assert.equal(deepseekCalls().length,2);
+
+ const catalog=require('../data/public/gipsy.json');
+ const comic=findAdaptationWork(adaptationWorkId(catalog.find(work=>work.title==='Cursed Princess Club')),{});
+ const archived=adaptationEvidence(comic,'2026-12-03',4);
+ const attention=archived.series.find(row=>row.mesure.includes('consultations'));
+ assert.equal(attention.semaines_observees.length,4);
+ assert.ok(Number.isFinite(attention.modele.score));
+ assert.equal(adaptationEvidence(comic,'2026-12-03',6).series[0].semaines_observees.length,6);
+ assert.equal(adaptationEvidence(comic,'2027-01-03',4).series[0].modele,null);
+
+ const counts=Array.from({length:28},(_,index)=>[
+   new Date(Date.UTC(2026,10,1+index)).toISOString().slice(0,10),[240,120,60,30][Math.floor(index/7)]
+ ]);
+ const decline=adaptationEvidence({...comic,article:null},'2026-11-28',4,{
+   daily:{source:'wikipedia',points:counts},
+   signals:{youtube:{date:'2026-11-28',items:[{title:comic.title,value:50},{title:'Sans compteur'}]}}
+ });
+ assert.equal(decline.series.at(-1).modele.direction,'baisse');
+ assert.ok(decline.series.at(-1).modele.score<0);
+ assert.equal(decline.series.at(-1).modele.volume,3150);
+ assert.deepEqual(decline.releve_youtube.videos,[{titre:comic.title,vues:50}]);
  assert.equal((await request('configure',{provider:'deepseek',remove:true})).status,200);
  const firstTag=await request('gipsy-tags',{workId,type:'Genre',label:'Comédie de campus'},memberToken);
  assert.equal(firstTag.status,200);
