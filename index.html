@@ -9,7 +9,7 @@
   <meta name="description" content="Gipsy suit les fictions en ligne créditées et les pistes d’adaptation pour la télévision, le cinéma et l’animation.">
   <title>Tendances · From Social to Screen</title>
   <link rel="icon" type="image/svg+xml" href="./assets/logo-mediawan.svg">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&amp;family=DM+Sans:opsz,wght@9..40,400..600&amp;display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,800&amp;family=Inter+Tight:wght@400;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.js"></script>
 </head>
@@ -33,17 +33,17 @@
     </header>
     <main id="main-content" tabindex="-1">
       <section id="view-tendances" class="view" aria-labelledby="trends-home-title">
-        <div class="page-heading"><div><h1 id="trends-home-title">Tendances</h1><p class="page-description">Parcourez les types de sujets suivis. L’étude des sous-genres et des œuvres se trouve dans Récits en ligne.</p></div></div>
+        <div class="page-heading"><div><h1 id="trends-home-title">Tendances</h1><p class="page-description">Parcourez les types de sujets suivis. L’étude des sous-genres et des œuvres se trouve dans Original Fiction.</p></div></div>
         <div class="fiction-grid" id="trend-types" aria-label="Types de sujets">
-          <a class="fiction-card type-card type-card--fiction" href="#fictions"><span class="fiction-card-heading"><strong>Récits en ligne</strong></span><span class="muted small">Sous-genres, courbes et œuvres étudiées</span></a>
+          <a class="fiction-card type-card type-card--fiction" href="#fictions"><span class="fiction-card-heading"><strong>Original Fiction</strong></span><span class="muted small">Sous-genres, courbes et œuvres étudiées</span></a>
         </div>
       </section>
       <section id="view-fictions" class="view" aria-labelledby="gipsy-title" hidden>
-        <div class="page-heading trends-heading"><div><h1 id="gipsy-title">Récits en ligne</h1><p class="page-description">Choisissez un sous-genre pour consulter sa courbe de tendance, puis les œuvres qui le composent.</p></div></div>
+        <div class="page-heading trends-heading"><div><h1 id="gipsy-title">Original Fiction</h1><p class="page-description">Choisissez un sous-genre pour consulter sa courbe de tendance, puis les œuvres qui le composent.</p></div></div>
         <div id="gipsy-coverage" class="fiction-coverage" aria-label="Données disponibles"></div>
         <form id="gipsy-form" class="fiction-toolbar" role="search">
           <label><span class="sr-only">Rechercher une œuvre, un auteur ou un genre</span><input id="gipsy-query" type="search" placeholder="Rechercher une œuvre, un auteur ou un genre" maxlength="100" autocomplete="off"></label>
-          <label><span class="sr-only">Trier les œuvres</span><select id="gipsy-sort"><option value="views">Les plus vues</option><option value="rising">Score exponentiel</option><option value="rank">Classement</option></select></label>
+          <label><span class="sr-only">Trier les œuvres</span><select id="gipsy-sort"><option value="views">Les plus vues</option><option value="relevance">Pertinence</option><option value="rising">Score exponentiel</option><option value="rank">Classement</option></select></label>
           <button type="button" class="secondary-button" id="gipsy-filter-toggle" aria-expanded="false" aria-controls="gipsy-catalogue-filters">Plus de filtres</button>
         </form>
         <div id="gipsy-catalogue-filters" class="panel fiction-filter-panel" hidden>
@@ -54,7 +54,7 @@
             <label>Fenêtre du modèle<select id="gipsy-window"><option value="4" selected>4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option><option value="12">12 semaines</option><option value="24">24 semaines</option></select></label>
             <label>Sous-genre<select id="gipsy-subgenre"></select></label>
             <label>Signal<select id="gipsy-movement"><option value="">Tous les signaux</option><option value="up">En hausse</option><option value="down">En baisse</option><option value="stable">Stables ou irréguliers</option><option value="missing">Données insuffisantes</option></select></label>
-            <label>Mesure du signal<select id="gipsy-basis"><option value="any">Audience puis consultations de pages</option><option value="audience">Audience de lecture</option><option value="wikipedia">Consultations de pages</option></select></label>
+            <label>Mesure du signal<select id="gipsy-basis"><option value="any">Signaux croisés et sources disponibles</option><option value="trends">Google Trends</option><option value="audience">Audience de lecture</option><option value="wikipedia">Consultations de pages</option></select></label>
             <label id="gipsy-tag-filter" hidden>Mon étiquette<select id="gipsy-tag"></select></label>
             <button type="button" id="gipsy-refresh" class="text-button" hidden>Vérifier les références en ligne</button>
             <label id="gipsy-history-label" hidden>Recherches enregistrées<select id="gipsy-history"></select></label>
@@ -120,23 +120,21 @@
         </section>
         <section class="panel" id="trends-panel" aria-labelledby="trends-title" hidden>
           <div class="panel-heading">
-            <div><h2 id="trends-title">Recherche Google Trends</h2><p class="muted">Consultez l’intérêt pour un sujet sur la durée et les recherches du moment en France.</p></div>
-            <button type="button" class="secondary-button" id="refresh-trends">Actualiser le flux</button>
+            <div><h2 id="trends-title">Google Trends via Apify</h2><p class="muted">Recherchez un sujet et consultez son indice d’intérêt sur la période choisie.</p></div>
           </div>
           <form id="trends-history-form" method="post" class="youtube-search-form">
             <label>Sujet ou mot-clé<input type="search" id="trends-query" minlength="2" maxlength="100" placeholder="Ex. Arcane" required autocomplete="off"></label>
-            <label>Période<select id="trends-history-weeks"><option value="4">4 semaines</option><option value="8">8 semaines</option><option value="12">12 semaines</option><option value="24">24 semaines</option></select></label>
-            <button type="submit" class="secondary-button" id="trends-history-submit">Afficher l’historique</button>
+            <label>Période<select id="trends-history-weeks"><option value="4">4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option><option value="12">12 semaines</option><option value="24">24 semaines</option></select></label>
+            <label>Zone<select id="trends-history-geo"><option value="FR">France</option><option value="">Monde</option><option value="US">États-Unis</option></select></label>
+            <label>Recherches<select id="trends-history-property"><option value="">Sur le Web</option><option value="youtube">Sur YouTube</option></select></label>
+            <button type="submit" class="secondary-button" id="trends-history-submit">Rechercher via Apify</button>
           </form>
           <p class="muted small" id="trends-history-status" role="status"></p>
           <div id="trends-history-result" class="gipsy-trends"></div>
           <div class="button-row trends-links">
-            <a class="text-button" id="trends-explore" target="_blank" rel="noopener noreferrer" hidden>Explorer ce sujet sur Google Trends</a>
-            <a class="text-button" href="https://trends.google.com/trending?geo=FR&amp;hl=fr" target="_blank" rel="noopener noreferrer">Voir les tendances sur Google</a>
+            <button type="button" class="text-button" id="refresh-trends" hidden>Actualiser la recherche</button>
+            <a class="text-button" id="trends-explore" target="_blank" rel="noopener noreferrer" hidden>Voir la requête sur Google Trends</a>
           </div>
-          <h3>Recherches du moment en France</h3>
-          <p class="muted small" id="trends-status" role="status"></p>
-          <ul class="trends-list" id="trends-results" aria-label="Recherches en hausse selon Google Trends"></ul>
         </section>
         <section class="panel" id="search-panel" aria-labelledby="youtube-search-title" hidden>
           <div class="panel-heading"><div><h2 id="youtube-search-title">Rechercher des vidéos par sujet</h2><p class="muted">Retrouvez vos résultats enregistrés pendant 30 jours. Actualisez-les à la demande.</p></div></div>
@@ -198,18 +196,8 @@
             <a class="source-doc" href="https://docs.perplexity.ai/docs/search/quickstart" target="_blank" rel="noopener noreferrer">Documentation de l’API</a>
           </article>
           <article class="panel connector">
-            <div class="source-name"><span class="source-mark trends">G</span><div><h2>Google Trends · SearchAPI</h2><span class="source-mode" id="searchapi-state">Clé à renseigner</span></div></div>
-            <p>Affiche l’historique des recherches dans les fiches des œuvres. Les membres partagent la clé et le cache.</p>
-            <form id="searchapi-config" method="post">
-              <label>Clé SearchAPI<input id="searchapi-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required></label>
-              <div class="button-row"><button class="secondary-button" type="submit">Enregistrer la clé</button><button class="secondary-button" type="button" data-test-provider="searchapi">Tester l’accès</button></div>
-            </form>
-            <button class="text-button danger" type="button" data-remove-provider="searchapi">Retirer la clé</button>
-            <a class="source-doc" href="https://www.searchapi.io/google-trends" target="_blank" rel="noopener noreferrer">Obtenir une clé SearchAPI</a>
-          </article>
-          <article class="panel connector">
             <div class="source-name"><span class="source-mark trends">G</span><div><h2>Google Trends · Apify</h2><span class="source-mode" id="apify-state">Jeton à renseigner</span></div></div>
-            <p>Source prioritaire pour charger les courbes Google Trends. Les résultats sont partagés entre les membres.</p>
+            <p>Lance les recherches Google Trends par sujet. Le jeton et les relevés sont partagés entre les membres.</p>
             <form id="apify-config" method="post">
               <label>Jeton API Apify<input id="apify-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required></label>
               <div class="button-row"><button class="secondary-button" type="submit">Enregistrer le jeton</button><button class="secondary-button" type="button" data-test-provider="apify">Tester le jeton</button></div>
@@ -269,6 +257,18 @@
           </form>
           <p id="team-status" role="status" class="muted" hidden></p>
           <div id="team-members"></div>
+        </details>
+        <details class="panel team-panel" id="editorial-policy" hidden>
+          <summary>Critères éditoriaux et de diffusion</summary>
+          <p>Cette grille guide les analyses DeepSeek de l’équipe. L’autorisation de diffusion dépend de la validation des droits et du programme.</p>
+          <dl id="editorial-policy-criteria"></dl>
+          <form id="editorial-policy-form" method="post">
+            <label>Priorités éditoriales de l’équipe
+              <textarea id="editorial-priorities" rows="3" maxlength="600" placeholder="Public, genres ou formats à privilégier"></textarea>
+            </label>
+            <button type="submit" class="secondary-button" disabled>Enregistrer les priorités</button>
+          </form>
+          <p id="editorial-policy-status" class="muted" role="status"></p>
         </details>
       </section>
       <footer class="credits" aria-labelledby="credits-title">

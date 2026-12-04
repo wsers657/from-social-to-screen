@@ -1,7 +1,7 @@
 import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,quality,pct,dayLabel,link,table,measureLabel,plural} from './ui.js';
-import {clean,date,modelSeries,momentumScore,topicKey} from './model.js';
-import {awaitTrendsHistory,exploreURL,formatVolume,loadPublicTrends,trendsHistoryView} from './google-trends.js';
+import {date,modelSeries,momentumScore} from './model.js';
+import {awaitTrendsHistory,trendsHistoryView} from './google-trends.js';
 
 function consultationCard(source) {
   const {article,series,status}=source;
@@ -47,14 +47,10 @@ function orianeCard(source) {
     ${evidenceList(records,plural(records.length,'publication consultable','publications consultables'),record=>`${link(record.url,record.author||record.platform)} <span class="muted small">· ${esc(record.platform)} · ${dayLabel(record.published_at)}</span><p class="small">${esc(record.excerpt)}</p>`)}</article>`;
 }
 
-function googleCard(result,feed,submitted,history) {
+function googleCard(history) {
   const view=trendsHistoryView(history);
-  const terms=[submitted,result.query,...result.aliases].map(clean).filter(Boolean);
-  const matches=(feed?.items||[]).filter(item=>terms.some(term=>topicKey(item.title)===topicKey(term)||` ${clean(item.title)} `.includes(` ${term} `)));
-  const status=!feed?'Flux du moment indisponible.':matches.length?'Recherches associées dans le flux public France.':'Aucune recherche correspondante dans le flux du moment en France.';
-  return `<article data-cross-trends><h3>Google Trends</h3><p class="muted small">${esc(view.message)}</p>${view.chart||''}<p class="muted small">${status}</p>
-    ${evidenceList(matches,plural(matches.length,'recherche remontée','recherches remontées'),item=>`${link(exploreURL(item.title),item.title)} <span class="muted small">${esc(formatVolume(item.volume))}</span>`)}
-    <p>${link(exploreURL(result.query),'Voir la courbe du sujet sur Google Trends')}</p></article>`;
+  return `<article data-cross-trends><h3>Google Trends via Apify</h3><p class="muted small" role="status">${esc(view.message)}</p>${view.chart||''}
+    ${view.url?`<p>${link(view.url,'Voir la requête sur Google Trends')}</p>`:''}</article>`;
 }
 function twitchCard(source,query) {
   const {category,streams=[],message,collected_at}=source;
@@ -106,9 +102,8 @@ export function initializeCrossSearch({onStored,canEvaluate}) {
     status.textContent=evaluate?'Recherche des contenus et évaluation pour Mediawan…':force?'Actualisation des sources…':'Recherche en cours et vérification des relevés enregistrés…';
     const trendOptions={query:term,weeks:4,geo:'FR',refresh:force};
     try {
-      const [result,feed,history]=await Promise.all([
+      const [result,history]=await Promise.all([
         radarRequest('cross-search',{query:term,refresh:force,evaluate}),
-        evaluate?null:loadPublicTrends(force).catch(()=>null),
         evaluate?null:radarRequest('trends-history',trendOptions)
           .catch(error=>({status:'unavailable',message:error.message}))
       ]);
@@ -116,7 +111,7 @@ export function initializeCrossSearch({onStored,canEvaluate}) {
       current=result.query;
       input.value=current;
       const content=evaluate?editorialCard(result.editorial||{status:'unavailable',message:'L’évaluation est indisponible sur ce serveur.'}):
-        consultationCard(result.wikipedia)+youtubeCard(result.youtube)+orianeCard(result.oriane)+twitchCard(result.twitch||{message:'Connecteur Twitch en cours de mise à jour.'},current)+googleCard(result,feed,term,history);
+        consultationCard(result.wikipedia)+youtubeCard(result.youtube)+orianeCard(result.oriane)+twitchCard(result.twitch||{message:'Connecteur Twitch en cours de mise à jour.'},current)+googleCard(history);
       results.innerHTML=`<h3>${esc(current)}</h3>${content}`;
       results.hidden=false;
       if(history?.status==='running') {
@@ -125,7 +120,7 @@ export function initializeCrossSearch({onStored,canEvaluate}) {
           .then(update=>{
             if(version!==generation)return;
             const card=results.querySelector('[data-cross-trends]');
-            if(card)card.outerHTML=googleCard(result,feed,term,update);
+            if(card)card.outerHTML=googleCard(update);
           });
       }
       status.textContent=result.saveError?'Résultats disponibles. '+result.saveError:result.saved?'Recherche conservée dans votre compte.':'Signaux et relevés disponibles par source.';

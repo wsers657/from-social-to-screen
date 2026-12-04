@@ -1,4 +1,4 @@
-import {DAY,clean,fit,modelSeries,pointsOf,timestamp,weekly} from './model.js';
+import {DAY,clean,date,fit,modelSeries,pointsOf,timestamp,weekly} from './model.js';
 
 const broad=new Set(['fiction','fictions','fanfiction','fanfictions','original','originale','originaux','originales','recit','recits']);
 const words=value=>[...new Set(clean(value).split(' ').filter(token=>token.length>2))];
@@ -20,6 +20,12 @@ export const metricLabels={views:'Vues',reads:'Lectures',readers:'Lecteurs uniqu
 const platformLabels={webtoon:'WEBTOON',wattpad:'Wattpad',royalroad:'Royal Road',globalcomix:'GlobalComix',namicomi:'NamiComi',narou:'Shōsetsuka ni Narō'};
 const metricOrder=Object.keys(metricLabels);
 const minimumVolume={views:100,reads:100,readers:100,subscribers:20,likes:20};
+
+// « ko:Titre » désigne un article de la Wikipédia coréenne ; sans préfixe, l’anglaise.
+export function wikiArticle(article='') {
+  const [,lang='en',title=article]=/^(ko):(.+)$/.exec(article)||[];
+  return {lang,title,page:`https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}`};
+}
 
 export function storyKey(work) {
   try {
@@ -62,10 +68,11 @@ function measure(points,metric) {
   const fitted=fit(points);
   if(!fitted)return null;
   const volume=points.reduce((sum,[,count])=>sum+count,0);
+  const minimum=minimumVolume[metric]??0;
   const recent=pairTotal(points,points.length-2),prior=pairTotal(points,points.length-4);
-  const rising=fitted.rate>=.1&&fitted.r2>=.5&&volume>=minimumVolume[metric]&&recent>prior;
-  const falling=fitted.rate<=-.1&&fitted.r2>=.5&&volume>=minimumVolume[metric]&&recent<prior;
-  return {points,rate:fitted.rate,r2:fitted.r2,rising,falling,fitted:fitted.fitted,volume,minimum:minimumVolume[metric],recent,prior};
+  const rising=fitted.rate>=.1&&fitted.r2>=.5&&volume>=minimum&&recent>prior;
+  const falling=fitted.rate<=-.1&&fitted.r2>=.5&&volume>=minimum&&recent<prior;
+  return {points,rate:fitted.rate,r2:fitted.r2,rising,falling,fitted:fitted.fitted,volume,minimum,recent,prior};
 }
 
 function admissible(series) {
@@ -118,18 +125,76 @@ export function scoreFiction(model) {
   if(r2<.5)reasons.push('La courbe suit mal les observations (R² inférieur à 0,50).');
   if(volume<minimum)reasons.push('Le volume est sous le seuil retenu pour cette mesure.');
   if(rate>=.1&&recent<=prior||rate<=-.1&&recent>=prior)reasons.push('Les deux dernières semaines ne confirment pas la direction du modèle.');
-  return {value:Math.round(rate*r2*1000)/10,reasons};
+  // « || 0 » évite d’afficher -0 pour une baisse arrondie à zéro.
+  return {value:Math.round(rate*r2*1000)/10||0,reasons};
 }
 
 export function signalFor(work,asOf,weeks,basis='any') {
-  const preferred=(work.nativeSeries||[]).map(series=>nativeMeasure(series,asOf,weeks)).filter(Boolean)
-    .sort((a,b)=>byMetric(a,b)||b.points.at(-1)[0].localeCompare(a.points.at(-1)[0]))[0];
-  const wiki=work.series?.source==='wikipedia'?modelSeries(work.series,asOf,weeks):null;
-  const attention=wiki?.valid&&!wiki.stale?measure(wiki.window,'views'):null;
-  const native=basis!=='wikipedia'&&Boolean(preferred);
-  const model=native?preferred:basis==='audience'?null:attention;
+  const curves=fictionCurves(work,asOf,weeks).filter(curve=>curve.analysis);
+  const preferred=curves.filter(curve=>curve.series.basis==='audience')
+    .sort((a,b)=>byMetric(a.analysis,b.analysis)||b.analysis.points.at(-1)[0].localeCompare(a.analysis.points.at(-1)[0]))[0];
+  const curve=basis==='any'?(curves.find(item=>item.series.basis==='merged')||preferred||
+    curves.find(item=>item.series.basis==='trends')||curves.find(item=>item.series.basis==='wikipedia')):
+    basis==='audience'?preferred:curves.find(item=>item.series.basis===basis);
+  const model=curve?.analysis;
   const direction=model?.rising?'up':model?.falling?'down':model?'stable':'missing';
-  return {direction,basis:native?'audience':model?'wikipedia':null,model,score:scoreFiction(model)};
+  return {direction,basis:curve?.series.basis||null,model,score:scoreFiction(model),
+    label:curve?.series.label,sources:curve?.series.sources||[]};
+}
+
+function completeWindow(points,asOf,weeks) {
+  const selected=points.slice(-weeks);
+  if(selected.length!==weeks||timestamp(asOf)-timestamp(selected.at(-1)[0])>14*DAY||
+    selected.some(([day],index)=>index&&timestamp(day)-timestamp(selected[index-1][0])!==7*DAY))return null;
+  return selected;
+}
+
+function trendsWeeks(trends,asOf) {
+  const until=trends.end&&trends.end<asOf?trends.end:asOf;
+  const records=pointsOf(trends.series?.[0]||{},until).filter(([,value])=>value<=100);
+  if(records.length<2)return [];
+  const gaps=records.slice(1).map(([day],i)=>(timestamp(day)-timestamp(records[i][0]))/DAY);
+  if(gaps.some(gap=>gap===7)&&gaps.every(gap=>gap%7===0)) {
+    // Les dates d’un relevé hebdomadaire Google désignent le premier jour du relevé.
+    return records.flatMap(([day,value])=>{
+      const time=timestamp(day);
+      if(new Date(time).getUTCDay()!==0)return [];
+      const end=date(time+6*DAY);
+      return end<=until&&(!trends.start||day>=trends.start)?[[end,value]]:[];
+    });
+  }
+  const known=new Map(records);
+  return weekly(records,until).map(([end,sum])=>[end,sum/7]).filter(([end])=>{
+    const time=timestamp(end);
+    return Array.from({length:7},(_,offset)=>known.has(date(time-offset*DAY))).every(Boolean);
+  });
+}
+
+function mergedCurve(curves,asOf,weeks) {
+  const eligible=curves.filter(({series})=>series.points.length>=weeks);
+  const native=eligible.filter(({series})=>series.basis==='audience');
+  const attention=eligible.filter(({series})=>series.basis!=='audience');
+  // Une mesure de lecture au plus, pour donner le même poids à chaque source.
+  const pools=(native.length?native:[null]).flatMap(reading=>{
+    const parts=reading?[reading,...attention]:attention;
+    return [parts,...parts.map((_,index)=>parts.filter((__,i)=>i!==index))].filter(items=>items.length>=2);
+  });
+  const candidates=pools.flatMap(items=>{
+    const sources=items.map(({series})=>new Map(series.points));
+    const common=completeWindow([...sources[0]].filter(([day])=>sources.every(points=>points.has(day))),asOf,weeks);
+    if(!common)return [];
+    const means=sources.map(points=>common.reduce((sum,[day])=>sum+points.get(day),0)/weeks);
+    if(means.some(mean=>mean<=0))return [];
+    const points=common.map(([day])=>[day,sources.reduce((sum,values,i)=>sum+100*values.get(day)/means[i],0)/sources.length]);
+    const analysis=measure(points,'index');
+    return analysis?[{points,analysis,items}]:[];
+  });
+  const best=candidates.sort((a,b)=>b.items.length-a.items.length||b.points.at(-1)[0].localeCompare(a.points.at(-1)[0]))[0];
+  if(!best)return null;
+  const source='merged-attention';
+  return {series:{source,basis:'merged',label:'Indice croisé',unit:'Indice base 100',cadence:'weekly',points:best.points,
+    sources:best.items.map(({series})=>series.label)},
+    model:{source,valid:true,fitted:best.analysis.fitted},analysis:best.analysis};
 }
 
 export function fictionCurves(work,asOf,weeks) {
@@ -144,18 +209,32 @@ export function fictionCurves(work,asOf,weeks) {
   });
   if(work.series?.source==='wikipedia') {
     const source='wiki-attention', model=modelSeries(work.series,asOf,weeks);
-    curves.push({series:{source,groupKey:'wikimedia|en|pageviews',basis:'wikipedia',label:'Attention · consultations de pages',unit:'Consultations par semaine',cadence:'weekly',
+    // Une cohorte par édition de Wikipédia : les publics coréen et anglophone ne s’additionnent pas.
+    const lang=work.series.project||'en';
+    curves.push({series:{source,groupKey:`wikimedia|${lang}|pageviews`,basis:'wikipedia',label:lang==='ko'?'Attention · consultations de pages (Wikipédia coréenne)':'Attention · consultations de pages',unit:'Consultations par semaine',cadence:'weekly',
       url:work.series.url,points:weekly(pointsOf(work.series,asOf),asOf)},
       model:model.valid?{source,valid:true,fitted:model.fitted}:null,analysis:model.valid&&!model.stale?measure(model.window,'views'):null,
       missing:model.stale?'Dernière semaine complète trop ancienne pour noter la tendance.':model.reason});
   }
-  return curves;
+  if(work.trends?.series?.length) {
+    const source='google-interest',points=trendsWeeks(work.trends,asOf);
+    const window=completeWindow(points,asOf,weeks);
+    const analysis=window?.some(([,value])=>value>0)?measure(window,'index'):null;
+    const type=work.trends.property==='youtube'?'Sur YouTube':'Sur le Web';
+    const region=work.trends.geo||'Monde';
+    curves.push({series:{source,basis:'trends',label:`Google Trends · ${type} · ${region}`,
+      unit:'Indice Google hebdomadaire',cadence:'weekly',points},
+      model:analysis?{source,valid:true,fitted:analysis.fitted}:null,analysis,
+      missing:points.length?'Pas assez de semaines comparables, ou indice nul sur la fenêtre.':'Aucune semaine complète retournée par Google Trends.'});
+  }
+  const combined=mergedCurve(curves,asOf,weeks);
+  return combined?[combined,...curves]:curves;
 }
 
 export function fictionSubgenreCurves(works,asOf,weeks,basis='any') {
   const groups=new Map();
   for(const work of works) for(const {series} of fictionCurves(work,asOf,weeks)) {
-    if(basis!=='any'&&series.basis!==basis)continue;
+    if(!['audience','wikipedia'].includes(series.basis)||basis!=='any'&&series.basis!==basis)continue;
     const records=pointsOf(series,asOf);
     // Compare the same set of works over identical complete weeks.
     for(let end=records.length-1;end>=weeks-1;end--) {
