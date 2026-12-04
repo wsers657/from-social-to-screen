@@ -1,5 +1,6 @@
 import {DAY,date,pointsOf,timestamp} from './model.js';
 import {adaptationWorkId,fictionCurves,fictionSubgenreCurves,scoreFiction} from './gipsy-model.js';
+import {scoreCohort} from './gipsy-scores.js';
 import {chartMarkup,observationTable} from './charts.js';
 import {dayLabel,esc,fmt,link,pct} from './ui.js';
 import {currentUser,radarRequest} from './account.js';
@@ -8,9 +9,10 @@ import {awaitTrendsHistory,embedTrends,trendsHistoryView,trendsURLs} from './goo
 export const windows=[4,6,8,12,24];
 const colors=['var(--c2)','var(--c3)','var(--c1)','var(--accent)'];
 
-export function paintFictionChart(panel,work,asOf,defaultWeeks) {
+export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{}) {
   panel.dataset.storyTitle=work.title;
   work={...work};
+  const storedTrends=work.trends;
   panel.innerHTML=`
     <h3>Courbe exponentielle et observations</h3>
     <div class="gipsy-chart-controls">
@@ -38,7 +40,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     </section>
     <section class="gipsy-proof"><div class="fiction-heading"><h3>Sources croisées</h3>
       ${currentUser?'<button type="button" class="text-button" data-refresh-signals>Actualiser les sources</button>':'<a class="text-button" href="#account">Se connecter pour croiser les sources</a>'}</div>
-      <p class="muted small">Les consultations de pages et les vues par vidéo ont leurs propres unités. Le score indique sur quelle série il repose.</p>
+      <p class="muted small">Les indices Google Trends et les consultations peuvent contribuer au score. Les vues YouTube sont les compteurs relevés pour chaque vidéo.</p>
       <p class="muted small" role="status" data-signal-status></p>
       <div class="fiction-providers" data-source-results></div>
     </section>`;
@@ -53,7 +55,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     property:control('[data-trends-property]').value,compare:compareControl.value.trim()});
   function paintChart() {
     const weeks=Number(weeksControl.value),curves=fictionCurves(work,asOf,weeks);
-    const previous=source.value,defaultValue=curves.length>1?'compare':curves[0]?.series.source;
+    const previous=source.value,defaultValue=curves.find(item=>item.series.basis==='merged')?.series.source||(curves.length>1?'compare':curves[0]?.series.source);
     source.innerHTML=(curves.length>1?'<option value="compare">Comparer · indice base 100</option>':'')+curves.map(({series})=>`<option value="${esc(series.source)}">${esc(series.label)}</option>`).join('');
     source.closest('label').hidden=curves.length<2;
     source.value=curves.some(({series})=>series.source===previous)||previous==='compare'&&curves.length>1?previous:defaultValue||'';
@@ -61,7 +63,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     const daily=cadence.value==='daily'&&work.series?.points.length;
     source.disabled=Boolean(daily);
     const chosen=daily?[{series:{...work.series,source:'wiki-attention',label:'Attention · consultations de pages',unit:'Consultations par jour'}}]:
-      curves.filter(({series})=>source.value==='compare'||source.value===series.source);
+      curves.filter(({series})=>source.value==='compare'?series.basis!=='merged':source.value===series.source);
     const observations=chosen.map(({series},index)=>({...series,color:colors[index%colors.length]}));
     const fits=chosen.map(item=>item.model).filter(Boolean);
     const earliest=date(timestamp(asOf)-(weeks*7-1)*DAY);
@@ -76,7 +78,8 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
       if(!score)return daily?'':`<p class="muted small">${esc(series.label)} · Score indisponible. ${esc(missing||'Relevés hebdomadaires incomplets.')}</p>`;
       const reasons=score.reasons.length?`<ul>${score.reasons.map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul>`:'';
       return `<div class="fiction-model-score"><p><strong>${esc(series.label)} · ${fmt(score.value)} pt</strong></p>
-        <p class="muted small">${esc(pct(analysis.rate))} par semaine · R² ${fmt(analysis.r2)} · ${fmt(analysis.volume)} sur ${analysis.points.length} semaines</p>${reasons}</div>`;
+        <p class="muted small">${esc(pct(analysis.rate))} par semaine · R² ${fmt(analysis.r2)} · ${analysis.points.length} semaines${series.basis==='audience'||series.basis==='wikipedia'?' · '+fmt(analysis.volume)+' au total':''}</p>
+        ${series.sources?`<p class="muted small">${esc(series.sources.join(' · '))}. Base 100 par source, moyenne à parts égales sur les mêmes semaines.</p>`:''}${reasons}</div>`;
     }).join('');
     graphic.innerHTML=(daily?'<p class="muted small">Relevés quotidiens des consultations. L’ajustement se lit dans la vue par semaine.</p>':`<div class="fiction-providers">${summaries}</div>`)
       +chartMarkup(observations,fits,{asOf,days:weeks*7,normalized:!daily&&source.value==='compare',displayBaseline:true,showFit:true})
@@ -95,6 +98,10 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
   function changeTrendsOptions() {
     ++activeRequest;
     loadedOptions=null;
+    const {geo,property,compare}=trendsOptions();
+    const matches=data=>data&&data.geo===geo&&data.property===property;
+    work.trends=compare?null:matches(work.trends)?work.trends:matches(storedTrends)?storedTrends:null;
+    paintChart();
     trendsChart.replaceChildren();
     if(load) {
       load.disabled=false;
@@ -116,6 +123,13 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
       trendsChart.innerHTML=view.chart||'';
       trendsStatus.textContent=view.message;
       if(result.data) {
+        if(!options.compare&&result.data.series?.length===1) {
+          work.trends=result.data;
+          const preferred=fictionCurves(work,asOf,options.weeks).find(item=>item.series.basis==='merged');
+          if(preferred)source.value='';
+          if(!options.geo&&!options.property&&result.data.series[0].points?.length)onTrends(result.data);
+          paintChart();
+        }
         loadedOptions=JSON.stringify(options);
         load.textContent='Actualiser l’historique';
       }
@@ -125,7 +139,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
   }
   source.addEventListener('change',paintChart);
   cadence.addEventListener('change',paintChart);
-  weeksControl.addEventListener('change',()=>{paintChart();changeTrendsOptions();});
+  weeksControl.addEventListener('change',changeTrendsOptions);
   for(const selector of ['[data-trends-geo]','[data-trends-property]','[data-trends-compare]'])control(selector).addEventListener('change',changeTrendsOptions);
   load?.addEventListener('click',()=>loadTrends(loadedOptions===JSON.stringify(trendsOptions())));
   embedButton.addEventListener('click',()=>{
@@ -137,7 +151,27 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
   const button=control('[data-refresh-signals]'),results=control('[data-source-results]'),status=control('[data-signal-status]');
   const names={youtube:'YouTube',twitch:'Twitch',oriane:'Oriane',trends:'Google Trends · tendances du moment en France'};
   const units={youtube:'vues de la vidéo',twitch:'spectateurs au relevé'};
+  let sourcesPayload,activeVideo='',youtubeBusy=false;
+  function paintYouTubeHistory() {
+    const field=control('[data-youtube-video]'),plot=control('[data-youtube-history]');
+    if(!field||!plot)return;
+    const video=sourcesPayload?.youtube?.items?.find(item=>item.videoId===field.value);
+    if(!video)return;
+    activeVideo=field.value;
+    const points=video.history||[];
+    if(sourcesPayload.youtube.historyAvailable===false) {
+      plot.textContent='Historique des compteurs momentanément indisponible.';
+      return;
+    }
+    plot.innerHTML=points.length<2?`<p class="muted small">${points.length?
+      'Premier relevé du '+dayLabel(points[0][0])+'. Actualisez un autre jour pour suivre le compteur.':
+      'Aucun compteur public n’a été enregistré pour cette vidéo.'}</p>`:
+      chartMarkup([{source:'youtube-public',label:'Vues cumulées · YouTube',points}],[],{asOf,days:29})
+      +`<details class="gipsy-measures"><summary>Consulter les relevés YouTube</summary>
+      <div class="table-scroll">${observationTable([{source:'youtube-public',label:'Vues cumulées',unit:'vues',points}],29,asOf)}</div></details>`;
+  }
   function paintSources(payload) {
+    sourcesPayload=payload;
     const wiki=payload?.wikipedia;
     const article=wiki?.article||work.article;
     const href=article?'https://en.wikipedia.org/wiki/'+encodeURIComponent(article):null;
@@ -149,14 +183,42 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
         const description=item?.status==='running'?'Collecte en cours.':
           item?.message||(item?.status==='not-found'?(id==='trends'?'Le titre ne figure pas dans le flux actuel.':'Aucun résultat correspondant à l’œuvre.'):
           item?.date?`Relevé du ${dayLabel(item.date)}.`:item?.items?.length?'Correspondance dans le flux actuel.':'Collecte à lancer.');
+        const youtube=id==='youtube';
+        const chosen=item?.items?.filter(video=>video.videoId)||[];
+        if(youtube&&!chosen.some(video=>video.videoId===activeVideo))activeVideo=chosen[0]?.videoId||'';
         return `<div><h4>${esc(name)}</h4><p>${esc(description)}</p>
-          ${item?.items?.length?`<ul>${item.items.map(entry=>`<li>${link(entry.url,entry.title)}${Number.isFinite(entry.value)?' · '+fmt(entry.value)+' '+units[id]:''}</li>`).join('')}</ul>`:''}
+          ${youtube&&currentUser?`<button class="text-button" type="button" data-refresh-youtube ${youtubeBusy||button?.disabled?'disabled':''}>${youtubeBusy?'Recherche YouTube…':'Relancer la recherche YouTube'}</button>`:''}
+          ${item?.items?.length?`<ul>${item.items.map(entry=>`<li>${link(entry.url,entry.title)}${Number.isFinite(entry.value)?' · '+fmt(entry.value)+' '+units[id]:''}
+            ${youtube&&entry.publishedAt?' · publiée le '+dayLabel(entry.publishedAt):''}</li>`).join('')}</ul>`:''}
+          ${youtube&&chosen.length?`<label>Historique des vues<select data-youtube-video>${chosen.map(video=>
+            `<option value="${esc(video.videoId)}" ${video.videoId===activeVideo?'selected':''}>${esc(video.title)}</option>`).join('')}</select></label>
+            <div data-youtube-history></div><p class="muted small">Compteurs observés au fil des relevés, conservés jusqu’à 29 jours.</p>`:''}
           ${item?.from?`<p class="muted small">Vidéos publiées depuis le ${dayLabel(item.from)}.</p>`:''}
-          ${id==='youtube'&&item?.candidates&&!item.items?.length?`<p>${fmt(item.candidates)} résultats écartés faute de lien vérifiable avec l’œuvre.</p>`:''}</div>`;
+          ${youtube&&item?.candidates&&!item.items?.length?`<p>${fmt(item.candidates)} résultats écartés faute de lien vérifiable avec l’œuvre.</p>`:''}</div>`;
       }).join('');
+    paintYouTubeHistory();
   }
+  results.addEventListener('change',event=>{
+    if(event.target.matches('[data-youtube-video]'))paintYouTubeHistory();
+  });
+  results.addEventListener('click',async event=>{
+    if(!event.target.closest('[data-refresh-youtube]')||youtubeBusy||!currentUser)return;
+    const user=currentUser.id;
+    if(button?.disabled)return;
+    youtubeBusy=true;
+    paintSources(sourcesPayload);
+    try {
+      const youtube=await radarRequest('gipsy-youtube',{workId:adaptationWorkId(work)});
+      if(panel.isConnected&&currentUser?.id===user) sourcesPayload={...sourcesPayload,youtube};
+    } catch(error) {
+      if(panel.isConnected&&currentUser?.id===user)sourcesPayload={...sourcesPayload,youtube:{...sourcesPayload?.youtube,message:error.message}};
+    } finally {
+      youtubeBusy=false;
+      if(panel.isConnected&&currentUser?.id===user)paintSources(sourcesPayload);
+    }
+  });
   async function collect(refresh=false) {
-    if(!currentUser||button.disabled)return;
+    if(!currentUser||button.disabled||youtubeBusy)return;
     const owner=currentUser.id;
     button.disabled=true;
     status.textContent='Recherche simultanée dans les sources…';
@@ -172,7 +234,10 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
       status.textContent=payload.cached?'Relevé conservé affiché.':'Recherche terminée. Les résultats sont détaillés par source.';
     } catch (error) {
       status.textContent=error.message;
-    } finally {button.disabled=false;}
+    } finally {
+      button.disabled=false;
+      if(panel.isConnected&&currentUser?.id===owner)paintSources(sourcesPayload);
+    }
   }
   button?.addEventListener('click',()=>collect(true));
   paintChart();
@@ -203,7 +268,9 @@ export function paintSubgenreChart(panel,works,asOf,defaultWeeks,basis,onPeriod)
     const {series,model,covered,total}=current;
     const source=series.basis==='wikipedia'?'Consultations hebdomadaires des pages des œuvres':series.label+' par semaine';
     const coverage=covered===1?'La courbe repose sur une seule œuvre.':'Les mêmes œuvres sont comptées chaque semaine.';
-    plot.innerHTML=`<p><strong>${esc(pct(model.rate))} par semaine</strong> · R² ${fmt(model.r2)} · ${covered}/${total} œuvres couvertes</p>
+    const score=scoreCohort(current);
+    plot.innerHTML=`<p><strong>Score ${fmt(score.value)} pt</strong> · ${esc(pct(model.rate))} par semaine · R² ${fmt(model.r2)} · ${covered}/${total} œuvres couvertes</p>
+      ${score.reasons.length?`<ul class="muted small">${score.reasons.map(reason=>`<li>${esc(reason)}</li>`).join('')}</ul>`:''}
       <p class="muted small">${esc(source)}. ${coverage}${model.r2<.5?' Ajustement fragile sur cette période.':''}</p>
       ${chartMarkup([{...series,color:'var(--accent)'}],[model],{asOf:current.asOf,days:Number(period.value)*7,showFit:true})}
       <details class="gipsy-measures"><summary>Valeurs et œuvres prises en compte</summary>

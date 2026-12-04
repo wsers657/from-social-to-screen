@@ -173,16 +173,17 @@ export async function youtubeDiscovery(key,asOf,limitPages=4) {
   return {date:asOf,source:'youtube',provenance:'provider_api',collected_at:new Date().toISOString(),videos,pages:[],partial:Boolean(token)};
 }
 export async function searchYouTubeVideos(key,query,asOf,{days=7,worldwide=false}={}) {
-  const since=new Date(Date.parse(asOf+'T00:00:00Z')-days*DAY).toISOString();
+  const since=Number.isInteger(days)?new Date(Date.parse(asOf+'T00:00:00Z')-days*DAY).toISOString():null;
+  const interval=since?{publishedAfter:since}:{};
   const region=worldwide?{}:{regionCode:'FR',relevanceLanguage:'fr'};
-  const search=await youtubeCall(key,'search',{part:'snippet',q:'"'+query+'"',type:'video',order:'viewCount',...region,publishedAfter:since,maxResults:'25'});
+  const search=await youtubeCall(key,'search',{part:'snippet',q:'"'+query+'"',type:'video',order:'viewCount',...region,...interval,maxResults:'25'});
   const ids=[...new Set(search.items.map(i=>i.id?.videoId).filter(id=>/^[a-zA-Z0-9_-]{11}$/.test(id||'')))];
   const videos=ids.length?(await youtubeCall(key,'videos',{part:'snippet,statistics',id:ids.join(',')})).items:[];
   const evidence=videos.filter(i=>ids.includes(i.id)).map(i=>({url:'https://www.youtube.com/watch?v='+i.id,title:i.snippet.title,
     description:typeof i.snippet.description==='string'?i.snippet.description.slice(0,450):'',
     author:i.snippet.channelTitle,views:views(i),published_at:i.snippet.publishedAt}));
   return {evidence,selection_size:ids.length,partial:evidence.length!==ids.length||evidence.some(v=>!Number.isFinite(v.views)),
-    published_after:since,source_url:'https://www.googleapis.com/youtube/v3/search?'+new URLSearchParams({q:query,...region,publishedAfter:since})};
+    published_after:since,source_url:'https://www.googleapis.com/youtube/v3/search?'+new URLSearchParams({q:query,...region,...interval})};
 }
 export async function collectYouTube(key,subject,current,asOf) {
   const result=await searchYouTubeVideos(key,subject.name,asOf);

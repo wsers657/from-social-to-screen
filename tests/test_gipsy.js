@@ -99,6 +99,26 @@ const assert=require('node:assert/strict');
     assert.ok(signalFor(flat,asOf,4).score.reasons.some(reason=>reason.includes('10 %')));
     assert.ok(signalFor(low,asOf,4).score.reasons.some(reason=>reason.includes('volume')));
     assert.equal(signalFor(noisy,asOf,4).score,null);
+    const blendDay='2026-11-28';
+    const days=Array.from({length:28},(_,index)=>new Date(Date.UTC(2026,10,1+index)).toISOString().slice(0,10));
+    const reverse=[80,60,30,10],upward=[20,40,60,80];
+    const google={provider:'apify',geo:'',property:'',start:days[0],end:days.at(-1),series:[
+      {label:'Titre',points:days.map((day,index)=>[day,reverse[Math.floor(index/7)]])}
+    ]};
+    const wiki={source:'wikipedia',points:days.map((day,index)=>[day,upward[Math.floor(index/7)]*20])};
+    const blend=fictionCurves({series:wiki,trends:google},blendDay,4)[0];
+    assert.equal(blend.series.basis,'merged');
+    assert.equal(blend.series.sources.length,2);
+    assert.deepEqual(blend.series.points.map(([day])=>day),['2026-11-07','2026-11-14','2026-11-21','2026-11-28']);
+    assert.ok(Math.abs(blend.series.points.reduce((sum,[,value])=>sum+value,0)/4-100)<1e-8);
+    assert.ok(blend.analysis.rate<0);
+    assert.equal(signalFor({trends:google},blendDay,4).basis,'trends');
+    assert.equal(signalFor({trends:google},blendDay,6).score,null);
+    const weeklyGoogle={...google,series:[{label:'Titre',points:days.filter((_,index)=>index%7===0).map((day,index)=>[day,reverse[index]])}]};
+    assert.deepEqual(fictionCurves({series:wiki,trends:weeklyGoogle},blendDay,4)[0].series.points,blend.series.points);
+    const incomplete={...google,series:[{label:'Titre',points:google.series[0].points.slice(1)}]};
+    assert.equal(signalFor({series:wiki,trends:incomplete},blendDay,4).basis,'wikipedia');
+    assert.equal(signalFor({trends:{...google,series:[{label:'Titre',points:days.map(day=>[day,0])}]}},blendDay,4).score,null);
     const history=require('../data/public/gipsy-history.json');
     const catalog=base.works.map(work=>({...work,series:history.series[work.article]}));
     const signals=catalog.map(work=>signalFor(work,history.asOf,4));

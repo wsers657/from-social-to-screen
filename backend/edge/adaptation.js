@@ -33,22 +33,25 @@ Dans pertinence_mediawan, donne une décision argumentée à partir des précéd
 Réponds uniquement en JSON avec la forme {"verdict":"a_creuser","orientation":"veille","genre":"Fantasy","sous_genre":"Quête initiatique","concordance_genre":"Lien entre le genre source et le genre proposé.","criteres":[{"id":"droits","etat":"a_verifier","motif":"Élément précis à vérifier."}],"comparaisons":[{"id":"identifiant fourni","point_commun":"Ce que le précédent permet d'examiner.","limite":"En quoi les œuvres diffèrent."}],"technique":"animation","format":"serie","alternative":null,"public":"6-15","lecture_donnees":"Interprétation des mesures.","pertinence_mediawan":"Piste au regard d'une activité Mediawan.","motif":"Pourquoi ce format convient au récit.","vigilance":"Une chose concrète à vérifier."}
 États des critères : etaye, a_verifier, ecart. Valeurs de verdict : ${verdicts.join(', ')}. Genre : ${genres.join(', ')}. Technique et alternative : ${techniques.join(', ')}, ou null. Format : ${formats.join(', ')}, ou null. Public : ${publics.join(', ')}, ou null. 6+ signifie familial dès 6 ans, 6-15 une cible de 6 à 15 ans. Le motif et la vigilance restent courts. En cas d'insuffisance générale, donne le verdict insuffisant, avec les champs de recommandation à null.`;
 
-export function findAdaptationWork(id,discovery) {
+export function adaptationWorks(discovery) {
   const personal=Object.values(discovery).filter(item=>item?.source==='gipsy'&&Array.isArray(item.works)).flatMap(item=>item.works);
-  return mergeFictionEvidence([...personal,...catalog],audience).find(work=>adaptationWorkId(work)===id);
+  return mergeFictionEvidence([...personal,...catalog],audience);
+}
+export function findAdaptationWork(id,discovery) {
+  return adaptationWorks(discovery).find(work=>adaptationWorkId(work)===id);
 }
 
-export function adaptationEvidence(work,asOf,weeks,{daily,signals,policy,credits}={}) {
+export function adaptationEvidence(work,asOf,weeks,{daily,signals,policy,credits,trends}={}) {
   const historical=archive.series[work.article];
   const collected=signals?.wikipedia?.series;
   const attention=[historical,work.series,daily,collected].filter(series=>series?.source==='wikipedia');
   const series=attention.length?{...attention.at(-1),points:pointsOf({points:attention.flatMap(row=>row.points||[])},asOf)}:null;
   const start=timestamp(asOf)-weeks*7*DAY;
-  const measures=fictionCurves({...work,series},asOf,weeks).map(({series,analysis,missing})=>{
+  const measures=fictionCurves({...work,series,trends},asOf,weeks).map(({series,analysis,missing})=>{
     const score=scoreFiction(analysis);
     const observed=analysis?.points||series.points.filter(([day])=>timestamp(day)>start).slice(-weeks);
     return {
-      mesure:series.label,unite:series.unit,semaines_observees:observed,
+      mesure:series.label,unite:series.unit,sources:series.sources,semaines_observees:observed,
       modele:analysis?{
         score:score.value,variation_hebdomadaire_pct:Math.round(analysis.rate*1000)/10,
         r2:Math.round(analysis.r2*1000)/1000,volume:analysis.volume,

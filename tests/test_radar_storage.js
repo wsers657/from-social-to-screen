@@ -24,6 +24,10 @@ try {
  const enrollment=fs.readdirSync('database').find(n=>n.endsWith('_radar_existing_team_member.sql'));
  await db.exec(fs.readFileSync('database/'+enrollment,'utf8'));
  await db.exec(fs.readFileSync('database/20261204143000_editorial_policy_and_work_credits.sql','utf8'));
+ await db.exec(fs.readFileSync('database/20261204115500_searchapi_trends_history.sql','utf8'));
+ await db.exec(fs.readFileSync('database/20261204130000_apify_trends.sql','utf8'));
+ await db.exec('create schema cron;create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$');
+ await db.exec(fs.readFileSync('database/20261204150000_work_trends_and_youtube.sql','utf8'));
  const c='33333333-3333-4333-8333-333333333333';
  const d='44444444-4444-4444-8444-444444444444';
  await db.query('insert into auth.users(id) values($1)',[c]);
@@ -61,6 +65,22 @@ try {
  assert.equal((await sqlCredits('save',testWork,job.lease,creditRow)).status,'collected');
  assert.deepEqual((await sqlCredits('read',testWork)).data,creditRow);
  assert.equal((await sqlCredits('claim',testWork)).status,'cached');
+ const testVideo='a'.repeat(11);
+ const sqlViews=(count,elapsed)=>db.query(
+   'select public.fsts_gipsy_video_views($1,$2,$3,date_trunc(\'day\',now())-$4::interval) as data',
+   [a,testWork,JSON.stringify([{video_id:testVideo,views:count}]),elapsed]).then(result=>result.rows[0].data);
+ await sqlViews(1,'31 days');
+ await sqlViews(12,'2 days');
+ await sqlViews(15,'0 days');
+ const points=(await sqlViews(14,'0 days'))[testVideo];
+ assert.deepEqual(points.map(([,value])=>Number(value)),[12,15]);
+ const trendFixture={work_id:'recit-test',provider:'apify',geo:'',property:'',start:'2026-11-01',end:'2026-11-28',
+   series:[{label:'Récit',points:[['2026-11-01',25]]}]};
+ await db.query('insert into fsts_private.trends_history_cache(scope_id,search_key,payload,collected_at) values($1,$2,$3,now())',
+   [a,'b'.repeat(64),trendFixture]);
+ const trendsSaved=async ids=>(await db.query('select public.fsts_gipsy_trends($1,$2) as data',[a,ids])).rows[0].data;
+ assert.deepEqual((await trendsSaved(['recit-test']))['recit-test'],trendFixture);
+ assert.deepEqual(await trendsSaved(['autre-recit']),{});
  await db.exec('reset role');
 
  await db.exec(`set role authenticated;set request.jwt.claim.sub='${a}'`);
@@ -76,6 +96,8 @@ try {
  const removed=(await db.query(`select public.fsts_radar_patch('tracked','uFixture',null,null) as data`)).rows[0].data;
  assert.equal(removed.state.saved.uFixture,undefined);assert.equal(removed.state.series['uFixture:wikipedia'],undefined);assert.equal(removed.state.saved.s01.note,'private A');
  await assert.rejects(db.query('select public.fsts_radar_editorial_policy($1)',[a]),/permission denied/);
+ await assert.rejects(db.query('select public.fsts_gipsy_trends($1,$2)',[a,[]]),/permission denied/);
+ await assert.rejects(db.query('select public.fsts_gipsy_video_views($1,$2,$3,now())',[a,testWork,'[]']),/permission denied/);
  await assert.rejects(db.query('select public.fsts_radar_work_credits($1,$2,$3)',[a,'claim',testWork]),/permission denied/);
  assert.equal((await db.query('select state from public.fsts_radar_workspace')).rows.length,1);
  await db.exec(`set request.jwt.claim.sub='${b}'`);
@@ -120,6 +142,34 @@ let delegated=false;
 globalThis.fetch=async(url,options)=>{
  const body=options.body?JSON.parse(options.body):null;calls.push({url,options,body});
  if(url.includes('/fsts_gipsy_daily?'))return Response.json([]);
+ if(url.endsWith('/fsts_gipsy_trends')) {
+   assert.equal(options.headers.apikey,'server-sentinel');
+   assert.equal(body.p_scope,owner);
+   return Response.json({});
+ }
+ if(url.endsWith('/fsts_gipsy_video_views')) {
+   assert.equal(options.headers.apikey,'server-sentinel');
+   assert.deepEqual(body.p_videos,[{video_id:'abcdefghijk',views:85}]);
+   return Response.json({abcdefghijk:[['2026-12-03',50],['2026-12-04',85]]});
+ }
+ if(url.endsWith('/fsts_youtube_search')) {
+   if(body.p_action==='claim') {
+     assert.equal(body.p_query,"My Perfect Senior's Secret");
+     assert.equal(body.p_refresh,true);
+     return Response.json({status:'collect',lease:'77777777-7777-4777-8777-777777777777'});
+   }
+   if(body.p_action==='save')return Response.json({status:'collected',data:body.p_payload,collected_at:'2026-12-04T10:00:00Z'});
+ }
+ if(url.startsWith('https://www.googleapis.com/youtube/v3/search?')) {
+   assert.equal(new URL(url).searchParams.get('q'),`"My Perfect Senior's Secret"`);
+   assert.equal(new URL(url).searchParams.has('publishedAfter'),false);
+   return Response.json({items:[{id:{videoId:'abcdefghijk'}}]});
+ }
+ if(url.startsWith('https://www.googleapis.com/youtube/v3/videos?')&&new URL(url).searchParams.has('id')) {
+   return Response.json({items:[{id:'abcdefghijk',statistics:{viewCount:'85'},snippet:{
+     title:"My Perfect Senior's Secret · Webtoon",channelTitle:'Contrôle',description:'DUZY',publishedAt:'2026-01-02T00:00:00Z'
+   }}]});
+ }
  if(url.endsWith('/auth/v1/user')) {
    const bearer=options.headers.Authorization;
    if(bearer==='Bearer '+token)return Response.json({id:owner});
@@ -279,6 +329,13 @@ try {
  assert.equal((await request('configure',{provider:'youtube',remove:true})).status,200);
  const workId=adaptationWorkId({title:"My Perfect Senior's Secret",source:'https://www.webtoons.com/en/romance/my-perfect-seniors-secret/list?title_no=11068'});
  assert.equal(findAdaptationWork(workId,{}).author,'DUZY');
+ assert.equal((await request('gipsy-trends',undefined,null)).status,401);
+ assert.equal((await request('gipsy-youtube',{workId:'invalid'},memberToken)).status,404);
+ assert.equal((await request('configure',{provider:'youtube',key:plaintext})).status,200);
+ const storyVideos=await (await request('gipsy-youtube',{workId},memberToken)).json();
+ assert.equal(storyVideos.items[0].value,85);
+ assert.deepEqual(storyVideos.items[0].history,[['2026-12-03',50],['2026-12-04',85]]);
+ assert.equal((await request('configure',{provider:'youtube',remove:true})).status,200);
  assert.equal((await request('gipsy-credits',{workId},null)).status,401);
  assert.equal((await request('gipsy-credits',{workId:'invalid'},memberToken)).status,404);
  assert.equal((await (await request('gipsy-credits',{workId},memberToken)).json()).status,'not-configured');

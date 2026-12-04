@@ -122,7 +122,10 @@ restent dans leurs unités respectives.
   existantes du Radar. **Récits en ligne** (`#fictions`) est le périmètre d’étude
   approfondi. Ses 62 sous-genres sont visibles par genre. Chaque sous-genre
   ouvre d’abord son ajustement exponentiel et sa couverture, puis les œuvres.
-  Le catalogue public conserve les œuvres sans score et affiche les pentes faibles ou en baisse.
+  Le catalogue conserve les œuvres sans score. Le tri **Pertinence** tient compte
+  de la correspondance avec la recherche, des sources disponibles et du score
+  signé. Les fiches affichent l’indice croisé quand plusieurs mesures couvrent
+  les mêmes semaines, ainsi que l’ajustement des sources prises séparément.
   L’édition actuelle contient 100 œuvres, 68 historiques et 11 806 relevés quotidiens dans l’archive.
   Le bandeau indique les mesures effectivement chargées, y compris les ajouts quotidiens.
   20 fiches avec compteurs publics, dont 12 WEBTOON et 8 Royal Road.
@@ -163,7 +166,9 @@ restent dans leurs unités respectives.
 - **Wikipédia** : API publique vérifiée en ligne ; collecte à la demande d’un sujet ou
   du classement. Historique initial commun, nouvelles observations privées.
 - **YouTube** fonctionne avec la clé partagée. Réponse réelle confirmée le 03/12 à
-  13 h 54. Les membres peuvent rechercher un sujet et rouvrir leurs résultats.
+  13 h 54. Les membres peuvent relancer la recherche YouTube depuis le titre
+  d’une œuvre et suivre les compteurs cumulés relevés au fil des jours.
+  Les compteurs vidéo restent affichés à côté du score croisé.
 - **Oriane** a un connecteur côté serveur. Son accès est géré dans Connexions par
   l’administrateur.
 - **Twitch** retrouve une catégorie du sujet ou des chaînes correspondantes en
@@ -175,7 +180,10 @@ restent dans leurs unités respectives.
   enregistré dans **Compte → Connexions → Google Trends · Apify**. SearchAPI
   reste utilisable quand seul son accès est configuré.
   Le cadre Google public, sujet à des réponses HTTP 429, se charge à la demande.
-  Les indices de 0 à 100 sont relatifs à la recherche et distincts du score exponentiel.
+  Les indices de 0 à 100 restent relatifs à la recherche. Dans les fiches,
+  une série Google Trends peut alimenter l’ajustement exponentiel et l’indice
+  croisé en base 100 sur des semaines complètes. Pour comparer le catalogue,
+  le tri réutilise les historiques en mode Monde et Sur le Web déjà collectés.
 - **TMDB/Spotify/Reddit** : non connectés. Le ZIP n’apporte pas de collecteur
   opérationnel pour ces services ; les emplacements ne sont pas des intégrations.
 
@@ -2238,3 +2246,41 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   le rejet des homonymes. Dans Edge, le panneau est modifiable en session admin
   et masqué en session membre. L’ouverture de fiche lance Perplexity et le bouton
   lance DeepSeek, avec des réponses de test.
+
+### 04/12/2026 — Courbe croisée, pertinence et relevés vidéo
+
+- **Fichiers** — `backend/edge/gipsy-model.js` pour le calcul partagé,
+  `backend/edge/radar.js` et `backend/edge/collectors.js` pour la collecte,
+  `backend/edge/adaptation.js` pour l’analyse manuelle,
+  `frontend/gipsy.js`, `frontend/fiction-charts.js`, `frontend/index.html`,
+  migration `20261204150000_work_trends_and_youtube.sql` et tests.
+- **Courbe croisée** — Apify fournit les indices de recherche Google Trends.
+  Moyenne hebdomadaire pour les indices quotidiens, somme hebdomadaire pour les
+  consultations et relevés de lecture dans leur unité. Pour l’indice croisé,
+  seules les semaines communes et complètes sont retenues. Chaque source est
+  ramenée à 100 en moyenne sur la fenêtre, puis les indices sont moyennés à
+  parts égales avant l’ajustement exponentiel. Les sources visibles dans la
+  fiche dépendent de la zone et du type de recherche choisis. Le tri catalogue
+  réutilise les historiques sans terme comparé, en mode Monde / Sur le Web.
+  Une série Google Trends seule peut fournir un score. Sans historique
+  suffisant, le score reste indisponible. Les indices Google Trends de requêtes
+  distinctes ne sont pas additionnés entre œuvres.
+- **YouTube** — « Relancer la recherche YouTube » cherche le titre de l’œuvre
+  et vérifie le contexte des résultats. Les relevés des compteurs publics
+  sont conservés par vidéo et par jour, puis purgés au bout de 29 jours.
+  Une date de publication date la vidéo. L’historique de ses vues commence
+  au premier compteur effectivement relevé. Les vues YouTube restent séparées
+  des indices Google Trends et du score exponentiel.
+  [Compteurs YouTube Data API](https://developers.google.com/youtube/v3/docs/videos)
+  et [règles de conservation](https://developers.google.com/youtube/terms/developer-policies).
+- **Mise en ligne** — Appliquer la migration avant de déployer Radar et
+  les fichiers publics. Le cache conserve les résultats des visites.
+  La collecte Google Trends et les relances YouTube utilisent les connexions
+  et quotas communs existants.
+- **Vérifications locales** — Tests JavaScript et 56 tests Python réussis.
+  Le modèle vérifie les dates communes, l’absence d’interpolation, le score
+  Google Trends seul et le rejet d’une fenêtre incomplète. PostgreSQL en
+  mémoire vérifie les droits, la déduplication quotidienne et la date
+  limite des relevés. Edge confirme le tri par pertinence et les deux
+  graphiques avec des réponses de test. L’essai des nouvelles routes
+  avec les fournisseurs réels dépend du déploiement.
