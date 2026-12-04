@@ -468,6 +468,11 @@ attendues en anglais d’après le kick-off ; interface de travail actuellement 
 
 ## Journal de la simplification
 
+### 2026-12-04 · Retour à l’ancien style graphique
+
+- À la demande de Wael, `frontend/styles.css` et les polices de `frontend/index.html` reprennent l’état d’avant la charte v1 (commit fc99e54) : Schibsted Grotesk et DM Sans, couleurs Mediawan.
+- Aucun changement de données ni de logique.
+
 ### 26/11/2026 — Retour à une base vide demandé par Wael
 
 - **Fichiers :** `frontend/index.html`, `styles.css`, `app.js`, `backend/app.py`.
