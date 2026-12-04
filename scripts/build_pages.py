@@ -39,7 +39,7 @@ def build_pages():
     logo.parent.mkdir(exist_ok=True)
     logo.write_text((ROOT/"frontend"/LOGO_FILE).read_text(encoding="utf-8"),encoding="utf-8",newline="\n")
     html=(destination/"index.html").read_text(encoding="utf-8")
-    csp="default-src &apos;self&apos;; style-src &apos;self&apos; https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src &apos;self&apos; data:; connect-src &apos;self&apos; https://xlknwceaigsmhzsthldv.supabase.co; object-src &apos;none&apos;; base-uri &apos;self&apos;; form-action &apos;none&apos;"
+    csp="default-src &apos;self&apos;; style-src &apos;self&apos; https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src &apos;self&apos; data:; connect-src &apos;self&apos; https://xlknwceaigsmhzsthldv.supabase.co; object-src &apos;none&apos;; frame-src &apos;self&apos; https://trends.google.com; base-uri &apos;self&apos;; form-action &apos;none&apos;"
     html=html.replace('<meta charset="utf-8">','<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="'+csp+'">')
     (destination/"index.html").write_text(html,encoding="utf-8",newline="\n")
     (destination/".nojekyll").write_text("",encoding="utf-8",newline="\n")

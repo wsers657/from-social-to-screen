@@ -3,22 +3,10 @@ import {adaptationWorkId,fictionCurves,fictionSubgenreCurves,scoreFiction} from 
 import {chartMarkup,observationTable} from './charts.js';
 import {dayLabel,esc,fmt,link,pct} from './ui.js';
 import {currentUser,radarRequest} from './account.js';
-import {trendsHistoryView} from './google-trends.js';
+import {embedTrends,trendsHistoryView,trendsURLs} from './google-trends.js';
 
 export const windows=[4,6,8,12,24];
 const colors=['var(--c2)','var(--c3)','var(--c1)','var(--accent)'];
-
-export function trendsURLs(terms,asOf,weeks,{geo='',property=''}={}) {
-  const end=timestamp(asOf),first=date(end-(weeks*7-1)*DAY),time=first+' '+asOf;
-  const queries=terms.map(term=>term.trim()).filter(Boolean).slice(0,2);
-  const search=new URLSearchParams({q:queries.join(','),date:time,hl:'fr'});
-  if(geo)search.set('geo',geo);
-  if(property)search.set('gprop',property);
-  const embed=new URL('https://trends.google.com/trends/embed/explore/TIMESERIES');
-  embed.search=new URLSearchParams({req:JSON.stringify({comparisonItem:queries.map(keyword=>({keyword,geo,time})),
-    category:0,property}),tz:'0',hl:'fr',eq:search.toString()});
-  return {embed:embed.href,explore:'https://trends.google.com/trends/explore?'+search};
-}
 
 export function paintFictionChart(panel,work,asOf,defaultWeeks) {
   panel.dataset.storyTitle=work.title;
@@ -102,12 +90,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     const links=trendsURLs([term,compare],asOf,weeks,{geo,property});
     explore.href=links.explore;
     if(!embedded)return;
-    const iframe=document.createElement('iframe');
-    iframe.title='Intérêt de recherche sur Google Trends pour '+work.title;
-    iframe.loading='lazy';
-    iframe.referrerPolicy='strict-origin-when-cross-origin';
-    iframe.src=links.embed;
-    frame.replaceChildren(iframe);
+    embedTrends(frame,links.embed,work.title);
   }
   function changeTrendsOptions() {
     ++activeRequest;
