@@ -3,6 +3,7 @@ import {adaptationWorkId,fictionCurves,fictionSubgenreCurves,scoreFiction} from 
 import {chartMarkup,observationTable} from './charts.js';
 import {dayLabel,esc,fmt,link,pct} from './ui.js';
 import {currentUser,radarRequest} from './account.js';
+import {trendsHistoryView} from './google-trends.js';
 
 export const windows=[4,6,8,12,24];
 const colors=['var(--c2)','var(--c3)','var(--c1)','var(--accent)'];
@@ -27,7 +28,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     <div class="gipsy-chart-controls">
       <label>Période<select data-chart-weeks>${windows.map(weeks=>`<option value="${weeks}" ${weeks===defaultWeeks?'selected':''}>${weeks} semaines</option>`).join('')}</select></label>
       <label>Valeurs<select data-chart-series></select></label>
-      <label data-daily-label hidden>Fréquence<select data-chart-cadence><option value="weekly">Par semaine · modèle</option><option value="daily">Par jour · Wikipédia</option></select></label>
+      <label data-daily-label hidden>Fréquence<select data-chart-cadence><option value="weekly">Par semaine · modèle</option><option value="daily">Par jour · consultations</option></select></label>
     </div>
     <div data-chart-graphic></div>
     <section class="gipsy-trends">
@@ -49,7 +50,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     </section>
     <section class="gipsy-proof"><div class="fiction-heading"><h3>Sources croisées</h3>
       ${currentUser?'<button type="button" class="text-button" data-refresh-signals>Actualiser les sources</button>':'<a class="text-button" href="#account">Se connecter pour croiser les sources</a>'}</div>
-      <p class="muted small">Les consultations Wikipédia, les vues par vidéo et les autres observations ont leurs propres unités. Le score indique sur quelle série il repose.</p>
+      <p class="muted small">Les consultations de pages et les vues par vidéo ont leurs propres unités. Le score indique sur quelle série il repose.</p>
       <p class="muted small" role="status" data-signal-status></p>
       <div class="fiction-providers" data-source-results></div>
     </section>`;
@@ -71,7 +72,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     control('[data-daily-label]').hidden=!work.series?.points.length;
     const daily=cadence.value==='daily'&&work.series?.points.length;
     source.disabled=Boolean(daily);
-    const chosen=daily?[{series:{...work.series,source:'wiki-attention',label:'Wikipédia · attention',unit:'Consultations par jour'}}]:
+    const chosen=daily?[{series:{...work.series,source:'wiki-attention',label:'Attention · consultations de pages',unit:'Consultations par jour'}}]:
       curves.filter(({series})=>source.value==='compare'||source.value===series.source);
     const observations=chosen.map(({series},index)=>({...series,color:colors[index%colors.length]}));
     const fits=chosen.map(item=>item.model).filter(Boolean);
@@ -89,7 +90,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
       return `<div class="fiction-model-score"><p><strong>${esc(series.label)} · ${fmt(score.value)} pt</strong></p>
         <p class="muted small">${esc(pct(analysis.rate))} par semaine · R² ${fmt(analysis.r2)} · ${fmt(analysis.volume)} sur ${analysis.points.length} semaines</p>${reasons}</div>`;
     }).join('');
-    graphic.innerHTML=(daily?'<p class="muted small">Relevés quotidiens Wikimedia. L’ajustement se lit dans la vue par semaine.</p>':`<div class="fiction-providers">${summaries}</div>`)
+    graphic.innerHTML=(daily?'<p class="muted small">Relevés quotidiens des consultations. L’ajustement se lit dans la vue par semaine.</p>':`<div class="fiction-providers">${summaries}</div>`)
       +chartMarkup(observations,fits,{asOf,days:weeks*7,normalized:!daily&&source.value==='compare',displayBaseline:true,showFit:true})
       +`<details class="gipsy-measures"><summary>Consulter les valeurs et la provenance</summary><div class="table-scroll">${observationTable(observations,weeks*7,asOf)}</div>
        <p>${observations.filter(series=>series.url).map(series=>link(series.url,series.label)).join(' · ')}</p></details>`;
@@ -127,35 +128,13 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     try {
       const result=await radarRequest('trends-history',{workId:adaptationWorkId(work),...options,refresh});
       if(!panel.isConnected||request!==activeRequest||user!==currentUser?.id)return;
-      if(result.status==='not-configured') {
-        trendsStatus.textContent='L’historique intégré attend l’activation de SearchAPI par un administrateur.';
-        return;
+      const view=trendsHistoryView(result);
+      trendsChart.innerHTML=view.chart||'';
+      trendsStatus.textContent=view.message;
+      if(result.data) {
+        loadedOptions=JSON.stringify(options);
+        load.textContent='Actualiser l’historique';
       }
-      if(result.status==='running'&&!result.data) {
-        trendsStatus.textContent='Un autre membre a lancé cette collecte. Réessayez dans quelques instants.';
-        return;
-      }
-      const series=(result.data?.series||[]).filter(item=>item.points.length).map((item,index)=>({
-        ...item,source:'trends-history-'+index,unit:'Indice Google Trends sur 100',
-        cadence:item.points.length>1&&item.points.slice(1).every(([day],i)=>timestamp(day)-timestamp(item.points[i][0])>=7*DAY)?'weekly':'daily',
-        color:colors[index%colors.length]
-      }));
-      loadedOptions=JSON.stringify(options);
-      load.textContent='Actualiser l’historique';
-      if(!series.some(item=>item.points.length>=2)) {
-        trendsChart.replaceChildren();
-        trendsStatus.textContent='Google Trends a renvoyé trop peu de valeurs pour tracer cette courbe sur la période choisie.';
-        return;
-      }
-      const {start,end,belowOne}=result.data;
-      const days=Math.round((timestamp(end)-timestamp(start))/DAY)+1;
-      const plot=chartMarkup(series,[],{asOf:end,days});
-      trendsChart.innerHTML=plot+`<details class="gipsy-measures"><summary>Consulter les valeurs Google Trends</summary>
-        <div class="table-scroll">${observationTable(series,days,end)}</div></details>`;
-      const quality=belowOne?' Les valeurs indiquées « < 1 » restent absentes de la courbe.':'';
-      const cached=result.status==='cached'||result.status==='stale'||result.status==='running';
-      const freshness=result.message?' '+result.message:'';
-      trendsStatus.textContent=`Google Trends via SearchAPI · ${dayLabel(start)} – ${dayLabel(end)}${cached?' · relevé conservé':''}.${quality}${freshness}`;
     } catch(error) {
       if(request===activeRequest&&panel.isConnected)trendsStatus.textContent=error.message;
     } finally {if(request===activeRequest)load.disabled=false;}
@@ -179,8 +158,8 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks) {
     const article=wiki?.article||work.article;
     const href=article?'https://en.wikipedia.org/wiki/'+encodeURIComponent(article):null;
     const wikiMessage=work.series?.points.length?` ${fmt(work.series.points.length)} relevés quotidiens, jusqu’au ${dayLabel(work.series.points.at(-1)[0])}.`:
-      wiki?.message|| (wiki?.status==='not-found'?'Aucune page de l’œuvre n’a pu être identifiée avec ses crédits.':article?'Historique indisponible.':'Historique à rechercher.');
-    results.innerHTML=`<div><h4>Wikipédia</h4><p>${esc(wikiMessage)}</p>${href?link(href,'Ouvrir la page source'):''}</div>`
+      (wiki?.status==='unavailable'?'Historique momentanément indisponible.':wiki?.status==='not-found'?'Aucune page de l’œuvre n’a pu être identifiée avec ses crédits.':article?'Historique indisponible.':'Historique à rechercher.');
+    results.innerHTML=`<div><h4>Consultations de pages</h4><p>${esc(wikiMessage)}</p>${href?link(href,'Ouvrir la page source'):''}</div>`
       +Object.entries(names).filter(([id])=>id!=='oriane'||payload?.oriane?.items?.length||payload?.oriane?.status==='not-found').map(([id,name])=>{
         const item=payload?.[id];
         const description=item?.status==='running'?'Collecte en cours.':
@@ -238,7 +217,7 @@ export function paintSubgenreChart(panel,works,asOf,defaultWeeks,basis,onPeriod)
       return;
     }
     const {series,model,covered,total}=current;
-    const source=series.basis==='wikipedia'?'Consultations hebdomadaires des pages Wikipédia des œuvres':series.label+' par semaine';
+    const source=series.basis==='wikipedia'?'Consultations hebdomadaires des pages des œuvres':series.label+' par semaine';
     const coverage=covered===1?'La courbe repose sur une seule œuvre.':'Les mêmes œuvres sont comptées chaque semaine.';
     plot.innerHTML=`<p><strong>${esc(pct(model.rate))} par semaine</strong> · R² ${fmt(model.r2)} · ${covered}/${total} œuvres couvertes</p>
       <p class="muted small">${esc(source)}. ${coverage}${model.r2<.5?' Ajustement fragile sur cette période.':''}</p>

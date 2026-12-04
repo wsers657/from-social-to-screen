@@ -54,7 +54,7 @@
             <label>Fenêtre du modèle<select id="gipsy-window"><option value="4" selected>4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option><option value="12">12 semaines</option><option value="24">24 semaines</option></select></label>
             <label>Sous-genre<select id="gipsy-subgenre"></select></label>
             <label>Signal<select id="gipsy-movement"><option value="">Tous les signaux</option><option value="up">En hausse</option><option value="down">En baisse</option><option value="stable">Stables ou irréguliers</option><option value="missing">Données insuffisantes</option></select></label>
-            <label>Mesure du signal<select id="gipsy-basis"><option value="any">Audience puis attention Wikipédia</option><option value="audience">Audience de lecture</option><option value="wikipedia">Attention Wikipédia</option></select></label>
+            <label>Mesure du signal<select id="gipsy-basis"><option value="any">Audience puis consultations de pages</option><option value="audience">Audience de lecture</option><option value="wikipedia">Consultations de pages</option></select></label>
             <label id="gipsy-tag-filter" hidden>Mon étiquette<select id="gipsy-tag"></select></label>
             <button type="button" id="gipsy-refresh" class="text-button" hidden>Vérifier les références en ligne</button>
             <label id="gipsy-history-label" hidden>Recherches enregistrées<select id="gipsy-history"></select></label>
@@ -65,7 +65,7 @@
         <div id="gipsy-results"></div>
       </section>
       <section id="view-radar" class="view" aria-labelledby="radar-heading" hidden>
-        <div class="page-heading"><div><h1 id="radar-heading">Ce qui monte cette semaine</h1><p class="page-description">Les sujets qui font parler d’eux et ceux à garder à l’œil.</p></div><div class="heading-actions"><button class="primary-button" id="add-subject" type="button">Ajouter un sujet</button><button class="icon-button" id="reload-data" type="button" aria-label="Recharger le radar"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 11-2l3 4M4 14l3 4a7 7 0 0 0 11-2"/></svg><span class="sr-only">Recharger le radar</span></button><button class="icon-button" id="refresh-wiki" type="button" aria-label="Actualiser Wikipédia"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 4 12 5-10 5 10 4-12M1.5 6h4m13 0h4"/></svg><span class="sr-only">Actualiser Wikipédia</span></button></div></div>
+        <div class="page-heading"><div><h1 id="radar-heading">Ce qui monte cette semaine</h1><p class="page-description">Les sujets qui font parler d’eux et ceux à garder à l’œil.</p></div><div class="heading-actions"><button class="primary-button" id="add-subject" type="button">Ajouter un sujet</button><button class="icon-button" id="reload-data" type="button" aria-label="Recharger le radar"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 8a7 7 0 0 1 11-2l3 4M4 14l3 4a7 7 0 0 0 11-2"/></svg><span class="sr-only">Recharger le radar</span></button><button class="icon-button" id="refresh-wiki" type="button" aria-label="Actualiser les consultations"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 4 12 5-10 5 10 4-12M1.5 6h4m13 0h4"/></svg><span class="sr-only">Actualiser les consultations</span></button></div></div>
         <p class="data-caption" id="data-caption" role="status">Le radar s’ouvre…</p>
         <div id="data-error" class="notice error" role="alert" hidden></div>
         <section id="lead-story" class="lead-story" aria-labelledby="lead-title" hidden>
@@ -88,7 +88,7 @@
         <div class="radar-toolbar">
           <label class="search-label"><span class="sr-only">Rechercher dans le radar</span><input id="radar-query" type="search" placeholder="Filtrer les sujets et mots-clés…" autocomplete="off"></label>
           <label class="filter-native">Catégorie<select id="radar-category"><option value="">Toutes</option></select></label>
-          <label class="filter-native">Source<select id="radar-source"><option value="">Toutes</option><option value="wikipedia">Wikipédia</option><option value="youtube">YouTube</option></select></label>
+          <label class="filter-native">Source<select id="radar-source"><option value="">Toutes</option><option value="wikipedia">Consultations de pages</option><option value="youtube">YouTube</option></select></label>
           <label class="filter-native">Niveau<select id="radar-level"><option value="">Tous les sujets</option><option value="alert">Alertes</option><option value="reinforced">Plusieurs sources en hausse</option><option value="missing">Historique insuffisant</option></select></label>
           <label class="filter-native">Fenêtre du modèle<select id="model-window"><option value="4">4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option></select></label>
           <details class="filter-control" data-filter-for="radar-category"><summary class="filter-chip">Catégorie<span class="filter-value"></span></summary><div class="filter-options" role="group" aria-label="Catégorie"></div></details>
@@ -104,7 +104,7 @@
         <section class="panel" id="tracked-panel" aria-labelledby="tracked-title"><div class="panel-heading"><div><h2 id="tracked-title">Les sujets suivis</h2><p id="radar-results-caption" class="muted">Chargement…</p></div></div><div class="table-scroll" id="radar-results" role="region" tabindex="0" aria-label="Tableau des sujets suivis" aria-busy="true"><p class="empty">Les sujets arrivent…</p></div></section>
         <section class="panel" id="discovery-panel" aria-labelledby="discovery-title" hidden><div class="panel-heading"><div><h2 id="discovery-title">Mots-clés repérés</h2><p class="muted">Des mots-clés qui reviennent dans les classements. À creuser.</p></div></div><div class="discovery-filters"><label>Liste<select id="discovery-known"><option value="unknown">Sujets inconnus</option><option value="known">Sujets déjà suivis</option></select></label><label>Statut<select id="discovery-status"><option value="">Tous</option><option value="candidat">Candidats</option><option value="à observer">À observer</option></select></label><label>Domaine indicatif<select id="discovery-domain"><option value="">Tous</option><option value="culture">Culture</option><option value="non classé">Non classé</option><option value="autre">Autre actualité</option></select></label><button class="secondary-button" type="button" id="refresh-discovery">Actualiser la découverte</button></div><p class="muted small" id="discovery-caption"></p><div class="table-scroll" id="discovery-results" role="region" tabindex="0" aria-label="Tableau des découvertes"></div></section>
         <section class="panel" id="cross-panel" aria-labelledby="cross-title" hidden>
-          <div class="panel-heading"><div><h2 id="cross-title">Recherche croisée</h2><p class="muted">Examinez un sujet dans Wikipédia, YouTube, Oriane, Twitch et Google Trends.</p></div></div>
+          <div class="panel-heading"><div><h2 id="cross-title">Recherche croisée</h2><p class="muted">Comparez les consultations, les vidéos et l’intérêt des recherches Google sur un sujet.</p></div></div>
           <p class="notice" id="cross-guest">Connectez-vous pour lancer et retrouver vos recherches. <a href="#account">Ouvrir Compte</a></p>
           <div id="cross-member" hidden>
             <form id="cross-form" method="post" class="youtube-search-form">
@@ -120,14 +120,21 @@
         </section>
         <section class="panel" id="trends-panel" aria-labelledby="trends-title" hidden>
           <div class="panel-heading">
-            <div><h2 id="trends-title">Recherches du moment en France</h2><p class="muted">Tendances issues du flux public de Google Trends, tous domaines.</p></div>
+            <div><h2 id="trends-title">Recherche Google Trends</h2><p class="muted">Consultez l’intérêt pour un sujet sur la durée et les recherches du moment en France.</p></div>
             <button type="button" class="secondary-button" id="refresh-trends">Actualiser le flux</button>
           </div>
-          <label>Sujet ou mot-clé<input type="search" id="trends-query" maxlength="100" placeholder="Ex. Arcane" autocomplete="off"></label>
+          <form id="trends-history-form" method="post" class="youtube-search-form">
+            <label>Sujet ou mot-clé<input type="search" id="trends-query" minlength="2" maxlength="100" placeholder="Ex. Arcane" required autocomplete="off"></label>
+            <label>Période<select id="trends-history-weeks"><option value="4">4 semaines</option><option value="8">8 semaines</option><option value="12">12 semaines</option><option value="24">24 semaines</option></select></label>
+            <button type="submit" class="secondary-button" id="trends-history-submit">Afficher l’historique</button>
+          </form>
+          <p class="muted small" id="trends-history-status" role="status"></p>
+          <div id="trends-history-result"></div>
           <div class="button-row trends-links">
             <a class="text-button" id="trends-explore" target="_blank" rel="noopener noreferrer" hidden>Explorer ce sujet sur Google Trends</a>
             <a class="text-button" href="https://trends.google.com/trending?geo=FR&amp;hl=fr" target="_blank" rel="noopener noreferrer">Voir les tendances sur Google</a>
           </div>
+          <h3>Recherches du moment en France</h3>
           <p class="muted small" id="trends-status" role="status"></p>
           <ul class="trends-list" id="trends-results" aria-label="Recherches en hausse selon Google Trends"></ul>
         </section>

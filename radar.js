@@ -1,6 +1,6 @@
 import {currentUser,radarRequest} from './account.js';
 import {$,esc,fmt,quality,pct,plural,trendLabel,sourceLabel,measureLabel,dayLabel,shortDayLabel,table,csv,download,notify,action} from './ui.js';
-import {buildRadar,date,clean,SOURCES,evaluateHistory} from './model.js';
+import {buildRadar,date,clean,SOURCES,evaluateHistory,displaySourceName as sourceName} from './model.js';
 import {discover} from './discovery.js';
 import {initializeDetails} from './details.js';
 import {initializeConnections} from './connections.js';
@@ -160,7 +160,7 @@ export function initializeRadar() {
     const query=clean($('radar-query').value),category=$('radar-category').value,source=$('radar-source').value,level=$('radar-level').value;
     return state.items.filter(s=>(!query||clean([s.name,s.category,...(s.aliases||[])].join(' ')).includes(query))&&(!category||s.category===category)&&(!source||s.models.some(m=>m.source===source))&&(!level||level==='alert'&&s.alert||level==='reinforced'&&s.confidence.sources.length>=2||level==='missing'&&!s.models.some(m=>m.valid)));
   }
-  const chips=sources=>`<div class="source-chips">${sources.map(source=>`<span class="source-chip ${esc(source)}">${esc(SOURCES[source])}</span>`).join('')}</div>`;
+  const chips=sources=>`<div class="source-chips">${sources.map(source=>`<span class="source-chip ${esc(source)}">${esc(sourceName(source))}</span>`).join('')}</div>`;
   const shortDate=day=>`<time class="short-date" datetime="${esc(day)}">${esc(shortDayLabel(day,state.asOf))}</time>`;
   function renderSubjects() {
     const subjects=filteredSubjects(),selectedSource=$('radar-source').value;
@@ -172,7 +172,7 @@ export function initializeRadar() {
       const model=eligible.sort((a,b)=>Number(b.alert)-Number(a.alert)||b.rate*b.r2-a.rate*a.r2)[0];
       const pending=subject.models.find(m=>!m.valid&&(!selectedSource||m.source===selectedSource));
       const saved=Boolean(state.workspace.state.saved[subject.id]);
-      return `<tr role="row"><td role="cell" class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button><span class="cell-meta">${esc(subject.category)}</span></td><td role="cell">${model?`<span class="source-chip ${esc(model.source)}">${esc(SOURCES[model.source])}</span><span class="cell-meta">au ${shortDate(model.date)}${model.stale?' · ancien':''}</span>`:`<span class="muted">${esc(measureLabel(pending))}</span>`}</td><td role="cell" class="numeric">${model?`<strong class="${model.rate>=0?'positive':'negative'}">${pct(model.rate)}</strong><span class="cell-meta">${esc(trendLabel(model))}</span>`:'Non calculable'}</td><td role="cell" class="numeric">${model?quality(model.r2):'—'}</td><td role="cell"><span class="source-summary">${esc(sourceLabel(subject.confidence))}</span>${subject.confidence.sources.length?`<span class="cell-meta">${subject.confidence.sources.map(s=>esc(SOURCES[s])).join(' + ')}</span>`:''}</td><td role="cell"><button class="save-button" type="button" data-save-subject="${esc(subject.id)}" aria-label="${saved?'Retirer de':'Ajouter à'} ma veille : ${esc(subject.name)}" aria-pressed="${saved}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button></td></tr>`;
+      return `<tr role="row"><td role="cell" class="subject-name"><button type="button" data-open-subject="${esc(subject.id)}">${esc(subject.name)}</button><span class="cell-meta">${esc(subject.category)}</span></td><td role="cell">${model?`<span class="source-chip ${esc(model.source)}">${esc(sourceName(model.source))}</span><span class="cell-meta">au ${shortDate(model.date)}${model.stale?' · ancien':''}</span>`:`<span class="muted">${esc(measureLabel(pending))}</span>`}</td><td role="cell" class="numeric">${model?`<strong class="${model.rate>=0?'positive':'negative'}">${pct(model.rate)}</strong><span class="cell-meta">${esc(trendLabel(model))}</span>`:'Non calculable'}</td><td role="cell" class="numeric">${model?quality(model.r2):'—'}</td><td role="cell"><span class="source-summary">${esc(sourceLabel(subject.confidence))}</span>${subject.confidence.sources.length?`<span class="cell-meta">${subject.confidence.sources.map(s=>esc(sourceName(s))).join(' + ')}</span>`:''}</td><td role="cell"><button class="save-button" type="button" data-save-subject="${esc(subject.id)}" aria-label="${saved?'Retirer de':'Ajouter à'} ma veille : ${esc(subject.name)}" aria-pressed="${saved}"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button></td></tr>`;
     }),'Sujets suivis et sources qui montent'):empty('Aucun sujet pour ces filtres.','Essayez un autre mot-clé ou une catégorie plus large.','<button class="secondary-button" type="button" data-reset-filters>Effacer les filtres</button>');
   }
   function renderDiscovery() {
@@ -209,7 +209,7 @@ export function initializeRadar() {
     const model=subject.models.filter(measure=>measure.alert).sort((a,b)=>b.rate*b.r2-a.rate*a.r2)[0];
     $('lead-title').textContent=subject.name;
     $('lead-growth').textContent=pct(model.rate);
-    $('lead-meta').textContent=`${subject.category} · ${SOURCES[model.source]} · au ${dayLabel(model.date)}`;
+    $('lead-meta').textContent=`${subject.category} · ${sourceName(model.source)} · au ${dayLabel(model.date)}`;
     $('open-lead').dataset.openSubject=subject.id;
     const values=model.window.map(([,value])=>value);
     const fitted=model.fitted.map(([,value])=>value);
@@ -302,9 +302,9 @@ export function initializeRadar() {
     const subjects=filteredSubjects();if(!subjects.length){notify('Aucun sujet à actualiser dans cette sélection.');return;}
     state.bulk=true;state.stop=false;wikiButtonLabel('Arrêter après ce sujet');let success=0,failed=0,lastError='';
     try {for(const [i,subject]of subjects.entries()){
-      if(state.stop||!currentUser)break;$('data-caption').textContent=`Actualisation Wikipédia ${i+1}/${subjects.length} : ${subject.name}…`;
+      if(state.stop||!currentUser)break;$('data-caption').textContent=`Actualisation des consultations ${i+1}/${subjects.length} : ${subject.name}…`;
       try{await refreshSubject(subject.id,'wikipedia');success++;}catch(error){failed++;lastError=error.message;if(error.status===429||error.status===401)break;}
-    }}finally{state.bulk=false;wikiButtonLabel('Actualiser Wikipédia');render();notify(`${plural(success,'sujet actualisé','sujets actualisés')}. ${failed?plural(failed,'échec','échecs')+'. '+lastError:state.stop?'Actualisation arrêtée.':''}`);}
+    }}finally{state.bulk=false;wikiButtonLabel('Actualiser les consultations');render();notify(`${plural(success,'sujet actualisé','sujets actualisés')}. ${failed?plural(failed,'échec','échecs')+'. '+lastError:state.stop?'Actualisation arrêtée.':''}`);}
   });
   $('refresh-discovery').addEventListener('click',event=>action(event.currentTarget,async()=>{
     await refreshDiscovery('wikipedia');if(state.connections.youtube?.present)await refreshDiscovery('youtube');
