@@ -66,6 +66,7 @@ function detailMarkup(work) {
       <p>${esc(editorial.reason)}</p>${editorial.audienceOpinion?`<p class="muted small">${esc(editorial.audienceOpinion)}</p>`:''}<p><strong>À vérifier</strong> · ${esc(editorial.next)}</p>
       <div class="button-row">${editorial.sources.map(item=>link(item.url,item.title)).join('')}</div></section>`:''}
     ${work.note?`<p class="muted">${esc(work.note)}</p>`:''}
+    <section class="fiction-proof" data-work-credits></section>
     <div class="gipsy-work-chart" data-work-chart></div>
     <section class="gipsy-opinion" data-opinion="${esc(adaptationWorkId(work))}"></section>
     <section class="gipsy-tags" data-work-tags></section>`;
@@ -90,6 +91,11 @@ const screenFormats={serie:'Série',film:'Film'};
 const verdicts={favorable:'Piste prometteuse',a_creuser:'À approfondir',faible:'Potentiel limité',insuffisant:'Données insuffisantes'};
 const youthAges=['6+','6-9','9-12','6-15','10-15','13-15'];
 
+const creditRoles={
+  auteur:'Auteur',creation:'Création',illustration:'Illustration',edition:'Édition',realisation:'Réalisation',
+  scenario:'Scénario',production:'Production',distribution:'Distribution','distribution-artistique':'Distribution artistique'
+};
+const checklistStates={etaye:'Étayé',a_verifier:'À vérifier',ecart:'Écart relevé'};
 const orientations={developpement:'Développement à examiner',distribution:'Distribution à examiner',veille:'À garder en veille',ecarter:'À écarter'};
 function opinionText(result) {
   const age=result.publicAge==='6+'?'Famille, dès 6 ans':result.publicAge?.includes('-')?result.publicAge.replace('-','–')+' ans':result.publicAge?result.publicAge+' ans':'À déterminer';
@@ -107,6 +113,8 @@ function opinionText(result) {
       ${genre?`<dt>Genre envisagé</dt><dd>${esc(genre)}</dd>`:''}
       ${result.publicAge?`<dt>Public conseillé</dt><dd>${esc(age)}${youthAges.includes(result.publicAge)?' · Piste jeunesse':''}</dd>`:''}</dl>`:''}
     ${result.genreReason?`<p><strong>Concordance des genres</strong><br>${result.genreSource?`Genre source : ${esc(result.genreSource)}. `:''}${esc(result.genreReason)}</p>`:''}
+    ${result.checklist?.length?`<h4>Critères éditoriaux et de diffusion</h4><ul>${result.checklist.map(item=>
+      `<li><strong>${esc(item.label)}</strong> · ${esc(checklistStates[item.state])}${item.detail?`<p>${esc(item.detail)}</p>`:''}</li>`).join('')}</ul>`:''}
     ${comparisons?`<h4>Précédents vérifiés</h4><ul>${comparisons}</ul>`:result.evaluated&&result.comparisons?`<p class="muted small">Aucun précédent suffisamment proche dans le référentiel.</p>`:''}
     ${result.rating?`<p class="muted small">${link(result.rating.url,'Âge indiqué sur l’œuvre originale')} · ${fmt(result.rating.minimum)} ans et plus</p>`:''}
     ${result.reason?`<p>${esc(result.reason)}</p>`:''}<p class="muted small"><strong>À vérifier</strong> · ${esc(result.caveat)}</p>
@@ -147,7 +155,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
   const tag=$('gipsy-tag'),tagFilter=$('gipsy-tag-filter'),catalogueFilters=$('gipsy-catalogue-filters'),toggle=$('gipsy-filter-toggle');
   const dialog=$('fiction-dialog'),detail=$('fiction-detail-content');
   const filters={genre:'',subgenre:'',platform:''};
-  let latest=null,publicCatalog,generation=0,opinions=new Map(),tags={},visibleWorks=new Map(),showAll=false,page=1,opener=null;
+  let latest=null,publicCatalog,generation=0,opinions=new Map(),credits=new Map(),tags={},visibleWorks=new Map(),showAll=false,page=1,opener=null;
 
   function render(focus=false) {
     if(!latest)return;
@@ -240,7 +248,9 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     paintFictionChart(detail.querySelector('[data-work-chart]'),work,latest.asOf,Number(modelWindow.value));
     paintTags(detail.querySelector('[data-work-tags]'),button.dataset.work);
     paintOpinions();
+    paintWorkCredits();
     dialog.showModal();
+    if(currentUser)loadWorkCredits(button.dataset.work);
   });
 
   dialog.addEventListener('close',()=>{
@@ -326,6 +336,45 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     } finally {button.disabled=false;}
   });
 
+  function paintWorkCredits() {
+    const panel=detail.querySelector('[data-work-credits]');
+    if(!panel)return;
+    const state=credits.get(detail.dataset.work),result=state?.result;
+    const rows=result?.data?.credits||[],sources=result?.data?.sources||[];
+    const status=state?.busy?'Recherche des crédits avec Perplexity…':state?.error||
+      (result?.status==='running'?'Une recherche est déjà en cours.':
+      result?.status==='not-configured'?'L’administrateur doit connecter Perplexity pour rechercher les crédits.':
+      result?.status==='stale'?'Dernier relevé disponible. La nouvelle recherche est indisponible.':
+      result&&!rows.length?'Aucun crédit explicite dans les résultats consultés.':'');
+    const groups=[['original','Œuvre originale'],['adaptation','Adaptation audiovisuelle']];
+    const creditsList=groups.map(([stage,label])=>{
+      const items=rows.filter(row=>row.stage===stage);
+      return items.length?`<h4>${label}</h4><ul>${items.map(row=>
+        `<li><strong>${esc(creditRoles[row.role])}</strong> · ${esc(row.name)} · ${link(row.url,'Pièce source')}</li>`).join('')}</ul>`:'';
+    }).join('');
+    panel.innerHTML=`<h3>Crédits</h3>${creditsList}
+      ${!rows.length&&sources.length?`<p>Sources à examiner · ${sources.map(source=>link(source.url,source.title)).join(' · ')}</p>`:''}
+      ${result?.collected_at?`<p class="muted small">Recherche Perplexity du ${dayLabel(result.collected_at)}</p>`:''}
+      <p class="muted small" role="status" ${status?'':'hidden'}>${esc(status)}</p>
+      ${!currentUser?'<p class="muted small"><a href="#account">Connectez-vous</a> pour consulter les crédits recherchés.</p>':
+        !state?.busy&&(state?.error||['running','not-configured','stale'].includes(result?.status))?
+          '<button class="text-button" type="button" data-load-work-credits>Réessayer</button>':''}`;
+  }
+  async function loadWorkCredits(id) {
+    const active=credits;
+    if(!currentUser||active.get(id)?.busy)return;
+    active.set(id,{...active.get(id),busy:true});
+    paintWorkCredits();
+    paintOpinions();
+    try {
+      active.set(id,{result:await radarRequest('gipsy-credits',{workId:id})});
+    } catch(error) {active.set(id,{result:active.get(id)?.result,error:error.message});}
+    if(active===credits&&detail.dataset.work===id) {paintWorkCredits();paintOpinions();}
+  }
+  detail.addEventListener('click',event=>{
+    if(event.target.closest('[data-load-work-credits]'))loadWorkCredits(detail.dataset.work);
+  });
+
   const opinionWeeks=()=>Number(detail.querySelector('[data-chart-weeks]')?.value||modelWindow.value);
   const opinionKey=(id,weeks)=>JSON.stringify([id,weeks]);
 
@@ -337,7 +386,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     panel.innerHTML=`<h3>Potentiel d’adaptation</h3>
       ${currentUser?`<div aria-live="polite">${state?.result?opinionText(state.result):''}
         ${state?.error?`<p class="muted small">${esc(state.error)}</p>`:''}</div>
-        <button class="text-button" type="button" data-request-opinion ${state?.busy?'disabled':''}>
+        <button class="text-button" type="button" data-request-opinion ${state?.busy||credits.get(panel.dataset.opinion)?.busy?'disabled':''}>
           ${state?.busy?'DeepSeek analyse…':`Analyser avec DeepSeek · ${weeks} semaines`}</button>
         ${state?.busy?'<p class="muted small" role="status">Analyse de l’œuvre en cours.</p>':''}`:
         '<p class="muted small"><a href="#account">Connectez-vous</a> pour lancer l’analyse de cette œuvre.</p>'}`;
@@ -439,6 +488,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     if(dialog.open)dialog.close();
     latest=null;
     opinions=new Map();
+    credits=new Map();
     tags={};
     output.replaceChildren();
     historyLabel.hidden=true;

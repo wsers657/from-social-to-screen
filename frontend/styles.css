@@ -283,6 +283,11 @@ dialog::backdrop { background:#10141a80; }
 .method-evaluation button { margin:16px 0; }
 .toast { position:fixed; bottom:22px; left:50%; transform:translateX(-50%); z-index:60; max-width:calc(100vw - 32px); background:var(--text); color:var(--background); padding:13px 18px; border-radius:var(--radius-card); box-shadow:0 6px 25px #0002; font-size:15px; }
 .team-panel { margin-top:18px; }
+#editorial-policy-criteria { margin: 1rem 0; }
+#editorial-policy-criteria dd { margin: .2rem 0 .75rem; color: var(--muted); }
+#editorial-policy-form { display: grid; gap: .75rem; justify-items: start; }
+#editorial-policy-form label { width: 100%; }
+#editorial-priorities { width: 100%; }
 .team-members { list-style:none; padding:0; }
 .team-members li { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 18px; padding:10px 0; overflow-wrap:anywhere; }
 .team-members li div { min-width:0; }

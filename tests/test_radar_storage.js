@@ -23,6 +23,7 @@ try {
  await db.exec(fs.readFileSync('database/'+team,'utf8'));
  const enrollment=fs.readdirSync('database').find(n=>n.endsWith('_radar_existing_team_member.sql'));
  await db.exec(fs.readFileSync('database/'+enrollment,'utf8'));
+ await db.exec(fs.readFileSync('database/20261204143000_editorial_policy_and_work_credits.sql','utf8'));
  const c='33333333-3333-4333-8333-333333333333';
  const d='44444444-4444-4444-8444-444444444444';
  await db.query('insert into auth.users(id) values($1)',[c]);
@@ -47,6 +48,19 @@ try {
  const roster=(await db.query('select public.fsts_radar_team_add($1,$2) as members',[a,'d@example.test'])).rows[0].members;
  assert.deepEqual(roster.find(m=>m.id===d),{id:d,name:'Membre D',email:'d@example.test',is_admin:false,password_pending:false});
  await assert.rejects(db.exec(`update fsts_private.radar_admin set user_id='${b}'`),/permission denied/);
+ const savedPolicy=(await db.query('select public.fsts_radar_editorial_policy($1,$2,0) as data',[a,'Animation familiale'])).rows[0].data;
+ assert.deepEqual(savedPolicy,{priorities:'Animation familiale',revision:1});
+ await assert.rejects(db.query('select public.fsts_radar_editorial_policy($1,$2,0)',[a,'Conflit']),/editorial policy changed/);
+ const sqlCredits=(action,key,lease=null,payload=null)=>db.query(
+   'select public.fsts_radar_work_credits($1,$2,$3,$4,$5) as data',[a,action,key,lease,payload]
+ ).then(result=>result.rows[0].data);
+ const testWork='c'.repeat(64),job=await sqlCredits('claim',testWork);
+ assert.equal(job.status,'collect');
+ assert.equal((await sqlCredits('claim',testWork)).status,'running');
+ const creditRow={credits:[{role:'auteur',name:'Crédit de contrôle'}],sources:[]};
+ assert.equal((await sqlCredits('save',testWork,job.lease,creditRow)).status,'collected');
+ assert.deepEqual((await sqlCredits('read',testWork)).data,creditRow);
+ assert.equal((await sqlCredits('claim',testWork)).status,'cached');
  await db.exec('reset role');
 
  await db.exec(`set role authenticated;set request.jwt.claim.sub='${a}'`);
@@ -61,6 +75,8 @@ try {
  await db.exec(`select public.fsts_radar_patch('tracked','uFixture','{"id":"uFixture"}'::jsonb,null);select public.fsts_radar_patch('saved','uFixture','{"note":"temporary"}'::jsonb,null);select public.fsts_radar_patch('tags','uFixture','[]'::jsonb,null);select public.fsts_radar_patch('series','uFixture:wikipedia','{"subject":"uFixture"}'::jsonb,null);`);
  const removed=(await db.query(`select public.fsts_radar_patch('tracked','uFixture',null,null) as data`)).rows[0].data;
  assert.equal(removed.state.saved.uFixture,undefined);assert.equal(removed.state.series['uFixture:wikipedia'],undefined);assert.equal(removed.state.saved.s01.note,'private A');
+ await assert.rejects(db.query('select public.fsts_radar_editorial_policy($1)',[a]),/permission denied/);
+ await assert.rejects(db.query('select public.fsts_radar_work_credits($1,$2,$3)',[a,'claim',testWork]),/permission denied/);
  assert.equal((await db.query('select state from public.fsts_radar_workspace')).rows.length,1);
  await db.exec(`set request.jwt.claim.sub='${b}'`);
  assert.equal((await db.query('select * from public.fsts_radar_workspace')).rows.length,0);
@@ -94,6 +110,9 @@ const nativeFetch=globalThis.fetch;
 const {adaptationWorkId}=await import('../backend/edge/gipsy-model.js');
 const {adaptationEvidence,evaluateAdaptation,findAdaptationWork}=await import('../backend/edge/adaptation.js');
 const {precedentsFor}=await import('../backend/edge/adaptation-precedents.js');
+const {creditsFromResults}=await import('../backend/edge/work-credits.js');
+const storedCredits=new Map();
+let policy={priorities:'',revision:0};
 const memberDiscovery={};
 let forceInvalidPrecedent=false;
 let memberRevision=0,adaptationConflict=true;
@@ -116,6 +135,41 @@ globalThis.fetch=async(url,options)=>{
    if(body.p_actor!==owner)return Response.json({code:'PT403'},{status:403});
    if(body.p_member===b)delegated=body.p_is_admin;
    return Response.json([{id:b,is_admin:delegated}]);
+ }
+ if(url.endsWith('/fsts_radar_editorial_policy')) {
+   assert.equal(options.headers.apikey,'server-sentinel');
+   assert.equal(body.p_scope,owner);
+   if(body.p_priorities!==undefined) {
+     if(body.p_revision!==policy.revision)return Response.json({code:'PT409'},{status:409});
+     policy={priorities:body.p_priorities,revision:policy.revision+1};
+   }
+   return Response.json(policy);
+ }
+ if(url.endsWith('/fsts_radar_work_credits')) {
+   assert.equal(options.headers.apikey,'server-sentinel');
+   assert.equal(body.p_scope,owner);
+   const item=storedCredits.get(body.p_key);
+   if(body.p_action==='claim') {
+     if(item)return Response.json({status:'cached',...item});
+     return Response.json({status:'collect',lease:'77777777-7777-4777-8777-777777777777'});
+   }
+   if(body.p_action==='read')return Response.json(item||{data:null,collected_at:null});
+   if(body.p_action==='save') {
+     const next={data:body.p_payload,collected_at:'2026-12-04T10:00:00Z'};
+     storedCredits.set(body.p_key,next);
+     return Response.json({status:'collected',...next});
+   }
+   if(body.p_action==='release')return Response.json(null);
+ }
+ if(url==='https://api.perplexity.ai/search') {
+   assert.equal(options.headers.Authorization,'Bearer perplexity-private-sentinel-value');
+   assert.match(body.query,/My Perfect Senior/);
+   assert.equal(body.max_results,10);
+   return Response.json({results:[
+     {title:"My Perfect Senior's Secret | WEBTOON",url:'https://www.webtoons.com/en/romance/my-perfect-seniors-secret/list?title_no=11068',
+       snippet:'Written by DUZY. | Illustration: DUZY. | Edited in 2026.'},
+     {title:"My Perfect Senior's Secret",url:'https://example.test/other-work',snippet:'Director: Inventé.'}
+   ]});
  }
  if(url.endsWith('/fsts_radar_reserve')){assert.equal(body.p_owner,owner);return Response.json(true);}
  if(url.endsWith('/fsts_radar_patch')){
@@ -143,10 +197,12 @@ globalThis.fetch=async(url,options)=>{
      assert.ok(evidence.compteurs_publics.date);
      assert.ok(evidence.precedents.some(row=>row.id==='true-beauty'&&row.pointsCommuns.includes('secret')));
      assert.ok(evidence.precedents.every(row=>row.genres.includes('Romance')));
+     assert.match(body.messages[0].content,/droits, la classification/);
    }
    return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
      verdict:'favorable',orientation:'developpement',genre:'Romance',sous_genre:'Romance de campus',technique:'live_action',format:'serie',
      concordance_genre:'Les relations et le secret au campus portent le récit.',
+     criteres:[{id:'droits',etat:'etaye',motif:'Le crédit auteur est documenté.'},{id:'public',etat:'etaye',motif:'La fiche éditeur indique un âge minimum.'}],
      comparaisons:[
        {id:forceInvalidPrecedent?'invente':'true-beauty',point_commun:'Le secret change la dynamique du groupe.',limite:'Le cadre est universitaire plutôt que lycéen.'},
        {id:'solo-leveling',point_commun:'Hors genre.',limite:'Fantasy.',url:'https://example.test/false'}
@@ -199,11 +255,17 @@ try {
  assert.equal((await request('configure',{provider:'youtube',remove:true},memberToken)).status,403);
  assert.equal((await request('test',{provider:'youtube'},memberToken)).status,403);
  assert.equal((await request('team-members',undefined,memberToken)).status,403);
+ assert.equal((await request('editorial-policy',undefined,memberToken)).status,403);
+ assert.equal((await request('editorial-policy',{priorities:'Intrus',revision:0},memberToken)).status,403);
+ assert.equal((await request('editorial-policy',{priorities:'Animation familiale',revision:0})).status,200);
+ assert.equal((await request('editorial-policy',{priorities:'Conflit',revision:0})).status,409);
  assert.equal((await request('team-members',{email:' Member@Example.test '})).status,200);
  assert.equal((await request('team-members',{email:'member@example.test'},memberToken)).status,403);
  assert.equal((await request('team-members',{memberId:b,isAdmin:true})).status,200);
  const adminLinks=await (await request('connections',undefined,memberToken)).json();
  assert.equal(adminLinks.can_manage,true);
+ assert.equal((await request('editorial-policy',undefined,memberToken)).status,200);
+ assert.equal((await request('editorial-policy',{priorities:'Animation familiale',revision:1},memberToken)).status,200);
  assert.equal(adminLinks.can_delegate,false);
  assert.equal((await request('configure',{provider:'youtube',key:plaintext},memberToken)).status,200);
  assert.equal((await request('team-members',{memberId:b,isAdmin:false},memberToken)).status,403);
@@ -217,6 +279,15 @@ try {
  assert.equal((await request('configure',{provider:'youtube',remove:true})).status,200);
  const workId=adaptationWorkId({title:"My Perfect Senior's Secret",source:'https://www.webtoons.com/en/romance/my-perfect-seniors-secret/list?title_no=11068'});
  assert.equal(findAdaptationWork(workId,{}).author,'DUZY');
+ assert.equal((await request('gipsy-credits',{workId},null)).status,401);
+ assert.equal((await request('gipsy-credits',{workId:'invalid'},memberToken)).status,404);
+ assert.equal((await (await request('gipsy-credits',{workId},memberToken)).json()).status,'not-configured');
+ assert.equal((await request('configure',{provider:'perplexity',key:'perplexity-private-sentinel-value'})).status,200);
+ const gathered=await (await request('gipsy-credits',{workId},memberToken)).json();
+ assert.equal(gathered.status,'collected');
+ assert.deepEqual(gathered.data.credits.map(row=>[row.role,row.name]),[['auteur','DUZY'],['illustration','DUZY']]);
+ assert.equal((await (await request('gipsy-credits',{workId})).json()).status,'cached');
+ assert.equal(calls.filter(call=>call.url.includes('api.perplexity.ai')).length,1);
  assert.equal((await request('gipsy-adaptation',{workId},null)).status,401);
  assert.equal((await request('gipsy-adaptation',{workId:'invalid'},memberToken)).status,404);
  assert.equal((await request('gipsy-adaptation',{workId,weeks:5},memberToken)).status,400);
@@ -235,6 +306,15 @@ try {
  assert.match(opinion.dataReading,/instantanés/);
  assert.match(opinion.mediawanFit,/fiction/);
  assert.equal(opinion.orientation,'developpement');
+ assert.equal(opinion.checklist.length,5);
+ const payload=JSON.parse(deepseekCalls()[0].body.messages[1].content);
+ assert.equal(payload.priorites_mediawan,'Animation familiale');
+ assert.ok(payload.credits_sourcés.some(item=>item.nom==='DUZY'&&item.credit==='auteur'));
+ assert.equal(opinion.checklist.find(item=>item.id==='droits').state,'a_verifier');
+ assert.equal(opinion.checklist.find(item=>item.id==='public').state,'etaye');
+ const input=JSON.parse(deepseekCalls()[0].body.messages[1].content);
+ assert.equal(input.priorites_mediawan,'Animation familiale');
+ assert.ok(input.credits_sourcés.some(row=>row.nom==='DUZY'));
  assert.match(opinion.genreReason,/campus/);
  assert.deepEqual(opinion.comparisons.map(row=>row.id),['true-beauty']);
  assert.equal(opinion.comparisons[0].adaptations.length,2);
@@ -254,6 +334,11 @@ try {
  const catalog=require('../data/public/gipsy.json');
  const trueBeauty=catalog.find(work=>work.title==='True Beauty');
  assert.equal(trueBeauty.adaptation.status,'confirmed');
+ const screenCredits=creditsFromResults(trueBeauty,[
+   {title:'True Beauty',url:trueBeauty.adaptation.url,snippet:'Director: Réalisatrice Exemple. | Cast: Actrice Exemple.'},
+   {title:'True Beauty',url:'https://www.netflix.com/title/homonyme',snippet:'Director: Autre personne.'}
+ ]);
+ assert.deepEqual(screenCredits.credits.map(row=>[row.role,row.stage]),[['realisation','adaptation'],['distribution-artistique','adaptation']]);
  assert.ok(precedentsFor(trueBeauty).every(row=>row.id!=='true-beauty'));
  const thriller=precedentsFor({title:'Nouvelle piste',genre:'Thriller',synopsis:'Une enquête dans un immeuble isolé.'});
  assert.ok(thriller.some(row=>row.id==='concrete-utopia'));
@@ -300,6 +385,7 @@ try {
  assert.equal((await request('gipsy-tags',{workId:'forged',type:'Genre',label:'Genre'},memberToken)).status,404);
  assert.equal((await request('gipsy-tags',{workId,type:'Genre',label:'Comédie de campus',remove:true},memberToken)).status,200);
  assert.equal((await (await request('gipsy-tags',undefined,memberToken)).json())[workId],undefined);
+ assert.equal((await request('configure',{provider:'perplexity',remove:true})).status,200);
  assert.equal(credentials.size,0);
  console.log('Radar API : identité, RLS utilisateur, CORS et chiffrement des clés vérifiés.');
 }finally{globalThis.fetch=nativeFetch;}

@@ -151,7 +151,15 @@ restent dans leurs unités respectives.
 - **Administration** : depuis l’icône du compte en haut à droite, le propriétaire
   accède à **Mon compte → Membres et permissions**. Il peut rattacher un compte déjà
   inscrit par e-mail, puis accorder ou retirer ses droits. Les administrateurs
-  accèdent aux connexions communes et au filtre DeepSeek.
+  accèdent aux connexions communes et au filtre DeepSeek. Dans **Compte →
+  Critères éditoriaux et de diffusion**, ils consultent la grille et enregistrent
+  des priorités partagées. DeepSeek applique cette grille à l’analyse manuelle
+  par œuvre et au filtre de pertinence des recherches croisées.
+- **Crédits des œuvres** — L’ouverture d’une fiche en étant connecté recherche
+  avec Perplexity les crédits explicites de l’original et, lorsqu’elle est
+  documentée, ceux de son adaptation. Les noms et les liens de preuve sont
+  conservés dans le cache partagé. Les nouveaux relevés nécessitent une clé
+  Perplexity saisie par un administrateur dans **Connexions**.
 - **Wikipédia** : API publique vérifiée en ligne ; collecte à la demande d’un sujet ou
   du classement. Historique initial commun, nouvelles observations privées.
 - **YouTube** fonctionne avec la clé partagée. Réponse réelle confirmée le 03/12 à
@@ -214,6 +222,8 @@ backend/
   edge/radar.js              API authentifiée, persistance, clés et quotas
   edge/collectors.js         vrais appels Wikimedia / YouTube / Oriane
   edge/editorial.js          règles Mediawan et appel JSON partagé DeepSeek
+  edge/editorial-criteria.js  grille de diffusion partagée entre Compte et DeepSeek
+  edge/work-credits.js       recherche et extraction des crédits explicites
   edge/adaptation.js         preuves et avis sur le format, le genre et le public
   edge/adaptation-precedents.js  précédents audiovisuels sourcés et présélection par genre
   edge/gipsy.js              recherche Perplexity, contrôle et historiques par genre
@@ -2192,3 +2202,39 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   Edge confirme le lancement manuel et l’affichage du genre et des liens.
   Les appels DeepSeek des tests sont simulés. Le frontend et la fonction Radar
   doivent être publiés pour rendre la mise à jour disponible sur le site.
+
+### 04/12/2026 — Grille éditoriale administrateur et crédits par œuvre
+
+- **Fichiers** — `frontend/index.html`, `frontend/connections.js`,
+  `frontend/gipsy.js`, `frontend/styles.css`, `backend/edge/editorial-criteria.js`,
+  `backend/edge/editorial.js`, `backend/edge/adaptation.js`,
+  `backend/edge/radar.js`, `backend/edge/gipsy.js`,
+  `backend/edge/work-credits.js`, tests et migration
+  `20261204143000_editorial_policy_and_work_credits.sql`.
+- **Grille** — Le panneau Compte est réservé au propriétaire et aux
+  administrateurs délégués. Les critères couvrent les crédits et les droits,
+  le public et la classification, le récit et le format, la compatibilité avec
+  les activités de Mediawan et la qualité des preuves. Les administrateurs
+  peuvent enregistrer des priorités complémentaires, partagées par l’équipe.
+  Les avis nouveaux reflètent ces priorités et les crédits collectés. La grille
+  conserve une vérification des droits avant toute exploitation.
+- **Crédits** — À l’ouverture d’une fiche connectée, l’API Search de Perplexity
+  recherche des crédits publics. La fiche distingue les rôles de l’original et
+  ceux d’une adaptation confirmée ou annoncée. Elle présente un lien par
+  résultat retenu et indique les résultats insuffisants. Seuls les crédits
+  explicites dans les extraits, rattachés à l’œuvre sur une source admissible,
+  sont proposés. Une fiche ou un extrait peu détaillé peut laisser des rôles
+  inconnus. Le cache partagé réutilise le relevé pendant 30 jours, ou 7 jours
+  si aucun crédit n’a été extrait. Les appels Perplexity restent soumis au
+  quota existant. L’avis DeepSeek se déclenche au clic.
+- **Mise en ligne** — Appliquer la migration avant de déployer Radar et les
+  fichiers publics correspondants. Contrôle du 4 décembre sur le projet
+  Supabase existant : aucun identifiant Perplexity enregistré. Les crédits
+  réels via ce projet attendent sa configuration dans Connexions.
+- **Vérifications locales** — Tests JavaScript et 56 tests Python réussis.
+  PostgreSQL en mémoire vérifie les accès serveur, la protection des
+  paramètres, les conflits de révision et le cache de crédits. Le test Radar
+  confirme l’envoi à DeepSeek des priorités et des crédits trouvés et vérifie
+  le rejet des homonymes. Dans Edge, le panneau est modifiable en session admin
+  et masqué en session membre. L’ouverture de fiche lance Perplexity et le bouton
+  lance DeepSeek, avec des réponses de test.

@@ -40,7 +40,8 @@ const assert=require('node:assert/strict');
       deepSeekCalls++;
       assert.equal(body.model,'deepseek-flash');
       assert.equal(body.thinking.type,'disabled');
-      const {contenus}=JSON.parse(body.messages[1].content);
+      const {contenus,priorites_mediawan}=JSON.parse(body.messages[1].content);
+      assert.equal(priorites_mediawan,'Fiction adulte');
       assert.ok(contenus.length>0&&contenus.every(piece=>!piece.url&&!piece.views));
       const retenus=JSON.parse(body.messages[1].content).sujet==='Patte Blanche'?[]:[{
         id:invalidVerdict?999:1,activite:'production',motif:'Le documentaire suit un groupe de joueurs.'
@@ -91,6 +92,7 @@ const assert=require('node:assert/strict');
       if(path.endsWith('/fsts_radar_admin_id'))return json(owner);
       if(path.endsWith('/fsts_radar_team_status'))return json({});
       if(path.endsWith('/fsts_radar_reserve'))return json(true);
+      if(path.endsWith('/fsts_radar_editorial_policy'))return json({priorities:'Fiction adulte',revision:1});
       if(path.endsWith('/fsts_radar_credentials')) {
         if(body.p_provider==='searchapi'&&!trendsConfigured||body.p_provider==='apify'&&!apifyConfigured)return json(null);
         return json({encrypted:body.p_provider==='twitch'?twitchEncrypted:encrypted});

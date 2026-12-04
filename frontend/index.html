@@ -270,6 +270,18 @@
           <p id="team-status" role="status" class="muted" hidden></p>
           <div id="team-members"></div>
         </details>
+        <details class="panel team-panel" id="editorial-policy" hidden>
+          <summary>Critères éditoriaux et de diffusion</summary>
+          <p>Cette grille guide les analyses DeepSeek de l’équipe. L’autorisation de diffusion dépend de la validation des droits et du programme.</p>
+          <dl id="editorial-policy-criteria"></dl>
+          <form id="editorial-policy-form" method="post">
+            <label>Priorités éditoriales de l’équipe
+              <textarea id="editorial-priorities" rows="3" maxlength="600" placeholder="Public, genres ou formats à privilégier"></textarea>
+            </label>
+            <button type="submit" class="secondary-button" disabled>Enregistrer les priorités</button>
+          </form>
+          <p id="editorial-policy-status" class="muted" role="status"></p>
+        </details>
       </section>
       <footer class="credits" aria-labelledby="credits-title">
         <h2 id="credits-title">À propos</h2>

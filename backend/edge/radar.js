@@ -6,6 +6,8 @@ import {editorialEvidence,editorialFingerprint,editorialMatches,evaluateEditoria
 import {collectStoryHistories,collectWorkHistory,gipsySearch,testPerplexity} from './gipsy.js';
 import catalogue from '../../data/public/gipsy.json' with {type:'json'};
 import {adaptationEvidence,adaptationFingerprint,canEvaluateAdaptation,evaluateAdaptation,findAdaptationWork} from './adaptation.js';
+import {editorialCriteria} from './editorial-criteria.js';
+import {collectWorkCredits,workCreditsKey} from './work-credits.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
 const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity','searchapi','apify'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
@@ -101,6 +103,19 @@ async function requireAdmin(owner,scope) {
 }
 function teamMembers(owner,body={}) {
   return db('/rest/v1/rpc/fsts_radar_team_members',{body:{p_actor:owner.id,...body}});
+}
+async function editorialPolicy(scope,change={}) {
+  if(!scope)return {priorities:'',revision:0};
+  return db('/rest/v1/rpc/fsts_radar_editorial_policy',{body:{p_scope:scope.id,...change}});
+}
+async function manageEditorialPolicy(owner,body) {
+  const scope=await providerScope();
+  await requireAdmin(owner,scope);
+  if(!scope)throw new RadarError('Le compte propriétaire du radar doit être configuré.',409);
+  if(body&&(typeof body.priorities!=='string'||body.priorities.length>600||
+    !Number.isInteger(body.revision)||body.revision<0||body.revision>=2147483647))throw new RadarError('Priorités ou révision invalides.');
+  const policy=await editorialPolicy(scope,body?{p_priorities:body.priorities.trim(),p_revision:body.revision}:{});
+  return {...policy,criteria:editorialCriteria};
 }
 async function connections(owner,scope) {
   const result=await permissions(owner,scope);
@@ -270,7 +285,8 @@ async function updateEditorial(owner,storageKey,update) {
 async function runEditorial(owner,scope,storageKey,query,youtube,oriane) {
   const evidence=editorialEvidence(youtube,oriane);
   if(!evidence.length)return {status:'empty',matches:[]};
-  const fingerprint=await editorialFingerprint(query,evidence);
+  const {priorities}=await editorialPolicy(scope);
+  const fingerprint=await editorialFingerprint(query,{evidence,priorities,criteria:editorialCriteria});
   const lease=crypto.randomUUID();
   const claimed=await updateEditorial(owner,storageKey,previous=>{
     if(previous?.fingerprint===fingerprint)return {result:{status:'cached',matches:editorialMatches(previous.retained,evidence)}};
@@ -281,7 +297,7 @@ async function runEditorial(owner,scope,storageKey,query,youtube,oriane) {
   try {
     const key=await readKey(scope,'deepseek');
     await reserve(scope,'deepseek');
-    const retained=await evaluateEditorial(key,query,evidence);
+    const retained=await evaluateEditorial(key,query,evidence,priorities);
     const verdict={fingerprint,retained,evaluated_at:new Date().toISOString()};
     const saved=await updateEditorial(owner,storageKey,previous=>previous?.pending?.lease===lease?{write:verdict,result:true}:{});
     if(!saved)throw new RadarError('La recherche a changé dans un autre onglet. Relancez l’évaluation.',409);
@@ -540,6 +556,38 @@ async function saveAdaptation(owner,workId,fingerprint,opinion) {
   return false;
 }
 
+async function creditsCache(scope,work) {
+  const key=await workCreditsKey(work);
+  return (action,body={})=>db('/rest/v1/rpc/fsts_radar_work_credits',{body:{p_scope:scope.id,p_action:action,p_key:key,...body}});
+}
+
+async function runWorkCredits(current,body) {
+  if(typeof body.workId!=='string'||body.workId.length>500)throw new RadarError('Œuvre invalide.');
+  const work=findAdaptationWork(body.workId,current.state.discovery);
+  if(!work)throw new RadarError('Œuvre introuvable dans le radar.',404);
+  const scope=await providerScope();
+  if(!scope)return {status:'not-configured'};
+  const cached=await creditsCache(scope,work);
+  const claim=await cached('claim');
+  if(claim.status!=='collect')return claim;
+  const lease={p_lease:claim.lease};
+  try {
+    const credentialRow=await credential(scope,'perplexity');
+    if(!credentialRow?.encrypted) {
+      await cached('release',lease);
+      return {...claim,lease:undefined,status:claim.data?'stale':'not-configured'};
+    }
+    const key=await readKey(scope,'perplexity',credentialRow);
+    await reserve(scope,'perplexity');
+    const data=await collectWorkCredits(key,work);
+    return await cached('save',{...lease,p_payload:data});
+  } catch(error) {
+    await cached('release',lease).catch(()=>{});
+    if(claim.data)return {status:'stale',data:claim.data,collected_at:claim.collected_at};
+    throw error;
+  }
+}
+
 async function runAdaptation(owner,current,body) {
   if(typeof body.workId!=='string'||body.workId.length>500)throw new RadarError('Œuvre invalide.');
   const work=findAdaptationWork(body.workId,current.state.discovery);
@@ -549,8 +597,15 @@ async function runAdaptation(owner,current,body) {
   const signals=workLookups.get(owner.id+':'+body.workId)?.value;
   const article=work.article||signals?.wikipedia?.article;
   const path=new URLSearchParams({select:'points,url',article:'eq.'+article});
-  const daily=article?(await db('/rest/v1/fsts_gipsy_daily?'+path).catch(()=>[]))[0]:null;
-  const evidence=adaptationEvidence(work,date(Date.now()),weeks,{signals,daily:daily?{...daily,source:'wikipedia'}:null});
+  const scope=await providerScope();
+  const [daily,policy,credits]=await Promise.all([
+    article?db('/rest/v1/fsts_gipsy_daily?'+path).catch(()=>[]):[],
+    editorialPolicy(scope),
+    scope?(await creditsCache(scope,work))('read'):null
+  ]);
+  const evidence=adaptationEvidence(work,date(Date.now()),weeks,{
+    signals,daily:daily[0]?{...daily[0],source:'wikipedia'}:null,policy,credits:credits?.data
+  });
   const fingerprint=await adaptationFingerprint(evidence);
   const cacheId=JSON.stringify([body.workId,weeks]);
   const previous=current.state.discovery[adaptationCache]?.entries?.[cacheId];
@@ -559,7 +614,6 @@ async function runAdaptation(owner,current,body) {
   if(!adaptationPending.has(pendingKey))adaptationPending.set(pendingKey,(async()=>{
     let key=null;
     if(canEvaluateAdaptation(evidence)) {
-      const scope=await providerScope();
       key=await readKey(scope,'deepseek');
       await reserve(scope,'deepseek');
     }
@@ -627,6 +681,7 @@ export async function handle(request) {
     }
     owner=await identity(request);
     if(request.method==='GET'&&action==='workspace')return respond(await workspace(owner));
+    if(request.method==='GET'&&action==='editorial-policy')return respond(await manageEditorialPolicy(owner));
     if(request.method==='GET'&&action==='connections')return respond(await connections(owner,await providerScope()));
     if(request.method==='GET'&&action==='team-members')return respond(await teamMembers(owner));
     if(request.method==='GET'&&action==='youtube-searches')return respond(await savedSearch(owner,'history'));
@@ -635,7 +690,7 @@ export async function handle(request) {
     if(request.method==='GET'&&action==='gipsy-history')return respond(Object.values((await workspace(owner)).state.discovery)
       .filter(record=>record.source==='gipsy').map(({query,collected_at})=>({query,collected_at}))
       .sort((a,b)=>b.collected_at.localeCompare(a.collected_at)));
-    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy','gipsy-signals','trends-history','gipsy-adaptation','gipsy-tags'].includes(action))return respond({error:'Route introuvable.'},404);
+    if(request.method!=='POST'||!['patch','configure','test','refresh','oriane','youtube-search','cross-search','team-members','gipsy','gipsy-signals','trends-history','gipsy-adaptation','gipsy-credits','gipsy-tags','editorial-policy'].includes(action))return respond({error:'Route introuvable.'},404);
     if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new RadarError('Corps JSON requis.');
     if(Number(request.headers.get('Content-Length'))>1200000)throw new RadarError('Requête trop volumineuse.',413);
     const raw=await request.text();
@@ -668,11 +723,13 @@ export async function handle(request) {
       await log(owner,source,'ok','Accès vérifié par une réponse réelle.');
       return respond(await connections(owner,scope));
     }
+    if(action==='editorial-policy')return respond(await manageEditorialPolicy(owner,body));
     if(action==='gipsy-tags')return respond(await updateFictionTags(owner,body));
     const current=await workspace(owner);
     if(action==='gipsy')return respond(await runGipsy(owner,current,body));
     if(action==='trends-history')return respond(await trendsHistory(current,body));
     if(action==='gipsy-signals')return respond(await workSignals(owner,current,body));
+    if(action==='gipsy-credits')return respond(await runWorkCredits(current,body));
     if(action==='gipsy-adaptation')return respond(await runAdaptation(owner,current,body));
     if(action==='youtube-search')return respond(await runYouTubeSearch(owner,current.state,body));
     if(action==='cross-search') {

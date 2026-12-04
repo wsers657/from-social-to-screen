@@ -1,3 +1,4 @@
+import {editorialCriteriaInstruction} from './editorial-criteria.js';
 import {ProviderError} from './collectors.js';
 
 const endpoint='https://api.deepseek.com';
@@ -67,9 +68,9 @@ export async function deepSeekJSON(key,prompt,input,maxTokens=1100) {
   try {return JSON.parse(choice.message.content);}catch {throw new ProviderError('Réponse DeepSeek inexploitable.',502);}
 }
 
-export async function evaluateEditorial(key,query,evidence) {
+export async function evaluateEditorial(key,query,evidence,priorities='') {
   const pieces=evidence.map(({id,title,excerpt,source})=>({id,title,excerpt,source}));
-  const {retenus:retained}=await deepSeekJSON(key,instructions,{sujet:query,contenus:pieces});
+  const {retenus:retained}=await deepSeekJSON(key,instructions+'\n'+editorialCriteriaInstruction,{sujet:query,contenus:pieces,priorites_mediawan:priorities});
   const invalid=()=>new ProviderError('DeepSeek n’a pas rendu de verdict exploitable.',502);
   if(!Array.isArray(retained)||retained.length>evidence.length)throw invalid();
   const ids=new Set();

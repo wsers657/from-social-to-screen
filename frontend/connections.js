@@ -37,10 +37,53 @@ export function initializeConnections(context) {
     const button=event.target.closest('button[data-member]');
     if(button)updateTeam({memberId:button.dataset.member,isAdmin:button.dataset.admin==='true'});
   });
+  const policyPanel=$('editorial-policy'),policyForm=$('editorial-policy-form');
+  const policyCriteria=$('editorial-policy-criteria'),policyStatus=$('editorial-policy-status');
+  const priorities=$('editorial-priorities'),savePolicy=policyForm.querySelector('button');
+  let policy=null,policyBusy=false,policySequence=0;
+  function resetPolicy() {
+    policySequence++;
+    policy=null;
+    policyBusy=false;
+    policyPanel.open=false;
+    policyCriteria.replaceChildren();
+    priorities.value='';
+    policyStatus.textContent='';
+    savePolicy.disabled=true;
+  }
+  async function loadPolicy(save=false) {
+    if(!canManage||policyBusy||save&&!policy)return;
+    const sequence=++policySequence,owner=currentUser.id;
+    policyBusy=true;
+    savePolicy.disabled=true;
+    priorities.readOnly=true;
+    policyStatus.textContent=save?'Enregistrement des priorités…':'Chargement de la grille…';
+    try {
+      const result=await radarRequest('editorial-policy',save?{priorities:priorities.value,revision:policy.revision}:undefined);
+      if(sequence!==policySequence||currentUser?.id!==owner||!canManage)return;
+      policy=result;
+      policyCriteria.innerHTML=policy.criteria.map(({label,description})=>`<dt><strong>${esc(label)}</strong></dt><dd>${esc(description)}</dd>`).join('');
+      priorities.value=policy.priorities;
+      policyStatus.textContent=save?'Priorités enregistrées pour l’équipe.':'';
+    } catch(error) {
+      if(sequence===policySequence&&currentUser?.id===owner)policyStatus.textContent=error.status===409
+        ?'La grille a été modifiée. Fermez puis rouvrez le panneau pour charger les nouvelles priorités.':error.message;
+    } finally {
+      if(sequence===policySequence) {
+        policyBusy=false;
+        priorities.readOnly=false;
+        savePolicy.disabled=!policy;
+      }
+    }
+  }
+  policyPanel.addEventListener('toggle',()=>{if(policyPanel.open)loadPolicy();});
+  policyForm.addEventListener('submit',event=>{event.preventDefault();loadPolicy(true);});
   function render() {
     const allowed=Boolean(currentUser&&context.state.connections.can_manage===true);
     canDelegate=Boolean(currentUser&&context.state.connections.can_delegate===true);
     teamPanel.hidden=!canDelegate;
+    policyPanel.hidden=!allowed;
+    if(!allowed&&canManage)resetPolicy();
     $('temporary-password').hidden=!currentUser||context.state.connections.password_pending!==true;
     if(!canDelegate) {teamPanel.open=false;teamList.replaceChildren();teamStatus.hidden=true;}
     $('cross-editorial-label').hidden=!allowed;
@@ -113,5 +156,5 @@ export function initializeConnections(context) {
       context.applyWorkspace(await radarRequest('patch',{section:'discovery',key:button.dataset.deleteCollection,value:null,revision:context.state.workspace.revision}));
     },'Copie retirée de votre espace personnel.');
   });
-  return {render,reset:()=>{for(const provider of ['youtube','oriane','deepseek','perplexity','searchapi','apify'])$(provider+'-key').value='';$('temporary-password').reset();teamForm.reset();resetTwitch();}};
+  return {render,reset:()=>{for(const provider of ['youtube','oriane','deepseek','perplexity','searchapi','apify'])$(provider+'-key').value='';$('temporary-password').reset();teamForm.reset();resetTwitch();resetPolicy();}};
 }

@@ -4,6 +4,7 @@ import archive from '../../data/public/gipsy-history.json' with {type:'json'};
 import {DAY,pointsOf,timestamp} from './model.js';
 import {adaptationWorkId,fictionCurves,mergeFictionEvidence,scoreFiction} from './gipsy-model.js';
 import {deepSeekJSON,editorialFingerprint} from './editorial.js';
+import {editorialChecklist,editorialCriteriaInstruction} from './editorial-criteria.js';
 import {precedentsFor} from './adaptation-precedents.js';
 import {ProviderError} from './collectors.js';
 
@@ -26,16 +27,18 @@ Compare le genre de la source au genre et au sous-genre proposés. Dans concorda
 Pour évaluer l'adaptabilité, utilise seulement les précédents documentés dans precedents. Le genre commun sert à présélectionner les précédents. Vérifie ensuite le point commun dans le récit et ce qui limite la transposition : conflit récurrent, arcs, coût visuel probable, violence, âge, cadre culturel. Une apparence ou un genre commun ne suffit pas. Renvoie au plus deux comparaisons, uniquement avec les identifiants fournis. Pour chacune, donne un point précis transférable et une différence concrète. Sans parallèle solide, renvoie []. Deux formats adaptés d'une même œuvre illustrent des choix possibles, pas une règle de genre. Aucun de ces précédents n'établit un taux de réussite ou un intérêt du groupe.
 Propose un âge éditorial adapté au ton, à la peur, à la violence, à la sexualité et à la complexité. Prends au sérieux une piste jeunesse réellement justifiée et ne force pas l'âge à la baisse. Si un âge minimum éditeur est fourni, ne propose pas de public qui inclut des âges inférieurs. N'invente ni âge officiel, ni adaptation existante, ni accords, prix, budget, droits disponibles, intentions ou chaînes. Une adaptation déjà confirmée est un contexte, pas un droit à réadapter. Si les éléments sont insuffisants pour un champ, utilise null et indique ce qu'il faut vérifier.
 Dans lecture_donnees, interprète les observations fournies en deux ou trois phrases : période effectivement couverte, direction et qualité du signal, et raison précise d'un score faible ou négatif s'il existe. Si la série est trop courte ou absente, dis exactement ce que l'on peut lire et ce qu'il faudrait suivre. Les consultations de pages mesurent de l'attention, les compteurs d'une plateforme et les vues par vidéo sont des instantanés. N'additionne ni ne compare directement ces unités. Un score est signé et décrit une évolution observée. Il ne prédit pas l'audience et ne mesure pas l'adaptabilité de l'œuvre. Ne cite aucun chiffre absent.
+${editorialCriteriaInstruction}
+Dans criteres, rends un état par identifiant de la grille. Documente l’état des droits séparément des crédits. Cite les crédits collectés seulement s’ils figurent dans les pièces fournies.
 Dans pertinence_mediawan, donne une décision argumentée à partir des précédents, du récit et d'une activité documentée du groupe. Valeurs d'orientation : developpement, distribution, veille, ecarter. Développement signifie demander une lecture éditoriale si le récit et au moins un précédent la justifient. Une adaptation existante ou des droits optionnés excluent cette orientation. Distribution concerne une adaptation identifiée pour laquelle un examen des droits et des territoires aurait un sens. Sans précédent solide, une œuvre sans adaptation documentée reste en veille ou est écartée. Si le synopsis manque, propose seulement une vérification concrète, le verdict insuffisant et l'orientation veille. N'assimile pas la popularité au potentiel de production.
-Réponds uniquement en JSON avec la forme {"verdict":"a_creuser","orientation":"veille","genre":"Fantasy","sous_genre":"Quête initiatique","concordance_genre":"Lien entre le genre source et le genre proposé.","comparaisons":[{"id":"identifiant fourni","point_commun":"Ce que le précédent permet d'examiner.","limite":"En quoi les œuvres diffèrent."}],"technique":"animation","format":"serie","alternative":null,"public":"6-15","lecture_donnees":"Interprétation des mesures.","pertinence_mediawan":"Piste au regard d'une activité Mediawan.","motif":"Pourquoi ce format convient au récit.","vigilance":"Une chose concrète à vérifier."}
-Valeurs de verdict : ${verdicts.join(', ')}. Genre : ${genres.join(', ')}. Technique et alternative : ${techniques.join(', ')}, ou null. Format : ${formats.join(', ')}, ou null. Public : ${publics.join(', ')}, ou null. 6+ signifie familial dès 6 ans, 6-15 une cible de 6 à 15 ans. Le motif et la vigilance restent courts. En cas d'insuffisance générale, donne le verdict insuffisant, avec les champs de recommandation à null.`;
+Réponds uniquement en JSON avec la forme {"verdict":"a_creuser","orientation":"veille","genre":"Fantasy","sous_genre":"Quête initiatique","concordance_genre":"Lien entre le genre source et le genre proposé.","criteres":[{"id":"droits","etat":"a_verifier","motif":"Élément précis à vérifier."}],"comparaisons":[{"id":"identifiant fourni","point_commun":"Ce que le précédent permet d'examiner.","limite":"En quoi les œuvres diffèrent."}],"technique":"animation","format":"serie","alternative":null,"public":"6-15","lecture_donnees":"Interprétation des mesures.","pertinence_mediawan":"Piste au regard d'une activité Mediawan.","motif":"Pourquoi ce format convient au récit.","vigilance":"Une chose concrète à vérifier."}
+États des critères : etaye, a_verifier, ecart. Valeurs de verdict : ${verdicts.join(', ')}. Genre : ${genres.join(', ')}. Technique et alternative : ${techniques.join(', ')}, ou null. Format : ${formats.join(', ')}, ou null. Public : ${publics.join(', ')}, ou null. 6+ signifie familial dès 6 ans, 6-15 une cible de 6 à 15 ans. Le motif et la vigilance restent courts. En cas d'insuffisance générale, donne le verdict insuffisant, avec les champs de recommandation à null.`;
 
 export function findAdaptationWork(id,discovery) {
   const personal=Object.values(discovery).filter(item=>item?.source==='gipsy'&&Array.isArray(item.works)).flatMap(item=>item.works);
   return mergeFictionEvidence([...personal,...catalog],audience).find(work=>adaptationWorkId(work)===id);
 }
 
-export function adaptationEvidence(work,asOf,weeks,{daily,signals}={}) {
+export function adaptationEvidence(work,asOf,weeks,{daily,signals,policy,credits}={}) {
   const historical=archive.series[work.article];
   const collected=signals?.wikipedia?.series;
   const attention=[historical,work.series,daily,collected].filter(series=>series?.source==='wikipedia');
@@ -68,6 +71,9 @@ export function adaptationEvidence(work,asOf,weeks,{daily,signals}={}) {
     adaptation_documentee:['confirmed','announced','optioned'].includes(work.adaptation?.status)
       ?{statut:work.adaptation.status,format:work.adaptation.type,preuve:work.adaptation.url}:null,
     precedents:precedentsFor(work),
+    priorites_mediawan:policy?.priorities||'',
+    credits_sourcés:(credits?.credits||[]).map(({name,role,stage,url,proof})=>
+      ({nom:name,credit:role,objet:stage,source:url,extrait:proof})),
     semaines:weeks,series:measures,
     compteurs_publics:counters?{date:counters.date,vues:readable(counters.views),abonnements:readable(counters.subscribers)}:null,
     releve_youtube:videos.length?{date:video.date,videos:videos.map(item=>({titre:clip(item.title,120),vues:item.value}))}:null
@@ -116,7 +122,7 @@ export async function evaluateAdaptation(key,evidence) {
   if(verdict!=='insuffisant'&&!genreReason)throw invalid();
   const comparisons=verdict==='insuffisant'?[]:readComparisons(result.comparaisons,evidence.precedents);
   const base={evaluated:true,verdict,orientation:result.orientation,weeks,reason,caveat,dataReading,mediawanFit,rating,
-    genreSource:evidence.genre_source,genreReason,comparisons,reference:references.fiction};
+    genreSource:evidence.genre_source,genreReason,comparisons,checklist:editorialChecklist(result.criteres),reference:references.fiction};
   if(verdict==='insuffisant')return {...base,orientation:'veille',genreReason:null,reason:null,
     mediawanFit:evidence.synopsis?mediawanFit:'Lire d’abord l’œuvre ou un synopsis sourcé avant de décider d’une piste pour Mediawan.'};
   if(documented&&result.orientation==='developpement')return {...base,verdict:'a_creuser',orientation:'veille',reason:null,
