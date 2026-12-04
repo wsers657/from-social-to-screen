@@ -128,7 +128,7 @@ export function initializeRadar() {
       href:'#radar/'+encodeURIComponent(category)
     }));
     items.splice(items[0]?.name==='Jeux vidéo'?1:0,0,{
-      name:'Récits en ligne',
+      name:'Original Fiction',
       description:fictionTotal===null?'Sous-genres, courbes et œuvres étudiées':
         plural(fictionTotal,'œuvre recensée','œuvres recensées'),
       href:'#fictions'

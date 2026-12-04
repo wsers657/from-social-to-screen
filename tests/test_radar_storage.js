@@ -379,7 +379,10 @@ try {
  assert.equal(deepseekCalls().length,1);
  assert.equal((await (await request('gipsy-adaptation',{workId},memberToken)).json()).date,opinion.date);
  assert.equal(deepseekCalls().length,1);
- const unknown=adaptationWorkId({title:'Alchemised',source:'https://www.penguinrandomhouse.com/the-read-down/dark-fantasy-books/'});
+ const workWithoutHistory={title:'Récit de contrôle sans historique',author:'Auteur de contrôle',
+   genre:'Fantasy',subgenre:'Aventure',source:'https://example.test/fiction/no-history'};
+ memberDiscovery['gipsy:fixture']={source:'gipsy',works:[workWithoutHistory]};
+ const unknown=adaptationWorkId(workWithoutHistory);
  assert.equal((await (await request('gipsy-adaptation',{workId:unknown},memberToken)).json()).evaluated,false);
  assert.equal(deepseekCalls().length,1);
  const sixWeekOpinion=await (await request('gipsy-adaptation',{workId,weeks:6},memberToken)).json();

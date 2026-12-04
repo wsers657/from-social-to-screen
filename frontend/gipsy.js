@@ -37,10 +37,10 @@ function renderCard(work) {
   return `<button class="fiction-card" type="button" data-work="${esc(adaptationWorkId(work))}">
     <span class="fiction-card-heading"><strong>${esc(work.title)}</strong>${missing?'<span class="fiction-missing" title="Série temporelle insuffisante"><span class="sr-only">Série temporelle insuffisante</span></span>':''}<span aria-hidden="true">↗</span></span>
     <span class="muted small">${esc(work.author)} · ${esc(platformLabel(fictionPlatform(work)))}</span>
-    <span class="fiction-card-figures">${label?`<span><strong>${esc(label)}</strong> vues</span>`:'<span class="muted small">—</span>'}
-      ${delta?`<span class="${down?'fiction-down':'fiction-up'}">${esc(delta)}</span>`:rank?`<span class="muted small">n° ${fmt(rank)}</span>`:''}</span>
+    ${label||delta||rank?`<span class="fiction-card-figures">${label?`<span><strong>${esc(label)}</strong> vues</span>`:''}
+      ${delta?`<span class="${down?'fiction-down':'fiction-up'}">${esc(delta)}</span>`:rank?`<span class="muted small">n° ${fmt(rank)}</span>`:''}</span>`:''}
     <span class="fiction-chips"><span class="fiction-label">${esc(work.genre)}</span><span class="fiction-label">${esc(work.subgenre)}</span></span>
-    ${signal?.score?`<span class="muted small">Score exponentiel ${fmt(signal.score.value)} pt · ${signalLabels[signal.basis]}</span>`:''}
+    ${signal?.score?`<span class="muted small">Score exponentiel ${fmt(signal.score.value)} pt · ${signalLabels[signal.basis]}</span>`:'<span class="muted small">Score indisponible sur cette période</span>'}
     ${adaptationLabels[work.adaptation?.status]?`<span class="muted small">${esc(adaptationLabels[work.adaptation.status])}</span>`:''}
   </button>`;
 }
@@ -76,7 +76,9 @@ function detailMarkup(work) {
 }
 
 function renderCoverage(base) {
-  const series=Object.values(base.history?.series||{}),works=base.works;
+  const works=base.works.filter(work=>!work.origin);
+  const series=[...new Map(works.filter(work=>work.article&&work.series?.points.length)
+    .map(work=>[work.article,work.series])).values()];
   const counters=works.filter(work=>work.counters),from=platform=>counters.filter(work=>fictionPlatform(work)===platform).length;
   return `<dl class="fiction-metrics"><div><dt>Œuvres</dt><dd>${fmt(works.length)}</dd></div>
       <div><dt>Historiques d’attention</dt><dd>${fmt(series.length)}</dd></div>
@@ -161,12 +163,21 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
   const tag=$('gipsy-tag'),tagFilter=$('gipsy-tag-filter'),catalogueFilters=$('gipsy-catalogue-filters'),toggle=$('gipsy-filter-toggle');
   const dialog=$('fiction-dialog'),detail=$('fiction-detail-content');
   const filters={genre:'',subgenre:'',platform:''};
-  let latest=null,publicCatalog,generation=0,opinions=new Map(),credits=new Map(),workTrends={},tags={},visibleWorks=new Map(),showAll=false,page=1;
+  let latest=null,publicCatalog,generation=0,opinions=new Map(),credits=new Map(),workTrends={},tags={},visibleWorks=new Map(),scored,showAll=false,page=1;
 
   function render(focus=false) {
     if(!latest)return;
-    const works=canonicalFictionLabels(latest.works).map(work=>({...work,trends:workTrends[adaptationWorkId(work)]}));
-    const weeks=Number(modelWindow.value),genres=counts(works,work=>work.genre);
+    const weeks=Number(modelWindow.value),metric=basis.value;
+    if(scored?.catalogue!==latest.works||scored.trends!==workTrends||scored.weeks!==weeks||scored.metric!==metric) {
+      const works=canonicalFictionLabels(latest.works).map(work=>{
+        const entry={...work,trends:workTrends[adaptationWorkId(work)]};
+        return {...entry,signal:signalFor(entry,latest.asOf,weeks,metric)};
+      });
+      scored={catalogue:latest.works,trends:workTrends,weeks,metric,works};
+    }
+    const works=scored.works.filter(work=>mode.value==='fanfiction'||!work.origin);
+    const genres=counts(works,work=>work.genre);
+    const scoredCount=works.filter(work=>work.signal.score).length;
     options(subgenre,works.filter(work=>!filters.genre||filters.genre===work.genre).map(work=>work.subgenre),'Tous les sous-genres');
     subgenre.value=filters.subgenre;
     if(!subgenre.value)filters.subgenre='';
@@ -180,9 +191,9 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
       const board=fictionScoreBoard(works,latest.asOf,weeks,basis.value).filter(({genre})=>!filters.genre||filters.genre===genre);
       output.innerHTML=`<section aria-labelledby="fiction-genres-title"><div class="fiction-heading">
         <h2 id="fiction-genres-title" tabindex="-1">Explorer par genre et sous-genre</h2>
-        <button type="button" class="text-button" data-show-all>Toutes les œuvres</button></div>
+        <button type="button" class="text-button" data-show-all>Voir tous les scores</button></div>
         <div class="fiction-chips" role="group" aria-label="Filtrer par genre">${chips(genres,filters.genre,'genre','Tous les genres')}</div>
-        <p class="muted small">Score sur ${weeks} semaines : variation hebdomadaire ajustée × R² × 100, calculée sur la somme des mêmes œuvres chaque semaine. Classement du plus haut au plus bas.</p>
+        <p class="muted small">${fmt(scoredCount)} / ${fmt(works.length)} œuvres avec un score sur ${weeks} semaines. Les scores de genre et de sous-genre regroupent les mêmes œuvres sur la période.</p>
         <div id="gipsy-genres">${board.map(({genre,score,subgenres})=>
           `<section class="fiction-subgenre-genre"><h3>${esc(genre)}${score?` <span class="muted small">· ${fmt(score.value)} pt</span>`:''}</h3><div class="fiction-subgenre-grid">${subgenres.map(({subgenre:name,total,score})=>
             `<a class="fiction-card type-card fiction-subgenre-card" href="#fictions/${encodeURIComponent(genre)}/${encodeURIComponent(name)}" data-subgenre-card>
@@ -196,18 +207,18 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     const selected=works.filter(work=>matchesQuery(work,latest.query)&&(!filters.genre||work.genre===filters.genre)
       &&(!subgenre.value||work.subgenre===subgenre.value)&&(!filters.platform||fictionPlatform(work)===filters.platform)
       &&(!tag.value||(tags[adaptationWorkId(work)]||[]).some(item=>item.label===tag.value)));
-    const withSignals=selected.map(work=>({...work,signal:signalFor(work,latest.asOf,weeks,basis.value)}));
-    const scope=mode.value==='catalogue'?null:gipsyRanking({...latest,works:withSignals},weeks,mode.value);
-    const entries=mode.value==='catalogue'?withSignals:mode.value==='trending'?
-      [...new Map([...withSignals.filter(work=>!isReference(work)&&work.signal.direction==='up'),...scope.watchlist]
+    const scope=mode.value==='catalogue'?null:gipsyRanking({...latest,works:selected},weeks,mode.value);
+    const entries=mode.value==='catalogue'?selected:mode.value==='trending'?
+      [...new Map([...selected.filter(work=>!isReference(work)&&work.signal.direction==='up'),...scope.watchlist]
         .map(work=>[adaptationWorkId(work),work])).values()]:scope.library;
     const filtered=sortWorks(entries.filter(work=>!movement.value||work.signal.direction===movement.value),sort.value,latest.query);
+    const measured=filtered.filter(work=>work.signal.score).length;
     const pages=Math.max(1,Math.ceil(filtered.length/pageSize));
     page=Math.max(1,Math.min(page,pages));
     const cards=filtered.slice((page-1)*pageSize,page*pageSize);
     const group=filters.subgenre?works.filter(work=>work.subgenre===filters.subgenre&&(!filters.genre||work.genre===filters.genre)):[];
     output.innerHTML=`<section aria-labelledby="fiction-results-title"><div class="fiction-heading">
-      <div><h2 id="fiction-results-title" tabindex="-1">${esc(filters.subgenre||filters.genre||'Les œuvres')}</h2><p class="muted small">${filters.subgenre&&filters.genre?esc(filters.genre)+' · ':''}${pluralWorks(filtered.length)}${sort.value==='relevance'?' · Correspondance, sources et score':''}</p></div>
+      <div><h2 id="fiction-results-title" tabindex="-1">${esc(filters.subgenre||filters.genre||'Les œuvres')}</h2><p class="muted small">${filters.subgenre&&filters.genre?esc(filters.genre)+' · ':''}${pluralWorks(filtered.length)} · ${fmt(measured)} avec score sur ${weeks} semaines${sort.value==='relevance'?' · Tri par pertinence':''}</p></div>
       <button type="button" class="text-button" data-reset-genres>Retour aux sous-genres</button></div>
       ${group.length?'<section class="panel fiction-subgenre-analysis" id="fiction-subgenre-analysis"></section><div class="fiction-heading"><h3>Œuvres du sous-genre</h3></div>':''}
       ${cards.length?`<div class="fiction-grid">${cards.map(renderCard).join('')}</div>`:'<p class="empty">Aucune œuvre ne correspond à ces filtres.</p>'}
@@ -243,7 +254,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     const button=event.target.closest('button');
     if(!button||!latest)return;
     if(button.dataset.filter){applyFilter(button);return;}
-    if(button.hasAttribute('data-show-all')){showAll=true;page=1;render(true);return;}
+    if(button.hasAttribute('data-show-all')){showAll=true;sort.value='rising';page=1;render(true);return;}
     if(button.hasAttribute('data-reset-genres')){reset();return;}
     if(button.dataset.page){page=Number(button.dataset.page);render(true);return;}
     const work=visibleWorks.get(button.dataset.work);
@@ -254,7 +265,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
     paintFictionChart(detail.querySelector('[data-work-chart]'),work,latest.asOf,Number(modelWindow.value),data=>{
       const id=adaptationWorkId(work),previous=workTrends[id];
       if(previous&&(previous.end>data.end||previous.end===data.end&&previous.start<data.start))return;
-      workTrends[id]=data;
+      workTrends={...workTrends,[id]:data};
     });
     paintTags(detail.querySelector('[data-work-tags]'),button.dataset.work);
     paintOpinions();
@@ -468,7 +479,7 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
       if(version!==generation)return;
       latest={...base,query:term};
       $('gipsy-coverage').innerHTML=renderCoverage(base);
-      onCatalog(base.works.length);
+      onCatalog(base.works.filter(work=>!work.origin).length);
       const lastDay=Object.values(base.history.series).map(series=>series.points.at(-1)?.[0]).filter(Boolean).sort().at(-1);
       status.textContent=[lastDay?`Relevés d’attention jusqu’au ${dayLabel(lastDay)}`:'',base.evidence?.date?`compteurs des plateformes relevés le ${dayLabel(base.evidence.date)}`:''].filter(Boolean).join(' · ');
       render();
@@ -481,6 +492,8 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
       if(!Array.isArray(result.works))throw Error('Actualisation momentanément indisponible.');
       latest={...base,query:term,works:mergeFictionEvidence([...base.catalog,...result.works],base.evidence).map(work=>({...work,series:base.history?.series?.[work.article]||work.series||null}))};
       status.textContent=`Références ${result.cached?'conservées':'vérifiées'} le ${dayLabel(result.collected_at)}.`;
+      $('gipsy-coverage').innerHTML=renderCoverage(latest);
+      onCatalog(latest.works.filter(work=>!work.origin).length);
       render();
       loadHistory();
     } catch (error) {

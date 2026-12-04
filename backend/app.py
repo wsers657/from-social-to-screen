@@ -43,6 +43,7 @@ ASSETS = {
     '/fiction-charts.js': ('frontend/fiction-charts.js', "text/javascript; charset=utf-8"),
     '/gipsy.js': ('frontend/gipsy.js', "text/javascript; charset=utf-8"),
     '/gipsy-model.js': ('backend/edge/gipsy-model.js', "text/javascript; charset=utf-8"),
+    '/gipsy-scores.js': ('backend/edge/gipsy-scores.js', "text/javascript; charset=utf-8"),
     '/charts.js': ('frontend/charts.js', 'text/javascript; charset=utf-8'),
     '/details.js': ('frontend/details.js', 'text/javascript; charset=utf-8'),
     '/connections.js': ('frontend/connections.js', 'text/javascript; charset=utf-8'),

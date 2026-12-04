@@ -119,16 +119,20 @@ restent dans leurs unités respectives.
   figure à part, avec l’historique SearchAPI lorsque la clé est activée.
 - **Tendances** (`#tendances`) : accueil commun par types. Jeux vidéo,
   Animation jeunesse, Animé, Émission, Série et Talent ouvrent les catégories
-  existantes du Radar. **Récits en ligne** (`#fictions`) est le périmètre d’étude
-  approfondi. Ses 62 sous-genres sont visibles par genre. Chaque sous-genre
-  ouvre d’abord son ajustement exponentiel et sa couverture, puis les œuvres.
+  existantes du Radar. **Original Fiction** (`#fictions`) est le périmètre d’étude
+  approfondi. Ses 74 sous-genres sont visibles par genre, avec un score quand la
+  cohorte a un historique suffisant. **Voir tous les scores** ouvre le catalogue
+  classé par score exponentiel. Les réécritures documentées restent accessibles
+  dans leur sélection dédiée.
   Le catalogue conserve les œuvres sans score. Le tri **Pertinence** tient compte
   de la correspondance avec la recherche, des sources disponibles et du score
   signé. Les fiches affichent l’indice croisé quand plusieurs mesures couvrent
   les mêmes semaines, ainsi que l’ajustement des sources prises séparément.
-  L’édition actuelle contient 100 œuvres, 68 historiques et 11 806 relevés quotidiens dans l’archive.
-  Le bandeau indique les mesures effectivement chargées, y compris les ajouts quotidiens.
-  20 fiches avec compteurs publics, dont 12 WEBTOON et 8 Royal Road.
+  L’édition locale du 4 décembre présente 309 œuvres originales, dont 281
+  historiques et 47 488 relevés quotidiens de consultations. Sur quatre semaines,
+  266 œuvres ont un score calculable. 26 fiches ont des compteurs publics,
+  dont 18 WEBTOON et 8 Royal Road. Le bandeau indique les données effectivement
+  chargées. Le site public attend la mise à jour.
 - **Radar** (`#radar`) : À la une, 26 sujets de départ, ajouts privés et export.
   **Ma veille** (`#saved`) conserve les analyses du compte. Le menu Compte
   contient Connexions et Comment lire ces chiffres ?.
@@ -190,7 +194,7 @@ restent dans leurs unités respectives.
 Les employés peuvent rechercher, examiner des signaux d’attention et conserver une
 analyse personnelle. Ce périmètre permet une veille pilote ; il ne valide pas un modèle
 prédictif, les droits d’une œuvre ou une consommation par âge/pays. L’instantané n’est
-pas un flux temps réel. Les historiques Wikimedia du catalogue Récits en ligne ont une
+pas un flux temps réel. Les historiques Wikimedia du catalogue Original Fiction ont une
 collecte quotidienne planifiée. Les autres collectes dépendent de la fiche et des quotas.
 Un fonctionnement d’entreprise (SSO, équipes partagées, réinitialisation e-mail,
 validation des adresses, supervision et garanties d’exploitation) reste un autre lot.
@@ -2284,3 +2288,75 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
   limite des relevés. Edge confirme le tri par pertinence et les deux
   graphiques avec des réponses de test. L’essai des nouvelles routes
   avec les fournisseurs réels dépend du déploiement.
+
+### 04/12/2026 — Fictions originales : catalogue élargi et score par sous-genre
+
+- **Fichiers** `scripts/discover_gipsy.py`, `data/public/gipsy.json`,
+  `data/public/gipsy-history.json`, nouveau `backend/edge/gipsy-scores.js`,
+  `frontend/gipsy.js` (cartes des genres), `frontend/fiction-charts.js` (page
+  du sous-genre), `backend/edge/gipsy.js`, `backend/app.py`, `scripts/build_pages.py`,
+  `tests/test_gipsy.js` et nouveau `tests/test_gipsy_scores.js`.
+- **Demande de Wael** importer le plus de données possible sur la fiction originale,
+  puis exploiter le modèle exponentiel pour noter chaque sous-genre et chaque œuvre.
+  Avant ce lot, seules les œuvres avaient un score ; les cartes de sous-genres
+  n’affichaient qu’un nombre d’œuvres.
+- **Import** l’inventaire Wikimedia passe de 10 à 39 catégories : webtoons par genre
+  et par pays, webcomics par genre (dont LGBTQ+, scolaire, historique, travail),
+  webcomics et webtoons publiés en recueil, webromans Shōsetsuka ni Narō, Kakuyomu
+  et coréens. Pagination des grandes catégories et relances sur délai réseau.
+  1 509 pages examinées, 213 œuvres ajoutées (82 → 295 dans le catalogue, 313
+  œuvres affichées avec les relevés de plateformes). Mêmes filtres : crédit d’auteur
+  recoupé dans l’introduction, dérivés et œuvres « based on » écartés. L’auteur
+  d’un webroman est lu dans le bloc `animanga/Print`.
+- **Adaptations** un bloc `animanga/Video` de l’infobox marque l’œuvre « adaptée »,
+  avec Wikipédia comme preuve. Cela concerne 98 des 213 ajouts (92 animés, 6 en
+  prises de vues réelles). Ces œuvres restent notées, mais sortent des pistes. Une
+  adaptation décrite seulement dans un autre article n’est pas détectée.
+- **Historiques** `node scripts/update_gipsy_history.js` : 200 séries Wikipédia par
+  œuvre et 33 789 points quotidiens, contre 68 et 11 806 auparavant. Il s’agit
+  toujours d’attention documentaire, pas de lectures sur les plateformes.
+- **Score des sous-genres et des genres** même formule que pour les œuvres (variation
+  hebdomadaire ajustée × R² × 100), appliquée à la somme hebdomadaire d’une cohorte
+  fixe. Les seuils de volume et de confirmation récente sont repris à l’identique.
+  Sur 4 semaines au 4 décembre : 51 sous-genres sur 78 et 189 œuvres sont notés.
+  Les 27 autres restent « Score indisponible ». Une cohorte d’une seule œuvre
+  reste signalée comme telle.
+- **Correctif** la recherche serveur s’arrête à 80 œuvres. Les œuvres trouvées par
+  Perplexity passent désormais avant cette limite, sinon un catalogue élargi les
+  écartait.
+- **Vérification** tous les tests JavaScript passent, y compris le nouveau test des
+  scores (hausse, baisse, absence de relevé, fenêtre incomplète, tri).
+  `pytest` n’est pas installé sur ce poste, les tests Python n’ont donc pas été
+  relancés. Dans Edge en local (aperçu `backend/app.py`), les 78 cartes et la page
+  « Aventure spatiale » (102,8 pt, 2/4 œuvres) affichent leur score.
+- **Mise en ligne** ce premier import a été vérifié localement. La collecte
+  quotidienne Supabase utilisera le catalogue élargi après publication de Radar.
+  La mise à jour de la couverture est décrite dans le lot suivant.
+
+### 04/12/2026 — Original Fiction et chargement de tous les scores
+
+- **Fichiers** — Libellés dans `frontend/index.html`, `app.js` et `radar.js`,
+  couverture et accès aux scores dans `frontend/gipsy.js`, cohorte partagée dans
+  `backend/edge/gipsy-scores.js`, import et archives dans `scripts/discover_gipsy.py`,
+  `scripts/update_gipsy_history.js` et `data/public/gipsy*.json`.
+- **Catalogue** — Les 213 œuvres de l’inventaire élargi sont intégrées. Original
+  Fiction affiche 309 originaux et garde quatre réécritures documentées dans
+  leur sélection. Une reprise avec `node scripts/update_gipsy_history.js --missing-only`
+  a ajouté 85 historiques, dont quatre articles rapprochés par titre et auteur.
+  Le total d’archive est de 285 séries et 48 216 points. Original Fiction en
+  présente 281 et 47 488, du 5 juin au 3 décembre. La récupération utilise les
+  consultations [Wikimedia](https://doc.wikimedia.org/generated-data-platform/aqs/analytics-api/reference/page-views.html).
+- **Compteurs de lecture** — Six affichages WEBTOON ont été ajoutés, avec URL,
+  date et arrondi d’origine, pour Space Boy, The Kiss Bet, The Mafia Nanny,
+  Marionetta, Cursed Princess Club et Sweet Home. Ces relevés sont ponctuels.
+- **Scores** — Les cartes se chargent avec le score calculable, avant même
+  l’ouverture d’une fiche. **Voir tous les scores** ouvre les résultats triés.
+  À 4, 6, 8, 12 et 24 semaines, la couverture de l’instantané est respectivement
+  de 266, 257, 250, 244 et 216 œuvres. Sur quatre semaines, 9 genres sur 10
+  et 51 sous-genres sur 74 ont un score de cohorte. Les données manquantes
+  sont signalées sur les cartes et via le filtre existant.
+- **Vérifications locales** — Tests JavaScript et 56 tests Python réussis.
+  Edge confirme le nouveau nom, la couverture de 266 sur 309, le tri par score
+  et le filtre des œuvres sans score. 364 points de deux séries nouvellement
+  prises en compte ont été comparés à la réponse Wikimedia. Le déploiement
+  du site et de Radar reste à effectuer.

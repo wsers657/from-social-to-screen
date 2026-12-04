@@ -1,6 +1,7 @@
 """Import credited original web storytelling from Wikimedia categories, before any scoring."""
 import json
 import re
+import time
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -20,17 +21,51 @@ CATEGORIES = {
     "Comedy webcomics": ("Comédie", "Humour et quotidien"),
     "Superhero webcomics": ("Action", "Super-héros"),
     "Adventure webcomics": ("Aventure", "Quête et exploration"),
+    # Élargissement du 04/12 : catégories par genre, puis inventaires sans genre.
+    # Le premier libellé rencontré dans cet ordre l'emporte pour une page.
+    "Horror webtoons": ("Horreur", "Horreur surnaturelle"),
+    "Romance webtoons": ("Romance", "Relations et sentiments"),
+    "Science fiction webtoons": ("Science-fiction", "Mondes et sciences"),
+    "Fantasy webtoons": ("Fantasy", "Aventure et magie"),
+    "Drama webtoons": ("Drame", "Relations et parcours"),
+    "Comedy webtoons": ("Comédie", "Humour et quotidien"),
+    "Action webtoons": ("Action", "Action et aventure"),
+    "Action webcomics": ("Action", "Action et aventure"),
+    "Adventure webtoons": ("Aventure", "Quête et exploration"),
+    "Post-apocalyptic webcomics": ("Science-fiction", "Survie postapocalyptique"),
+    "School webtoons": ("Drame", "Vie scolaire"),
+    "School webcomics": ("Drame", "Vie scolaire"),
+    "Coming-of-age webcomics": ("Drame", "Passage à l’âge adulte"),
+    "Historical webcomics": ("Drame", "Récit historique"),
+    "Sports webcomics": ("Drame", "Sport"),
+    "Workplace webcomics": ("Comédie", "Vie au travail"),
+    "LGBTQ-related webcomics": ("Drame", "Identités LGBTQ+"),
+    "Webtoons in print": ("", ""),
+    "South Korean webtoons": ("", ""),
+    "Japanese webtoons": ("", ""),
+    "Long-form webcomics": ("", ""),
+    "Short form webcomics": ("", ""),
+    "Webcomics in print": ("", ""),
+    "South Korean web novels": ("", ""),
+    "Novels first published online": ("", ""),
+    "Kakuyomu": ("", ""),
+    "Shōsetsuka ni Narō": ("", ""),
 }
 GENRE_LABELS = {
     "fantasy": CATEGORIES["Fantasy webcomics"],
+    "isekai": ("Fantasy", "Isekai"),
     "science fiction": CATEGORIES["Science fiction webcomics"],
     "romance": CATEGORIES["Romance webcomics"],
     "horror": CATEGORIES["Horror webcomics"],
+    "supernatural": ("Fantastique", "Surnaturel"),
     "drama": CATEGORIES["Drama webcomics"],
     "comedy": CATEGORIES["Comedy webcomics"],
+    "slice of life": ("Comédie", "Humour et quotidien"),
     "action": ("Action", "Action et aventure"),
+    "adventure": CATEGORIES["Adventure webcomics"],
     "thriller": ("Thriller", "Enquête et suspense"),
     "mystery": ("Policier", "Enquête et suspense"),
+    "historical": CATEGORIES["Historical webcomics"],
 }
 DERIVATIVE = re.compile(r"\b(?:fan[\s-]?(?:fiction|comic)|fan[- ]made|sprite comic|spin[- ]off|unofficial|parody of|based on (?:the|a|an) (?:manga|film|series|television|video game|game|comic)|(?:marvel|dc) comics|betty boop)\b", re.I)
 
@@ -39,8 +74,15 @@ def wikipedia(**params):
     params.update(format="json", formatversion=2, maxlag=5)
     request = Request("https://en.wikipedia.org/w/api.php?" + urlencode(params),
                       headers={"User-Agent": AGENT})
-    with urlopen(request, timeout=20) as response:
-        payload = json.load(response)
+    for attempt in range(4):
+        try:
+            with urlopen(request, timeout=40) as response:
+                payload = json.load(response)
+            break
+        except (OSError, TimeoutError):
+            if attempt == 3:
+                raise
+            time.sleep(5 * (attempt + 1))
     if "error" in payload:
         raise RuntimeError(payload["error"]["code"])
     return payload
@@ -72,8 +114,13 @@ def metadata(page, category_labels):
     infobox = re.search(r"\{\{Infobox\s+(?:webcomic|comic book title|animanga[^|\n]*|book)\b", wikitext, re.I)
     if not infobox:
         return None
-    end = wikitext.find("\n}}", infobox.end())
-    fields = wikitext[infobox.end():end if end > 0 else infobox.end()+1000]
+    if infobox[0].lower().startswith("{{infobox animanga"):
+        # L'auteur d'un webroman figure dans le bloc animanga/Print, après l'en-tête.
+        end = wikitext.find("{{Infobox animanga/Footer", infobox.end())
+        fields = wikitext[infobox.end():end if end > 0 else len(wikitext)]
+    else:
+        end = wikitext.find("\n}}", infobox.end())
+        fields = wikitext[infobox.end():end if end > 0 else infobox.end()+1000]
     if re.search(r"\|\s*(?:based_on|adapted_from)\s*=\s*[^|\s}]", fields, re.I):
         return None
     field = re.search(r"\|\s*(?:author[s]?|creator[s]?|writer[s]?|written by)\s*=\s*([^\n]+)", fields, re.I)
@@ -96,7 +143,23 @@ def metadata(page, category_labels):
     source = "https://en.wikipedia.org/wiki/" + quote(article, safe="")
     return {"title": title, "author": author, "format": work_format, "genre": genre, "subgenre": subgenre,
             "keywords": " ".join(tags.split())[:130], "article": article, "source": source,
-            "taxonomySource": "Wikimedia", "metadataRevision": revision["revid"]}
+            "taxonomySource": "Wikimedia", "metadataRevision": revision["revid"],
+            **adaptation_of(revision["slots"]["main"]["content"], source)}
+
+
+def adaptation_of(wikitext, source):
+    """Adaptation explicite dans l'infobox Wikipédia : bloc animanga/Video ou série en prises de vues réelles."""
+    for block in re.finditer(r"\{\{Infobox animanga/Video\b(.{0,1500}?)(?:\n\}\}|\{\{Infobox)", wikitext, re.I | re.S):
+        kind = re.search(r"\|\s*type\s*=\s*([^\n|]+)", block[1], re.I)
+        kind = (kind[1].strip().lower() if kind else "")
+        if re.search(r"live|drama", kind):
+            label = "Film en prises de vues réelles" if "film" in kind else "Série en prises de vues réelles"
+        elif "film" in kind:
+            label = "Film d’animation"
+        else:
+            label = "Série d’animation"
+        return {"adaptation": {"status": "confirmed", "type": label, "url": source}}
+    return {}
 
 
 def main():
@@ -107,10 +170,15 @@ def main():
     titles = {identity(work["title"]) for work in known}
     inventory = {}
     for category, label in CATEGORIES.items():
-        members = wikipedia(action="query", list="categorymembers", cmtitle="Category:" + category,
-                            cmtype="page", cmlimit=200)["query"]["categorymembers"]
-        for page in members:
-            inventory.setdefault(page["pageid"], []).append(label)
+        cursor = {}
+        while True:
+            payload = wikipedia(action="query", list="categorymembers", cmtitle="Category:" + category,
+                                cmtype="page", cmlimit=500, **cursor)
+            for page in payload["query"]["categorymembers"]:
+                inventory.setdefault(page["pageid"], []).append(label)
+            if "continue" not in payload:
+                break
+            cursor = {"cmcontinue": payload["continue"]["cmcontinue"]}
     print(f"{len(inventory)} distinct listings before classification", flush=True)
     imported = []
     ids = list(inventory)

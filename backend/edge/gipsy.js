@@ -183,9 +183,11 @@ export async function gipsySearch({query,asOf,perplexity,deepseek,reserve,prior,
     } catch {diagnostics.push('Impossible de terminer la découverte Perplexity / DeepSeek.');}
   }
   const known=new Map([...works,...(prior?.works||[]).filter(work=>matchesQuery(work,query)),...imported].map(work=>[clean(work.title),work]));
-  works=[...known.values()].sort((a,b)=>lexicalScore(b,query)-lexicalScore(a,query)||a.title.localeCompare(b.title,'fr')).slice(0,80);
+  // Les œuvres trouvées par cette recherche passent avant la coupe à 80 du catalogue élargi.
+  const newTitles=new Set(imported.map(work=>clean(work.title)));
+  works=[...known.values()].sort((a,b)=>Number(newTitles.has(clean(b.title)))-Number(newTitles.has(clean(a.title)))||
+    lexicalScore(b,query)-lexicalScore(a,query)||a.title.localeCompare(b.title,'fr')).slice(0,80);
   if(perplexity&&deepseek)try {
-    const newTitles=new Set(imported.map(work=>clean(work.title)));
     const checkOrder=[...works].sort((a,b)=>Number(newTitles.has(clean(b.title)))-Number(newTitles.has(clean(a.title))));
     const checked=await checkAdaptations(checkOrder,perplexity,deepseek,reserve);
     works=works.map(work=>{
