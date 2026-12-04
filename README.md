@@ -471,7 +471,8 @@ attendues en anglais d’après le kick-off ; interface de travail actuellement 
 ### 2026-12-04 · Retour à l’ancien style graphique
 
 - À la demande de Wael, `frontend/styles.css` et les polices de `frontend/index.html` reprennent l’état d’avant la charte v1 (commit fc99e54) : Schibsted Grotesk et DM Sans, couleurs Mediawan.
-- Aucun changement de données ni de logique.
+- Aucun changement de logique.
+- Historiques Wikimedia des nouvelles Original Fictions : 727 chargés, 57 sans relevé ; 1 329 séries et 228 696 points dans `data/public/gipsy-history.json`.
 
 ### 26/11/2026 — Retour à une base vide demandé par Wael
 
