@@ -65,13 +65,16 @@ serveur et n’exposer au client que leur présence et le résultat des appels.
 
 ### Identité visuelle
 
-Schibsted Grotesk donne un tracé plus net aux titres et s’accorde avec DM Sans.
-DM Sans garde les tableaux et les textes lisibles à petite taille. Le monogramme
-fourni par Wael figure en navigation et dans le favicon. La palette reprend le
-graphite `#1d1d1d`, le blanc `#fdfdfd` et le beige doré `#b8ad96` de la capture
-Mediawan fournie. En thème clair, un doré plus profond améliore la lisibilité
-des liens et des états actifs sur les surfaces claires.
-Les points de source et les séries conservent leurs couleurs distinctes.
+Charte graphique v1 du 03/12/2026 fournie par Wael (PDF « Claude.pdf ») : papier
+`#EDECE8`, surface `#F6F5F2`, encre `#1B1B19`, encre secondaire `#4A4A46`, filet
+`#B9B7B0`, accent kraft `#BEAC92` (aplats uniquement, jamais en texte courant),
+kraft clair `#DCD0BC` pour le survol, et rouge `#D2452B` réservé aux alertes et
+erreurs. Une baisse reste en encre secondaire. Titres Archivo 800 condensé en
+capitales, texte Inter Tight, dates, unités et sources en IBM Plex Mono. Angles
+droits, filets de 1 px, aucune ombre ni dégradé. Le monogramme fourni par Wael
+figure en navigation et dans le favicon. Courbes : série principale en encre
+pleine, Google Trends en kraft foncé, Wikipédia en pointillé `#B9A27E`,
+ajustement en tirets.
 Les variantes claire et sombre partagent les mêmes variables `light-dark()` dans
 `frontend/styles.css`. Les transitions sont désactivées si le navigateur demande
 moins de mouvement.
@@ -2390,3 +2393,57 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Mise en ligne** — Appliquer la migration d’archive avant de déployer Radar
   et le frontend. L’ancienne version publique ne charge pas encore ce
   synopsis ni l’historique de fiche.
+
+### 04/12/2026 — Charte graphique v1 appliquée
+
+- **Fichiers** `frontend/styles.css` (variables en tête, bloc « Charte graphique v1 »
+  en fin de fichier), lien Google Fonts de `frontend/index.html`, et une ligne de
+  `backend/edge/gipsy-model.js` (un score arrondi à zéro ne s’affiche plus « -0 »).
+- **Choix** palette, typographies et filets de la charte. Le bandeau haut passe en
+  papier avec un filet d’encre de 2 px. Les scores sont en chiffres Archivo. Le
+  filtre actif et les identifiants sont sur aplat kraft. La variante sombre est
+  dérivée des mêmes teintes, la charte ne décrivant que le clair. Aucun JavaScript
+  modifié pour l’habillage : les couleurs des courbes passent par CSS.
+- **Vérification** Edge en local, clair et sombre, Tendances, Original Fiction,
+  page d’un sous-genre et Radar à 1 440 px. Émulation mobile à 390 px sans
+  débordement horizontal (`scrollWidth` = 390) sur Tendances, Original Fiction et
+  le sous-genre. Une capture Edge sans interface à 390 px paraît coupée, car la
+  fenêtre est en réalité d’au moins 500 px : seule l’émulation fait foi.
+
+### 04/12/2026 — Fictions adaptables : lauréats Wattys et webtoons coréens
+
+- **Demande de Wael** importer des fictions originales adaptables à l’audiovisuel,
+  notamment pour les plateformes de streaming façon K-drama, et des œuvres Wattpad.
+  Une grande partie du catalogue Wikimedia était surtout constituée de fictions,
+  sans signal d’adaptabilité.
+- **Wattpad** `scripts/import_wattys.py` reprend 35 œuvres citées dans les
+  communiqués officiels des Watty Awards 2021 à 2025 (company.wattpad.com). Les
+  lauréats y sont « examinés en priorité pour séries, films et édition » par
+  Wattpad WEBTOON Studios : c’est le signal retenu, stocké dans `award` avec le
+  lien du communiqué. Les lectures annoncées par Wattpad sont datées du communiqué.
+  Les adaptations déclarées sont reprises : *Culpa Mía*, *Perfect Addiction* et
+  *Boot Camp* adaptés en film, *I’m a Gay Wizard* en série en développement.
+  Sans résumé dans le communiqué, le genre reste « à préciser ». Les pages
+  d’histoires de wattpad.com ne sont pas collectées automatiquement (conditions
+  d’utilisation) et ces œuvres n’ont pas d’historique Wikipédia, donc pas de score.
+  Recherche « wattys » : 35 fiches.
+- **Corée du Sud** `scripts/import_korean_wikidata.py` interroge Wikidata
+  (webtoons Q7978994, webromans coréens Q104902491, pays de l’œuvre Corée du Sud,
+  auteur crédité requis). Sur 329 œuvres coréennes : 37 ajoutées, dont 25 déjà
+  adaptées, qui servent de précédents, et 6 fiches existantes complétées (pays,
+  adaptation). Le « profil K-drama » (mot-clé `profil kdrama`) signale une œuvre
+  sans adaptation connue dont le genre compte au moins 3 œuvres coréennes déjà
+  adaptées en série dans ce jeu. 4 œuvres le portent. C’est un indicateur de
+  précédents, pas une prédiction ni une disponibilité des droits. Les genres
+  Wikidata sont incomplets : 27 adaptations en série restent sans genre exploitable.
+- **Historiques** 303 séries Wikipédia et 51 441 relevés quotidiens après
+  `node scripts/update_gipsy_history.js`.
+- **Vérification** `test_gipsy_scores.js`, `test_radar.js`, `test_radar_storage.js`
+  et les autres tests JS passent. `test_gipsy.js` (`searchTrendsHistory is not a
+  function`) et `test_cross_search.js` échouent aussi avec l’ancien catalogue : ils
+  dépendent des modifications de `collectors.js` et `radar.js` en cours chez ChatGPT.
+- **Limites et suite** Wikipédia anglophone et Wikidata couvrent surtout des œuvres
+  coréennes déjà adaptées. Les vraies pistes K-drama (Naver Webtoon, KakaoPage) n’ont
+  pas d’API publique. Lire la Wikipédia coréenne demanderait d’ouvrir le collecteur
+  `storyHistory` de `backend/edge/gipsy.js` à ko.wikipedia : il est aujourd’hui
+  limité à en.wikipedia.

@@ -1,31 +1,38 @@
-/* Palette Mediawan : graphite, blanc et beige doré. */
+/* Charte graphique v1 du 03/12/2026 : papier, encre, accent kraft, rouge réservé aux alertes.
+   Le kraft colore des aplats, jamais du texte courant. Variante sombre dérivée des mêmes teintes. */
 :root {
   color-scheme:light dark;
-  --mediawan-graphite:#1d1d1d;
-  --mediawan-white:#fdfdfd;
-  --mediawan-gold:#b8ad96;
-  --background:light-dark(#f6f4ef,#151413);
-  --surface:light-dark(var(--mediawan-white),var(--mediawan-graphite));
-  --surface-2:light-dark(#eeebe4,#2c2925);
-  --radius-card:14px;
-  --radius-pill:999px;
-  --text:light-dark(var(--mediawan-graphite),var(--mediawan-white));
-  --muted:light-dark(#57524a,#c6beb1);
-  --field-line:light-dark(#847760,#9b8c73);
-  --accent:light-dark(#8a754f,var(--mediawan-gold));
-  --accent-text:light-dark(#6f5b39,#d1c4a9);
-  --line:light-dark(#d5cbba,#484039);
-  --selected:light-dark(#e8e0d1,#3c352b);
-  --button:light-dark(var(--mediawan-graphite),var(--mediawan-gold));
-  --button-hover:light-dark(#35312b,#d1c4a9);
-  --button-text:light-dark(#eee4d0,var(--mediawan-graphite));
-  --negative:light-dark(#a53844,#ffabae);
-  --c1:light-dark(#2444cb,#aabaff);
-  --c2:light-dark(#a44023,#ffad91);
-  --c3:light-dark(#007456,#79d5b9);
-  --chart-fit:light-dark(#8a754f,var(--mediawan-gold));
-  --heading-font: "Schibsted Grotesk", "DM Sans", Arial, sans-serif;
-  --body-font:"DM Sans",Arial,sans-serif;
+  --paper:#edece8;
+  --ink:#1b1b19;
+  --kraft:#beac92;
+  --kraft-light:#dcd0bc;
+  --kraft-dark:#8a7556;
+  --background:light-dark(var(--paper),#141412);
+  --surface:light-dark(#f6f5f2,#1f1f1c);
+  --surface-2:light-dark(var(--paper),#292925);
+  --radius-card:0;
+  --radius-pill:0;
+  --text:light-dark(var(--ink),var(--paper));
+  --muted:light-dark(#4a4a46,#b9b7b0);
+  --field-line:light-dark(var(--ink),#b9b7b0);
+  --rule:light-dark(var(--ink),#b9b7b0);
+  --accent:var(--kraft);
+  --accent-text:light-dark(var(--ink),var(--paper));
+  --line:light-dark(#b9b7b0,#4a4a46);
+  --grid:light-dark(#d9d7d1,#3a3a36);
+  --selected:light-dark(var(--kraft-light),#3d362b);
+  --button:light-dark(var(--ink),var(--paper));
+  --button-hover:light-dark(var(--kraft-light),#3d362b);
+  --button-text:light-dark(var(--paper),var(--ink));
+  --alert:light-dark(#d2452b,#ff8a70);
+  --negative:light-dark(#4a4a46,#b9b7b0);
+  --c1:light-dark(var(--kraft-dark),#c9b48f);
+  --c2:light-dark(#b9a27e,#d6c3a1);
+  --c3:light-dark(var(--ink),var(--paper));
+  --chart-fit:light-dark(var(--kraft-dark),#c9b48f);
+  --heading-font:"Archivo","Oswald","Barlow Condensed",Arial Narrow,sans-serif;
+  --body-font:"Inter Tight","Inter",Arial,sans-serif;
+  --mono-font:"IBM Plex Mono","JetBrains Mono",ui-monospace,monospace;
 }
 :root[data-theme="light"] { color-scheme:light; }
 :root[data-theme="dark"] { color-scheme:dark; }
@@ -50,13 +57,8 @@ h3 { font-size:15px; font-weight:600; }
 .skip-link:focus { top:12px; }
 /* Navigation : accueil à gauche, veille centrée, compte à droite. */
 .topbar {
-  --surface:var(--mediawan-graphite);
-  --surface-2:#2c2925;
-  --text:var(--mediawan-white);
-  --muted:var(--mediawan-gold);
-  --accent:var(--mediawan-gold);
-  --accent-text:#e7dac0;
-  min-height:76px; padding:16px 36px; display:grid; grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr); align-items:center; gap:12px; background:var(--surface);
+  min-height:76px; padding:16px 36px; display:grid; grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr); align-items:center; gap:12px;
+  background:var(--background); border-bottom:2px solid var(--rule);
 }
 .brand,.top-navigation a { display:inline-flex; align-items:center; gap:10px; min-height:44px; width:fit-content; color:var(--text); text-decoration:none; }
 .brand-logo { display:block; border-radius:var(--radius-pill); flex:none; }
@@ -490,3 +492,88 @@ details[open] > summary::before { content:"−"; }
 .fiction-providers p,.fiction-providers ul,.fiction-providers h4 { margin:0; }
 .fiction-providers ul { padding-inline-start:18px; margin-top:5px; font-size:13px; }
 .fiction-providers h4 { margin-block-end:5px; font-size:15px; }
+
+/* ===== Charte graphique v1 (03/12/2026) =====
+   Angles droits, filets de 1 px, aucune ombre ni dégradé. Titres Archivo 800 condensé
+   en capitales ; texte Inter Tight ; dates, unités, sources et identifiants en IBM Plex Mono.
+   Le rouge (--alert) ne sert qu'aux alertes et erreurs ; une baisse reste en encre secondaire. */
+*,*::before,*::after { box-shadow:none !important; }
+body { font:400 16px/1.55 var(--body-font); }
+:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
+h1,h2,.brand-name,.detail-heading h2,.lead-copy h2 {
+  font-family:var(--heading-font); font-weight:800; font-stretch:72%; text-transform:uppercase; letter-spacing:0; line-height:.92;
+}
+h1 { font-size:clamp(3rem,7vw,5.5rem); }
+h2 { font-size:clamp(1.75rem,3vw,2.6rem); }
+h3 { font-family:var(--body-font); font-weight:600; font-size:18px; }
+.brand-name { font-size:26px; }
+.small,.muted.small,.data-caption,.cell-meta,.source-summary,.dialog-kind,.lead-label,.lead-dates,.lead-meta,
+.fiction-detail-meta,.metrics dt,.fiction-metrics dt,.chart-legend,.chart-line text,th,label,.filter-unit,.nav-count,
+.source-mode,.short-date,.numeric,.pill,.fiction-label,.fiction-chip,.tag-chip,.source-chip {
+  font-family:var(--mono-font); font-size:13px; letter-spacing:0;
+}
+.lead-label { text-transform:none; letter-spacing:0; color:var(--muted); }
+/* Chiffres clés et scores. */
+.lead-number strong,.metrics dd,.fiction-metrics dd,.fiction-card-figures strong,.measure-values strong {
+  font-family:var(--heading-font); font-weight:800; font-stretch:72%; color:var(--text); line-height:1;
+}
+.lead-number strong,.fiction-card-figures strong { font-size:clamp(40px,4vw,56px); }
+.metrics dd,.fiction-metrics dd { font-size:40px; }
+/* Blocs : surface claire et cadre d'encre de 1 px. */
+.panel,.lead-story,.watch-card,.account-panel,.fiction-card,.fiction-coverage,.fiction-subgenre-analysis,
+dialog,.filter-options,.account-menu-items,.toast { border:1px solid var(--rule); background:var(--surface); }
+.cross-results article,.related-item,.evidence-item,.fiction-proof,.fiction-providers > div,.gipsy-opinion,.notice {
+  border:1px solid var(--line); background:var(--surface-2);
+}
+.lead-story::before { display:none; }
+.dialog-bar { border-bottom:1px solid var(--rule); }
+.fiction-card:hover,.fiction-card:focus-visible,tbody tr:hover,tbody tr:focus-within,.trends-list li:hover,.trends-list li:focus-within { background:var(--selected); }
+.type-card--fiction { background:var(--surface); border-width:2px; }
+.page-heading { border-bottom:2px solid var(--rule); margin-bottom:24px; }
+th { border-bottom:1px solid var(--rule); background:var(--surface); color:var(--text); font-weight:500; }
+td { border-bottom:1px solid var(--line); }
+/* Boutons rectangulaires, libellés en capitales. */
+.primary-button,.secondary-button { border:1px solid var(--rule); border-radius:0; text-transform:uppercase; font:600 14px/1 var(--body-font); letter-spacing:.02em; }
+.primary-button { background:var(--button); color:var(--button-text); }
+.primary-button:hover { background:var(--button-hover); color:var(--text); }
+.secondary-button { background:transparent; color:var(--text); }
+.secondary-button:hover { background:var(--selected); color:var(--text); }
+:is(.primary-button,.secondary-button):disabled { opacity:1; color:var(--muted); background:transparent; border-color:var(--line); }
+.filter-chip,.filter-segments,.filter-segments button,.password-field button { border:1px solid var(--line); background:transparent; }
+.filter-segments { padding:0; gap:0; }
+.filter-segments button { border:0; border-right:1px solid var(--line); }
+.filter-segments button:last-child { border-right:0; }
+input,select,textarea { border:1px solid var(--field-line); background:var(--surface); }
+:is(.view-tabs,.range-tabs,.auth-tabs) button[aria-pressed="true"]::after { background:var(--text); }
+/* Étiquettes : contour fin, aplat kraft pour l'état actif et les identifiants. */
+.pill,.fiction-label,.fiction-chip,.tag-chip { border:1px solid var(--rule); background:transparent; color:var(--text); }
+.fiction-chip[aria-pressed="true"],.fiction-chip:hover,.filter-options button[aria-pressed="true"],
+.filter-segments button[aria-pressed="true"],.pill.candidate,#auth-status { background:var(--kraft); color:var(--ink); }
+.pill.alert { border-color:var(--alert); color:var(--alert); background:transparent; }
+.pill.neutral { border-style:dashed; color:var(--muted); }
+.danger,.notice.error,#auth-error { color:var(--alert); }
+.notice.error,#auth-error { border:1px solid var(--alert); background:var(--surface); }
+.positive,.fiction-up { color:var(--text); font-weight:600; }
+.negative,.fiction-down { color:var(--negative); }
+.source-chip::before,.fiction-missing { border-radius:0; }
+.save-button[aria-pressed="true"] { color:var(--text); background:var(--kraft); }
+/* Courbes : grille 1 px, axes mono, Wikipédia en pointillé, ajustement en tirets. */
+.chart-grid { stroke:var(--grid); }
+.chart-observed { stroke-width:2; }
+.chart-observed[stroke="var(--c3)"] { stroke-width:2.5; }
+.chart-observed[stroke="var(--c2)"] { stroke-dasharray:2 3; }
+.chart-fit { stroke-width:1.5; stroke-dasharray:6 4; }
+.chart-legend i { height:2px; }
+.legend-wikipedia { background:repeating-linear-gradient(90deg,var(--c2) 0 2px,transparent 2px 5px) !important; }
+.lead-line { stroke-width:2.5; stroke-linecap:butt; stroke-linejoin:miter; }
+.lead-fit { stroke:var(--chart-fit); }
+.gipsy-trends iframe { border:1px solid var(--line); }
+dialog::backdrop { background:#1b1b1999; }
+/* Score d'un sous-genre en chiffre clé, comme l'indice d'un bloc de tendance. */
+.fiction-subgenre-card .small strong { display:block; margin:2px 0 4px; font:800 40px/1 var(--heading-font); font-stretch:72%; color:var(--text); }
+/* Série principale tracée avec la couleur d'accent : encre pleine, le kraft restant aux aplats. */
+.chart-observed[stroke="var(--accent)"] { stroke:var(--text); stroke-width:2.5; }
+.chart-fit[stroke="var(--accent)"] { stroke:var(--chart-fit); }
+.chart-line circle[fill="var(--accent)"] { fill:var(--text); }
+.chart-legend i[style*="--accent"] { background:var(--text) !important; }
+#radar-results th:last-child { width:76px; }

@@ -119,7 +119,8 @@ export function scoreFiction(model) {
   if(r2<.5)reasons.push('La courbe suit mal les observations (R² inférieur à 0,50).');
   if(volume<minimum)reasons.push('Le volume est sous le seuil retenu pour cette mesure.');
   if(rate>=.1&&recent<=prior||rate<=-.1&&recent>=prior)reasons.push('Les deux dernières semaines ne confirment pas la direction du modèle.');
-  return {value:Math.round(rate*r2*1000)/10,reasons};
+  // « || 0 » évite d’afficher -0 pour une baisse arrondie à zéro.
+  return {value:Math.round(rate*r2*1000)/10||0,reasons};
 }
 
 export function signalFor(work,asOf,weeks,basis='any') {
