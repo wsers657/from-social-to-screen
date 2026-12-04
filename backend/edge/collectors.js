@@ -15,32 +15,6 @@ async function getJSON(url,options={}) {
   if(!data)throw new ProviderError('La source a renvoyé une réponse inexploitable.');
   return {data,partial:response.status===206};
 }
-export async function searchTrendsHistory(key,{terms,start,end,geo='',property=''}) {
-  const params=new URLSearchParams({engine:'google_trends',data_type:'TIMESERIES',
-    q:terms.join(','),time:start+' '+end,tz:'0'});
-  if(geo)params.set('geo',geo);
-  if(property)params.set('gprop',property);
-  const {data}=await getJSON('https://www.searchapi.io/api/v1/search?'+params,{headers:{Authorization:'Bearer '+key}});
-  if(data.error)throw new ProviderError('SearchAPI n’a pas pu récupérer l’historique Google Trends.');
-  const timeline=data.interest_over_time?.timeline_data;
-  if(timeline!==undefined&&!Array.isArray(timeline))throw new ProviderError('Historique retourné par SearchAPI illisible.');
-  const series=new Map(terms.map(term=>[term,new Map()]));
-  let belowOne=false;
-  for(const entry of (timeline||[]).slice(0,400)) {
-    if(!/^\d{10}$/.test(String(entry.timestamp))||!Array.isArray(entry.values))continue;
-    const day=date(Number(entry.timestamp)*1000);
-    if(day<start||day>end)continue;
-    for(const result of entry.values) {
-      const points=series.get(result.query);
-      if(!points)continue;
-      if(/^\s*<\s*1/.test(result.value||'')){belowOne=true;continue;}
-      const value=result.extracted_value;
-      if(Number.isFinite(value)&&value>=0&&value<=100)points.set(day,value);
-    }
-  }
-  return {start,end,geo,property,belowOne,series:[...series].map(([label,points])=>({label,points:[...points].sort()}))};
-}
-
 const apifyTrendsActor='DyNQEYDj9awfGQf9A';
 const apifyId=value=>typeof value==='string'&&/^[a-zA-Z0-9]{12,40}$/.test(value);
 async function apifyJSON(key,path,body) {
@@ -69,11 +43,12 @@ export async function startApifyTrends(key,{terms,start,end,geo,property}) {
 }
 function requestedTerms(row) {
   if(Array.isArray(row.searchTerm))return row.searchTerm;
+  if(typeof row.searchTerm==='string'&&row.searchTerm.trim())return row.searchTerm.split(',');
   try {
     const url=new URL(row.inputUrlOrTerm);
     if(url.origin==='https://trends.google.com')return (url.searchParams.get('q')||'').split(',');
   } catch { /* L’Actor accepte aussi un terme direct. */ }
-  return String(row.searchTerm||row.inputUrlOrTerm||'').split(',');
+  return String(row.inputUrlOrTerm||'').split(',');
 }
 export async function readApifyTrends(key,run,{terms,geo,property}) {
   if(!apifyId(run?.id))throw new ProviderError('Identifiant de collecte Apify invalide.');

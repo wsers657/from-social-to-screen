@@ -1,7 +1,7 @@
 // API de veille : flux public Google Trends, routes privées authentifiées et données sous RLS.
 import seed from '../../data/public/radar.json' with { type: 'json' };
 import { DAY, date, clean, topicKey } from './model.js';
-import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch,searchTrendsHistory,startApifyTrends,readApifyTrends,testApify } from './collectors.js';
+import { ProviderError,collectWikipedia,resolveWikipedia,wikiDiscovery,youtubeDiscovery,collectYouTube,searchYouTubeVideos,searchOriane,searchTwitch,startApifyTrends,readApifyTrends,testApify } from './collectors.js';
 import {editorialEvidence,editorialFingerprint,editorialMatches,evaluateEditorial,testDeepSeek} from './editorial.js';
 import {collectStoryHistories,collectWorkHistory,gipsySearch,testPerplexity} from './gipsy.js';
 import {adaptationWorkId} from './gipsy-model.js';
@@ -11,7 +11,7 @@ import {editorialCriteria} from './editorial-criteria.js';
 import {lookupPerplexitySynopsis,lookupWikiSynopsis} from './work-synopsis.js';
 import {collectWorkCredits,workCreditsKey} from './work-credits.js';
 const origins=new Set(['https://wsers657.github.io','http://127.0.0.1:8765','http://127.0.0.1:8766']);
-const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity','searchapi','apify'];
+const credentialProviders=['youtube','oriane','twitch','deepseek','perplexity','apify'];
 const empty=()=>({saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}});
 class RadarError extends Error {constructor(message,status=400){super(message);this.status=status;}}
 const trendsURL='https://trends.google.com/trending/rss?geo=FR';
@@ -144,11 +144,6 @@ async function probeCredential(scope,source,value) {
   else if(source==='deepseek')await testDeepSeek(value);
   else if(source==='perplexity'){await reserve(scope,'perplexity');await testPerplexity(value);}
   else if(source==='apify')await testApify(value);
-  else if(source==='searchapi'){
-    await reserve(scope,'searchapi');
-    const result=await searchTrendsHistory(value,{terms:['webtoon'],...trendsRange(4)});
-    if(!result.series.some(series=>series.points.length>1))throw new ProviderError('SearchAPI a répondu sans historique de test exploitable.');
-  }
   else throw new RadarError('Connecteur inconnu.');
 }
 function subjectFor(state,id) {
@@ -549,7 +544,7 @@ async function workSignals(owner,current,body) {
         }
       },cached);
     };
-    const [wikipedia,youtube,oriane,twitch,trends]=await Promise.all([
+    const [wikipedia,youtube,oriane,twitch]=await Promise.all([
       get('wikipedia',async()=>{
         if(work.article&&!refresh&&body.hasArchive===true)return {status:'archive',article:work.article};
         await reserve(owner,'wikipedia',work.article?1:2);
@@ -569,15 +564,9 @@ async function workSignals(owner,current,body) {
         const items=(result.streams||[]).filter(stream=>storyMention(stream.title,work)).slice(0,4)
           .map(stream=>({title:stream.title,url:stream.url,value:stream.viewers}));
         return {status:items.length?'found':'not-found',items,date:result.collected_at};
-      }),
-      get('trends-rss',async()=>{
-        const rss=await fetchTrends();
-        const match=[...rss.matchAll(/<item(?:\s[^>]*)?>[\s\S]*?<title>([^<]+)<\/title>/gi)].map(item=>item[1])
-          .find(title=>exactTitle(title,work.title)&&clean(work.title).includes(' '));
-        return {status:match?'found':'not-found',items:match?[{title:match,url:'https://trends.google.com/trending?geo=FR'}]:[]};
       })
     ]);
-    lookup.value={asOf,wikipedia,youtube,oriane,twitch,trends};
+    lookup.value={asOf,wikipedia,youtube,oriane,twitch};
     lookup.expires=Date.now()+(youtube.status==='running'?2000:wikipedia.status==='unavailable'?60000:43200000);
     return lookup.value;
   })().finally(()=>{lookup.pending=null;});
@@ -605,16 +594,14 @@ async function trendsHistory(current,body) {
   if(![4,6,8,12,24].includes(weeks)||!['','FR','US'].includes(geo)||!['','youtube'].includes(property))throw new RadarError('Période, zone ou type de recherche invalide.');
   const scope=await providerScope();
   if(!scope)return {status:'not-configured'};
-  const apify=await credential(scope,'apify');
-  const provider=apify?.encrypted?'apify':'searchapi';
-  const config=provider==='apify'?apify:await credential(scope,'searchapi');
+  const provider='apify';
+  const config=await credential(scope,provider);
   if(!config?.encrypted)return {status:'not-configured'};
   const key=await readKey(scope,provider,config);
   const compare=text(body.compare,80).replace(/[\r\n,]+/g,' ').replace(/\s+/g,' ').trim();
   const terms=[title];
   if(compare&&clean(compare)!==clean(title))terms.push(compare);
-  const criteria=[terms,weeks,geo,property];
-  if(provider==='apify')criteria.push(provider);
+  const criteria=[terms,weeks,geo,property,provider];
   if(workId)criteria.push('work-weeks',workId);
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(criteria)));
   const cacheKey=Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
@@ -627,8 +614,10 @@ async function trendsHistory(current,body) {
     const report=await cache('save',{...lease,p_payload:{...data,provider,...(workId&&terms.length===1?{work_id:workId}:{})}});
     if(workId&&report.status==='collected') {
       const archive=await workArchive(scope,workId);
-      const event=await archiveCapture(archive,'trends',{status:'collected',date:report.collected_at,
-        count:data.series?.reduce((total,series)=>total+series.points.length,0),url:'https://trends.google.com/trends/',
+      const count=data.series.reduce((total,series)=>total+series.points.length,0);
+      const params=new URLSearchParams({q:terms.join(','),date:data.start+' '+data.end,geo,gprop:property});
+      const event=await archiveCapture(archive,'trends',{status:count?'collected':'not-found',date:report.collected_at,
+        count,url:'https://trends.google.com/trends/explore?'+params,
         series:data.series,start:data.start,end:data.end,geo:data.geo,property:data.property},provider);
       if(event.archiveUnavailable)return {...report,archiveUnavailable:true};
     }
@@ -636,27 +625,22 @@ async function trendsHistory(current,body) {
   };
   let recordedLaunch=false,terminalFailure=false;
   try {
-    if(provider==='apify'&&claim.status==='collect') {
+    if(claim.status==='collect') {
       await reserve(scope,provider);
       const run=await startApifyTrends(key,options);
       recordedLaunch=true;
       return await cache('record-run',{...lease,p_payload:run});
     }
-    if(provider==='apify') {
-      const result=await readApifyTrends(key,claim.run,options);
-      if(result.status==='running') {
-        await cache('release',lease);
-        return {status:'running',data:claim.data,collected_at:claim.collected_at};
-      }
-      if(result.status==='failed') {
-        terminalFailure=true;
-        throw new ProviderError('L’Actor Apify n’a pas terminé cette collecte. Réessayez depuis la fiche.');
-      }
-      return await save(result.data);
+    const result=await readApifyTrends(key,claim.run,options);
+    if(result.status==='running') {
+      await cache('release',lease);
+      return {status:'running',data:claim.data,collected_at:claim.collected_at};
     }
-    await reserve(scope,provider);
-    const data=await searchTrendsHistory(key,options);
-    return await save(data);
+    if(result.status==='failed') {
+      terminalFailure=true;
+      throw new ProviderError('Apify n’a pas terminé cette recherche. Réessayez depuis le radar.');
+    }
+    return await save(result.data);
   } catch(error) {
     if(!recordedLaunch)await cache(terminalFailure?'finish-failed':'release',lease).catch(()=>{});
     if(workId&&error instanceof ProviderError) {

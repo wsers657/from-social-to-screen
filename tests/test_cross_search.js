@@ -23,8 +23,8 @@ const assert=require('node:assert/strict');
   const calls={wiki:0,resolve:0,yt:0,oriane:0};
   const twitchCalls={token:0,categories:0,streams:0,channels:0};
   let deepSeekCalls=0,invalidVerdict=false;
-  let orianeDown=false,patchConflict=false,trendsConfigured=false,trendsCalls=0;
-  let apifyConfigured=false,apifyStarts=0,apifyPolls=0,apifyStart,apifyEnd;
+  let orianeDown=false,patchConflict=false;
+  let apifyConfigured=false,apifyStarts=0,apifyPolls=0,apifyStart,apifyEnd,apifyTerms=[];
   const trendsRecords=new Map();
   const apifyRunId='ActorRunTestId1234',datasetId='DatasetTestId5678';
   const readSpace=id=>spaces.get(id)||{state:{saved:{},tags:{},tracked:{},series:{},discovery:{},journal:{}},revision:0,updated_at:null};
@@ -48,27 +48,23 @@ const assert=require('node:assert/strict');
       }];
       return json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({retenus})}}]});
     }
-    if(url.hostname==='www.searchapi.io') {
-      trendsCalls++;
-      assert.equal(token,'Bearer provider-key-for-local-test');
-      const term=url.searchParams.get('q');
-      assert.equal(term,'GTA 6');
-      const [start,end]=url.searchParams.get('time').split(' ');
-      assert.equal(url.searchParams.get('geo'),'FR');
-      const observation=(day,value)=>({timestamp:String(Date.parse(day+'T00:00:00Z')/1000),
-        values:[{query:term,extracted_value:value}]});
-      return json({interest_over_time:{timeline_data:[observation(start,10),observation(end,70)]}});
-    }
     if(url.hostname==='api.apify.com') {
       assert.equal(token,'Bearer provider-key-for-local-test');
       if(path==='/v2/actors/DyNQEYDj9awfGQf9A/runs') {
         apifyStarts++;
         assert.equal(url.searchParams.get('maxTotalChargeUsd'),'0.05');
         assert.equal(body.spreadsheetId,undefined);
-        assert.equal(body.isMultiple,true);
-        const trendsURL=new URL(body.startUrls[0].url);
-        assert.equal(trendsURL.searchParams.get('q'),'GTA 6,Arcane');
-        assert.equal(trendsURL.searchParams.get('gprop'),'youtube');
+        assert.equal(body.geo,'FR');
+        if(body.isMultiple) {
+          const trendsURL=new URL(body.startUrls[0].url);
+          assert.equal(trendsURL.searchParams.get('q'),'GTA 6,Arcane');
+          assert.equal(trendsURL.searchParams.get('gprop'),'youtube');
+          apifyTerms=['GTA 6','Arcane'];
+        } else {
+          assert.deepEqual(body.searchTerms,apifyStarts===3?['Les lanternes de papier']:['GTA 6']);
+          assert.equal(body.startUrls,undefined);
+          apifyTerms=body.searchTerms;
+        }
         [apifyStart,apifyEnd]=body.customTimeRange.split(' ');
         return json({data:{id:apifyRunId}});
       }
@@ -80,10 +76,13 @@ const assert=require('node:assert/strict');
         const observation=(day,value,hasData,formattedValue)=>({
           time:String(Date.parse(day+'T00:00:00Z')/1000),value,hasData,formattedValue
         });
-        return json([{searchTerm:'GTA 6,Arcane',interestOverTime_timelineData:[
+        if(apifyTerms.length===2)return json([{searchTerm:'GTA 6,Arcane',interestOverTime_timelineData:[
           observation(apifyStart,[0,20],[true,true],['0','20']),
           observation(apifyEnd,[100,0],[true,true],['100','< 1'])
         ]}]);
+        return json([{searchTerm:apifyTerms[0],interestOverTime_timelineData:apifyTerms[0]==='GTA 6'?[
+          observation(apifyStart,[10],[true],['10']),observation(apifyEnd,[70],[true],['70'])
+        ]:[]}]);
       }
     }
     if(url.origin===service) {
@@ -94,7 +93,8 @@ const assert=require('node:assert/strict');
       if(path.endsWith('/fsts_radar_reserve'))return json(true);
       if(path.endsWith('/fsts_radar_editorial_policy'))return json({priorities:'Fiction adulte',revision:1});
       if(path.endsWith('/fsts_radar_credentials')) {
-        if(body.p_provider==='searchapi'&&!trendsConfigured||body.p_provider==='apify'&&!apifyConfigured)return json(null);
+        assert.notEqual(body.p_provider,'searchapi');
+        if(body.p_provider==='apify'&&!apifyConfigured)return json(null);
         return json({encrypted:body.p_provider==='twitch'?twitchEncrypted:encrypted});
       }
       if(path.endsWith('/fsts_trends_history_cache')) {
@@ -196,26 +196,30 @@ const assert=require('node:assert/strict');
   assert.equal((await historyRequest(historyOptions,'')).status,401);
   assert.equal(await (await historyRequest(historyOptions)).json().then(result=>result.status),'not-configured');
   assert.equal((await historyRequest({...historyOptions,weeks:5})).status,400);
-  trendsConfigured=true;
+  apifyConfigured=true;
+  assert.equal((await (await historyRequest(historyOptions)).json()).status,'running');
+  assert.equal((await (await historyRequest({...historyOptions,query:'GTA VI'},'b'.repeat(48))).json()).status,'running');
   const measured=await (await historyRequest(historyOptions)).json();
   assert.equal(measured.status,'collected');
   assert.deepEqual(measured.data.series[0].points.map(([,n])=>n),[10,70]);
   const shared=await (await historyRequest({...historyOptions,query:'GTA VI'},'b'.repeat(48))).json();
   assert.deepEqual(shared.data,measured.data);
   assert.equal(shared.status,'cached');
-  assert.equal(trendsCalls,1);
-  apifyConfigured=true;
+  assert.equal(apifyStarts,1);
   const compareOptions={...historyOptions,compare:'Arcane',property:'youtube'};
   assert.deepEqual(await (await historyRequest(compareOptions)).json(),{status:'running'});
-  assert.equal((await (await historyRequest(compareOptions,'b'.repeat(48))).json()).status,'running');
-  const apify=await (await historyRequest(compareOptions)).json();
+  const apify=await (await historyRequest(compareOptions,'b'.repeat(48))).json();
   assert.equal(apify.data.provider,'apify');
   assert.equal(apify.data.belowOne,true);
   assert.deepEqual(apify.data.series.map(series=>series.points.map(([,value])=>value)),[[0,100],[20]]);
   assert.equal((await (await historyRequest(compareOptions)).json()).status,'cached');
-  assert.equal(apifyStarts,1);
-  assert.equal(apifyPolls,2);
-  assert.equal(trendsCalls,1);
+  const unfamiliar={...historyOptions,query:'Les lanternes de papier'};
+  assert.equal((await (await historyRequest(unfamiliar)).json()).status,'running');
+  const empty=await (await historyRequest(unfamiliar)).json();
+  assert.deepEqual(empty.data.series,[{label:unfamiliar.query,points:[]}]);
+  assert.equal((await (await historyRequest(unfamiliar)).json()).status,'cached');
+  assert.equal(apifyStarts,3);
+  assert.equal(apifyPolls,4);
   assert.equal((await request('gta6',false,'')).status,401);
   const first=await (await request('gta6')).json();
   assert.equal(first.query,'GTA 6');

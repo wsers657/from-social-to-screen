@@ -4,7 +4,7 @@ import {scoreCohort} from './gipsy-scores.js';
 import {chartMarkup,observationTable} from './charts.js';
 import {dayLabel,esc,fmt,link,pct} from './ui.js';
 import {currentUser,radarRequest} from './account.js';
-import {awaitTrendsHistory,embedTrends,trendsHistoryView,trendsURLs} from './google-trends.js';
+import {awaitTrendsHistory,trendsHistoryView} from './google-trends.js';
 
 export const windows=[4,6,8,12,24];
 const colors=['var(--c2)','var(--c3)','var(--c1)','var(--accent)'];
@@ -22,21 +22,19 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},o
     </div>
     <div data-chart-graphic></div>
     <section class="gipsy-trends">
-      <h3>Google Trends</h3>
+      <h3>Google Trends via Apify</h3>
       <div class="gipsy-chart-controls">
         <label>Recherches<select data-trends-property><option value="">Sur le Web</option><option value="youtube">Sur YouTube</option></select></label>
         <label>Zone<select data-trends-geo><option value="">Monde</option><option value="FR">France</option><option value="US">États-Unis</option></select></label>
         <label>Comparer à un autre terme<input data-trends-compare type="search" maxlength="80"></label>
       </div>
       <div class="button-row">
-        ${currentUser?'<button type="button" class="secondary-button" data-load-trends>Afficher l’historique</button>':''}
-        <button type="button" class="text-button" data-embed-trends>Afficher le graphique public</button>
-        <a data-trends-explore target="_blank" rel="noopener noreferrer">Ouvrir sur Google Trends</a>
+        ${currentUser?'<button type="button" class="secondary-button" data-load-trends>Rechercher ce titre</button>':''}
+        <a data-trends-explore target="_blank" rel="noopener noreferrer" hidden>Voir la requête sur Google Trends</a>
       </div>
       <p class="muted small">Indice d’intérêt de 0 à 100 calculé pour la période et les termes sélectionnés.</p>
       <p class="muted small" role="status" data-trends-status></p>
       <div data-trends-history></div>
-      <div data-trends-widget></div>
     </section>
     <section class="gipsy-proof"><div class="fiction-heading"><h3>Sources croisées</h3>
       ${currentUser?'<button type="button" class="text-button" data-refresh-signals>Actualiser les sources</button>':'<a class="text-button" href="#account">Se connecter pour croiser les sources</a>'}</div>
@@ -46,11 +44,11 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},o
     </section>`;
   const control=selector=>panel.querySelector(selector);
   const source=control('[data-chart-series]'),graphic=control('[data-chart-graphic]'),weeksControl=control('[data-chart-weeks]');
-  const frame=control('[data-trends-widget]'),embedButton=control('[data-embed-trends]'),explore=control('[data-trends-explore]');
+  const explore=control('[data-trends-explore]');
   const cadence=control('[data-chart-cadence]');
   const load=control('[data-load-trends]'),trendsStatus=control('[data-trends-status]'),trendsChart=control('[data-trends-history]');
   const compareControl=control('[data-trends-compare]');
-  let embedded=false,loadedOptions=null,activeRequest=0;
+  let loadedOptions=null,activeRequest=0;
   const trendsOptions=()=>({weeks:Number(weeksControl.value),geo:control('[data-trends-geo]').value,
     property:control('[data-trends-property]').value,compare:compareControl.value.trim()});
   function paintChart() {
@@ -87,14 +85,6 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},o
        <p>${observations.filter(series=>series.url).map(series=>link(series.url,series.label)).join(' · ')}</p></details>`;
   }
 
-  function updateTrends() {
-    const title=work.title.trim(),term=title.includes(' ')?title:'"'+title+'" '+work.author;
-    const {weeks,geo,property,compare}=trendsOptions();
-    const links=trendsURLs([term,compare],asOf,weeks,{geo,property});
-    explore.href=links.explore;
-    if(!embedded)return;
-    embedTrends(frame,links.embed,work.title);
-  }
   function changeTrendsOptions() {
     ++activeRequest;
     loadedOptions=null;
@@ -103,28 +93,30 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},o
     work.trends=compare?null:matches(work.trends)?work.trends:matches(storedTrends)?storedTrends:null;
     paintChart();
     trendsChart.replaceChildren();
+    explore.hidden=true;
     if(load) {
       load.disabled=false;
-      load.textContent='Afficher l’historique';
-      trendsStatus.textContent='Les filtres ont changé. Affichez l’historique pour les appliquer.';
+      load.textContent='Rechercher ce titre';
+      trendsStatus.textContent='Lancez la recherche pour appliquer les nouveaux paramètres.';
     }
-    updateTrends();
   }
   async function loadTrends(refresh=false) {
-    if(!load||!currentUser)return;
+    if(!load||load.disabled||!currentUser)return;
     const user=currentUser.id,options=trendsOptions(),request=++activeRequest;
     load.disabled=true;
-    trendsStatus.textContent='Chargement de l’historique Google Trends…';
+    trendsStatus.textContent='Recherche via Apify pour « '+work.title+' »…';
     try {
       const result=await awaitTrendsHistory({workId:adaptationWorkId(work),...options,refresh},
         ()=>panel.isConnected&&request===activeRequest&&user===currentUser?.id);
       if(!panel.isConnected||request!==activeRequest||user!==currentUser?.id)return;
       const view=trendsHistoryView(result);
       trendsChart.innerHTML=view.chart||'';
+      explore.hidden=!view.url;
+      if(view.url)explore.href=view.url;
       trendsStatus.textContent=view.message+(result.archiveUnavailable?' L’écriture dans l’historique de la fiche est indisponible.':'');
       if(result.status==='collected')onCaptured();
       if(result.data) {
-        if(!options.compare&&result.data.series?.length===1) {
+        if(!options.compare&&result.data.series?.length===1&&result.data.series[0].points.length) {
           work.trends=result.data;
           const preferred=fictionCurves(work,asOf,options.weeks).find(item=>item.series.basis==='merged');
           if(preferred)source.value='';
@@ -132,7 +124,7 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},o
           paintChart();
         }
         loadedOptions=JSON.stringify(options);
-        load.textContent='Actualiser l’historique';
+        load.textContent='Actualiser la recherche';
       }
     } catch(error) {
       if(request===activeRequest&&panel.isConnected)trendsStatus.textContent=error.message;
@@ -143,14 +135,8 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},o
   weeksControl.addEventListener('change',changeTrendsOptions);
   for(const selector of ['[data-trends-geo]','[data-trends-property]','[data-trends-compare]'])control(selector).addEventListener('change',changeTrendsOptions);
   load?.addEventListener('click',()=>loadTrends(loadedOptions===JSON.stringify(trendsOptions())));
-  embedButton.addEventListener('click',()=>{
-    embedded=!embedded;
-    embedButton.textContent=embedded?'Masquer le graphique public':'Afficher le graphique public';
-    if(embedded)updateTrends();
-    else frame.replaceChildren();
-  });
   const button=control('[data-refresh-signals]'),results=control('[data-source-results]'),status=control('[data-signal-status]');
-  const names={youtube:'YouTube',twitch:'Twitch',oriane:'Oriane',trends:'Google Trends · tendances du moment en France'};
+  const names={youtube:'YouTube',twitch:'Twitch',oriane:'Oriane'};
   const units={youtube:'vues de la vidéo',twitch:'spectateurs au relevé'};
   let sourcesPayload,activeVideo='',youtubeBusy=false;
   function paintYouTubeHistory() {
@@ -182,8 +168,8 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},o
       +Object.entries(names).filter(([id])=>id!=='oriane'||payload?.oriane?.items?.length||payload?.oriane?.status==='not-found').map(([id,name])=>{
         const item=payload?.[id];
         const description=item?.status==='running'?'Collecte en cours.':
-          item?.message||(item?.status==='not-found'?(id==='trends'?'Le titre ne figure pas dans le flux actuel.':'Aucun résultat correspondant à l’œuvre.'):
-          item?.date?`Relevé du ${dayLabel(item.date)}.`:item?.items?.length?'Correspondance dans le flux actuel.':'Collecte à lancer.');
+          item?.message||(item?.status==='not-found'?'Aucun résultat correspondant à l’œuvre.':
+          item?.date?`Relevé du ${dayLabel(item.date)}.`:'Collecte à lancer.');
         const youtube=id==='youtube';
         const chosen=item?.items?.filter(video=>video.videoId)||[];
         if(youtube&&!chosen.some(video=>video.videoId===activeVideo))activeVideo=chosen[0]?.videoId||'';
@@ -247,9 +233,8 @@ export function paintFictionChart(panel,work,asOf,defaultWeeks,onTrends=()=>{},o
       if(panel.isConnected&&currentUser?.id===owner)paintSources(sourcesPayload);
     }
   }
-  button?.addEventListener('click',()=>collect(true));
+  button?.addEventListener('click',()=>{collect(true);loadTrends(true);});
   paintChart();
-  updateTrends();
   paintSources();
   if(button)collect();
   if(load)loadTrends();

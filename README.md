@@ -116,10 +116,10 @@ restent dans leurs unités respectives.
 - **Radar** : recherche, filtres, fenêtres 4/6/8 semaines, modèle partagé, courbes
   jour/semaine/mois/année, mesures exactes, liens sources et exports.
 - **Recherche croisée** : un sujet déclenche la consultation de Wikipédia,
-  YouTube, Oriane, Twitch et du flux public Google Trends, selon les connexions disponibles.
+  YouTube, Oriane, Twitch et une recherche Google Trends via Apify, selon les connexions disponibles.
   Les notes du Radar portent sur les consultations de pages, sur 4, 6 ou 8 semaines.
-  Les résultats affichent les unités et conservent les liens vers les relevés. Google Trends
-  figure à part, avec l’historique SearchAPI lorsque la clé est activée.
+  Les résultats affichent les unités et conservent les liens vers les relevés. La
+  courbe Apify s’affiche dans le résultat de la recherche.
 - **Tendances** (`#tendances`) : accueil commun par types. Jeux vidéo,
   Animation jeunesse, Animé, Émission, Série et Talent ouvrent les catégories
   existantes du Radar. **Original Fiction** (`#fictions`) est le périmètre d’étude
@@ -182,11 +182,9 @@ restent dans leurs unités respectives.
   direct, puis affiche les directs francophones et leurs spectateurs au moment
   du relevé. L’administrateur saisit le Client ID et le Client Secret dans
   Connexions. Ces identifiants sont chiffrés côté serveur.
-- **Google Trends** : le flux public reste celui des recherches du moment en France.
-  L’historique chiffré des œuvres et des sujets du Radar utilise Apify si un jeton est
-  enregistré dans **Compte → Connexions → Google Trends · Apify**. SearchAPI
-  reste utilisable quand seul son accès est configuré.
-  Le cadre Google public, sujet à des réponses HTTP 429, se charge à la demande.
+- **Google Trends** : Apify recherche le titre de l’œuvre ou le mot-clé saisi dans
+  le Radar. Le jeton commun se gère dans **Compte → Connexions → Google Trends · Apify**.
+  Les indices sont affichés dans le site. Une actualisation relance la recherche.
   Les indices de 0 à 100 restent relatifs à la recherche. Dans les fiches,
   une série Google Trends peut alimenter l’ajustement exponentiel et l’indice
   croisé en base 100 sur des semaines complètes. Pour comparer le catalogue,
@@ -315,8 +313,8 @@ Parcours de démonstration :
 6. Dans le menu Compte en haut à droite, **Connexions** permet aux administrateurs
    de renseigner et tester les clés communes. Les
    membres lancent ensuite leurs collectes depuis les fiches. Wikipédia fonctionne
-   sans clé. Dans l’onglet **Google Trends**, filtrez les recherches du moment
-   ou saisissez un sujet pour ouvrir son historique sur Google.
+   sans clé. Dans **Radar → Google Trends**, saisissez un sujet, sélectionnez
+   la période et la zone, puis cliquez sur **Rechercher via Apify**.
 
 L’alerte GTA est datée par sa dernière semaine complète ; son taux décrit les mesures
 importées à cette date, pas une prédiction ni une valeur garantie lors des futures collectes.
@@ -330,9 +328,9 @@ Aucun nouveau projet payant créé pendant cette intégration. API radar :
 `https://xlknwceaigsmhzsthldv.supabase.co/functions/v1/radar`.
 
 - Fonctions JavaScript sans dépendance de production, déployées avec `verify_jwt=false`.
-  Chaque route privée vérifie elle-même l’utilisateur auprès d’Auth. Dans Radar,
-  `GET /google-trends` est une route publique en lecture seule. Elle relaie
-  l’URL fixe du flux Google Trends France avec un cache de dix minutes par instance.
+  Chaque route privée vérifie elle-même l’utilisateur auprès d’Auth. `POST /trends-history`
+  lance la recherche Apify côté serveur. `GET /google-trends` conserve le flux France
+  pour les anciennes versions du frontend.
 - Comptes : secrets natifs Supabase. Radar : URL + clé publique native pour les requêtes
   sous identité utilisateur, secret serveur pour les seules RPC privées de clés/quotas.
 - Appliquer uniquement les migrations datées dans un nouveau projet,
@@ -2393,6 +2391,23 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Mise en ligne** — Appliquer la migration d’archive avant de déployer Radar
   et le frontend. L’ancienne version publique ne charge pas encore ce
   synopsis ni l’historique de fiche.
+
+### 04/12/2026 — Recherche ciblée Google Trends via Apify
+
+- **Fichiers** — `backend/edge/radar.js`, `collectors.js`, la vue Google Trends et
+  ses appels dans `frontend/`, l’écran Connexions et les tests de recherche.
+- **Parcours** — Une recherche du Radar ou d’une fiche envoie le sujet à Apify.
+  Les indices s’affichent dans le site, avec la période et un lien vers la même
+  requête. Dans une fiche, la relance de toutes les sources inclut Apify. Les
+  nouvelles séries de l’œuvre sont conservées avec le relevé, et les mêmes
+  paramètres réutilisent le cache partagé. SearchAPI et le cadre public ont été
+  retirés du parcours actif. Le flux RSS reste accessible aux anciennes versions.
+- **Vérification** — Supabase confirme le jeton configuré. Le rendu SVG et le lien
+  ont été vérifiés avec les 28 points réels déjà collectés pour GTA 6. Les tests
+  JavaScript couvrent aussi le lancement ciblé, le cache commun et l’absence de
+  points. Aucun nouveau lancement Apify distant effectué. Export Pages construit.
+- **Mise en ligne** — Appliquer la migration d’archive du changement précédent,
+  puis déployer Radar et le frontend. Aucune nouvelle migration propre à Apify.
 
 ### 04/12/2026 — Charte graphique v1 appliquée
 

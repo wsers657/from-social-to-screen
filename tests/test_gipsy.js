@@ -157,29 +157,10 @@ const assert=require('node:assert/strict');
     assert.equal(extra.works.some(item=>item.title==='Dragon Ball'),false);
     assert.equal(extra.works.some(item=>item.title==='Titre inventé'),false);
     assert.deepEqual(reservations[0],['perplexity',3]);
-    const {searchTrendsHistory}=await import('../backend/edge/collectors.js');
+    const {startApifyTrends}=await import('../backend/edge/collectors.js');
     const opts={terms:['Premier récit','Second récit'],start:'2026-11-02',end:'2026-11-30',geo:'FR',property:'youtube'};
-    global.fetch=async (input,request)=>{
-      const url=new URL(input);
-      assert.equal(url.origin,'https://www.searchapi.io');
-      assert.equal(url.searchParams.get('data_type'),'TIMESERIES');
-      assert.equal(url.searchParams.get('time'),'2026-11-02 2026-11-30');
-      assert.equal(url.searchParams.get('geo'),'FR');
-      assert.equal(url.searchParams.get('gprop'),'youtube');
-      assert.equal(url.searchParams.has('api_key'),false);
-      assert.equal(request.headers.Authorization,'Bearer cle-de-test');
-      const row=(day,values)=>({timestamp:String(Date.parse(day+'T00:00:00Z')/1000),values});
-      return Response.json({interest_over_time:{timeline_data:[
-        row('2026-11-02',[{query:'Premier récit',value:'0',extracted_value:0},{query:'Second récit',value:'< 1',extracted_value:0}]),
-        row('2026-11-03',[{query:'Premier récit',value:'100',extracted_value:100},{query:'Second récit',value:'30',extracted_value:30}]),
-        row('2026-12-01',[{query:'Premier récit',value:'100',extracted_value:100}])
-      ]}});
-    };
-    const trends=await searchTrendsHistory('cle-de-test',opts);
-    assert.deepEqual(trends.series.map(series=>series.points),[[['2026-11-02',0],['2026-11-03',100]],[['2026-11-03',30]]]);
-    assert.equal(trends.belowOne,true);
     global.fetch=async()=>new Response(null,{status:429});
-    await assert.rejects(searchTrendsHistory('cle-de-test',opts),error=>error.status===429);
+    await assert.rejects(startApifyTrends('cle-de-test',opts),error=>error.status===429);
     console.log('Gipsy : provenance, fanfiction dérivée écartée, adaptation et classement exponentiel vérifiés.');
   } finally {global.fetch=savedFetch;}
 })().catch(error=>{console.error(error);process.exitCode=1;});

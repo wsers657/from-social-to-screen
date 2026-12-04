@@ -15,7 +15,7 @@ export function initializeRadar() {
   const context={state,applyWorkspace,loadWorkspace,loadConnections,refreshSubject,refreshDiscovery};
   const detailUI=initializeDetails(context);connectionUI=initializeConnections(context);
   const searchUI=initializeYouTubeSearch();
-  const trendsUI=initializeGoogleTrends();
+  initializeGoogleTrends();
   const crossUI=initializeCrossSearch({onStored:loadWorkspace,canEvaluate:()=>state.connections.can_manage===true&&state.connections.deepseek?.present===true});
   let fictionTotal=null;
   initializeGipsy({onCatalog:total=>{fictionTotal=total;renderTypes();}});
@@ -278,7 +278,6 @@ export function initializeRadar() {
     $('export-radar').hidden=toolbar.hidden;
     if(tab==='cross')crossUI.open();
     if(tab==='search')searchUI.open();
-    if(tab==='trends')trendsUI.open();
     render();
   });
   $('radar-query').addEventListener('keydown',event=>{

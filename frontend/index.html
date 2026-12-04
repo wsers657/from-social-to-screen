@@ -120,23 +120,21 @@
         </section>
         <section class="panel" id="trends-panel" aria-labelledby="trends-title" hidden>
           <div class="panel-heading">
-            <div><h2 id="trends-title">Recherche Google Trends</h2><p class="muted">Consultez l’intérêt pour un sujet sur la durée et les recherches du moment en France.</p></div>
-            <button type="button" class="secondary-button" id="refresh-trends">Actualiser le flux</button>
+            <div><h2 id="trends-title">Google Trends via Apify</h2><p class="muted">Recherchez un sujet et consultez son indice d’intérêt sur la période choisie.</p></div>
           </div>
           <form id="trends-history-form" method="post" class="youtube-search-form">
             <label>Sujet ou mot-clé<input type="search" id="trends-query" minlength="2" maxlength="100" placeholder="Ex. Arcane" required autocomplete="off"></label>
-            <label>Période<select id="trends-history-weeks"><option value="4">4 semaines</option><option value="8">8 semaines</option><option value="12">12 semaines</option><option value="24">24 semaines</option></select></label>
-            <button type="submit" class="secondary-button" id="trends-history-submit">Afficher l’historique</button>
+            <label>Période<select id="trends-history-weeks"><option value="4">4 semaines</option><option value="6">6 semaines</option><option value="8">8 semaines</option><option value="12">12 semaines</option><option value="24">24 semaines</option></select></label>
+            <label>Zone<select id="trends-history-geo"><option value="FR">France</option><option value="">Monde</option><option value="US">États-Unis</option></select></label>
+            <label>Recherches<select id="trends-history-property"><option value="">Sur le Web</option><option value="youtube">Sur YouTube</option></select></label>
+            <button type="submit" class="secondary-button" id="trends-history-submit">Rechercher via Apify</button>
           </form>
           <p class="muted small" id="trends-history-status" role="status"></p>
           <div id="trends-history-result" class="gipsy-trends"></div>
           <div class="button-row trends-links">
-            <a class="text-button" id="trends-explore" target="_blank" rel="noopener noreferrer" hidden>Explorer ce sujet sur Google Trends</a>
-            <a class="text-button" href="https://trends.google.com/trending?geo=FR&amp;hl=fr" target="_blank" rel="noopener noreferrer">Voir les tendances sur Google</a>
+            <button type="button" class="text-button" id="refresh-trends" hidden>Actualiser la recherche</button>
+            <a class="text-button" id="trends-explore" target="_blank" rel="noopener noreferrer" hidden>Voir la requête sur Google Trends</a>
           </div>
-          <h3>Recherches du moment en France</h3>
-          <p class="muted small" id="trends-status" role="status"></p>
-          <ul class="trends-list" id="trends-results" aria-label="Recherches en hausse selon Google Trends"></ul>
         </section>
         <section class="panel" id="search-panel" aria-labelledby="youtube-search-title" hidden>
           <div class="panel-heading"><div><h2 id="youtube-search-title">Rechercher des vidéos par sujet</h2><p class="muted">Retrouvez vos résultats enregistrés pendant 30 jours. Actualisez-les à la demande.</p></div></div>
@@ -198,18 +196,8 @@
             <a class="source-doc" href="https://docs.perplexity.ai/docs/search/quickstart" target="_blank" rel="noopener noreferrer">Documentation de l’API</a>
           </article>
           <article class="panel connector">
-            <div class="source-name"><span class="source-mark trends">G</span><div><h2>Google Trends · SearchAPI</h2><span class="source-mode" id="searchapi-state">Clé à renseigner</span></div></div>
-            <p>Affiche l’historique des recherches dans les fiches des œuvres. Les membres partagent la clé et le cache.</p>
-            <form id="searchapi-config" method="post">
-              <label>Clé SearchAPI<input id="searchapi-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required></label>
-              <div class="button-row"><button class="secondary-button" type="submit">Enregistrer la clé</button><button class="secondary-button" type="button" data-test-provider="searchapi">Tester l’accès</button></div>
-            </form>
-            <button class="text-button danger" type="button" data-remove-provider="searchapi">Retirer la clé</button>
-            <a class="source-doc" href="https://www.searchapi.io/google-trends" target="_blank" rel="noopener noreferrer">Obtenir une clé SearchAPI</a>
-          </article>
-          <article class="panel connector">
             <div class="source-name"><span class="source-mark trends">G</span><div><h2>Google Trends · Apify</h2><span class="source-mode" id="apify-state">Jeton à renseigner</span></div></div>
-            <p>Source prioritaire pour charger les courbes Google Trends. Les résultats sont partagés entre les membres.</p>
+            <p>Lance les recherches Google Trends par sujet. Le jeton et les relevés sont partagés entre les membres.</p>
             <form id="apify-config" method="post">
               <label>Jeton API Apify<input id="apify-key" type="password" autocomplete="off" spellcheck="false" maxlength="2000" required></label>
               <div class="button-row"><button class="secondary-button" type="submit">Enregistrer le jeton</button><button class="secondary-button" type="button" data-test-provider="apify">Tester le jeton</button></div>
