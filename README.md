@@ -2489,3 +2489,38 @@ Ne pas écrire « testé » sans préciser ce qui a réellement été exécuté.
 - **Mise en ligne** — Redéployer la fonction Radar pour que la collecte quotidienne
   lise les articles `ko:`. L’ancienne version les interrogerait sur en.wikipedia
   et n’obtiendrait aucun relevé.
+
+### 04/12/2026 — Original Fictions : 1 387 fiches, synopsis sourcés et fiches complètes seules visibles
+
+- **Demande de Wael** — Importer le plus de données possible sur les récits en ligne
+  (Original Fictions), viser 1 000 œuvres adaptables, n’afficher que les fiches
+  complètes, et donner un synopsis à DeepSeek quand il en manque.
+- **Fichiers** — `scripts/discover_gipsy.py` (catégories publiées d’abord en ligne),
+  `scripts/enrich_synopsis.py` (nouveau), `frontend/gipsy.js` (filtre de visibilité),
+  `data/public/gipsy.json` et `gipsy-history.json`.
+- **Inventaire** — Nouvelles catégories : light novels publiés d’abord en ligne, isekai,
+  webcomics japonais, américains, canadiens, britanniques, chinois et français, et
+  webtoons de 2017 à 2022. Dans les catégories `ONLINE_FIRST`, « manga » ou « light
+  novel » suffit à identifier le support (format « Manga web » ou « Webroman »). Les
+  règles d’auteur crédité et d’exclusion des œuvres dérivées restent les mêmes.
+  727 œuvres sont ajoutées (19 puis 708), dont 418 déjà adaptées : ce sont des
+  précédents ou des pistes de distribution.
+- **Synopsis** — `enrich_synopsis.py` applique la règle serveur `wikiSynopsis` aux pages
+  anglaises et coréennes. La provenance est gardée dans `synopsisSource` (page,
+  révision, licence CC BY-SA, date). 979 fiches sur 1 387 ont un synopsis.
+  Space Boy garde volontairement sa recherche en direct (test serveur).
+- **Visibilité** — L’application n’affiche que les fiches complètes : synopsis présent
+  et genre identifié. Cela fait 857 fiches, dont 451 déjà adaptées. Les autres restent
+  dans le fichier pour les collectes, sans être montrées.
+- **DeepSeek et Perplexity** — Le serveur lance déjà la recherche de synopsis (Wikipédia,
+  puis Perplexity) avant une analyse sans synopsis (`radar.js`, `searchWorkSynopsis`).
+  Les clés Perplexity et DeepSeek du compte admin sont chiffrées côté Supabase et
+  ne sont pas accessibles depuis le poste local. Les appels Perplexity n’ont donc pas
+  été lancés en masse ici.
+- **Collecte d’une semaine** — La collecte quotidienne Supabase
+  (`20261204100100_gipsy_wikimedia_daily.sql`) ajoute un point par jour à chaque œuvre
+  ayant un article. Elle prend les nouvelles fiches et les articles `ko:` une fois Radar
+  redéployé. La semaine prochaine, chaque courbe aura ainsi sept relevés de plus.
+- **Vérification** — Tous les tests JS passent.
+- **Limites** — Objectif de 1 000 fiches complètes non atteint (857). 408 fiches restent
+  sans synopsis, faute de section de récit sur Wikipédia.

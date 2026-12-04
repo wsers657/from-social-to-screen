@@ -50,6 +50,25 @@ CATEGORIES = {
     "Novels first published online": ("", ""),
     "Kakuyomu": ("", ""),
     "Shōsetsuka ni Narō": ("", ""),
+    # Élargissement vers 1 000 œuvres adaptables : récits publiés d'abord en ligne.
+    "Light novels first published online": ("", ""),
+    "Isekai novels and light novels": ("", ""),
+    "Japanese webcomics": ("", ""),
+    "American webcomics": ("", ""),
+    "Canadian webcomics": ("", ""),
+    "British webcomics": ("", ""),
+    "Chinese webcomics": ("", ""),
+    "French webcomics": ("", ""),
+    "Anime and manga inspired webcomics": ("", ""),
+    "Video game webcomics": ("", ""),
+    "Feminist webcomics": ("", ""),
+    "Infinite canvas webcomics": ("", ""),
+    "2017 webtoon debuts": ("", ""),
+    "2018 webtoon debuts": ("", ""),
+    "2019 webtoon debuts": ("", ""),
+    "2020 webtoon debuts": ("", ""),
+    "2021 webtoon debuts": ("", ""),
+    "2022 webtoon debuts": ("", ""),
 }
 GENRE_LABELS = {
     "fantasy": CATEGORIES["Fantasy webcomics"],
@@ -67,6 +86,10 @@ GENRE_LABELS = {
     "mystery": ("Policier", "Enquête et suspense"),
     "historical": CATEGORIES["Historical webcomics"],
 }
+# Catégories où la première publication en ligne est garantie : « manga » ou « light novel »
+# suffit alors à identifier le support, même sans le mot « webcomic » dans l'introduction.
+ONLINE_FIRST = {"Light novels first published online", "Isekai novels and light novels", "Japanese webcomics",
+                "Shōsetsuka ni Narō", "Kakuyomu", "Novels first published online"}
 DERIVATIVE = re.compile(r"\b(?:fan[\s-]?(?:fiction|comic)|fan[- ]made|sprite comic|spin[- ]off|unofficial|parody of|based on (?:the|a|an) (?:manga|film|series|television|video game|game|comic)|(?:marvel|dc) comics|betty boop)\b", re.I)
 
 
@@ -101,12 +124,14 @@ def wiki_text(value):
     return value.strip()
 
 
-def metadata(page, category_labels):
+def metadata(page, category_labels, online_first=False):
     title = re.sub(r" \([^)]+\)$", "", page["title"])
     opening = (page.get("extract") or "").strip().split("\n")[0]
     if not opening or DERIVATIVE.search(opening) or re.match(r"^(List|Category|Template)\b", title):
         return None
     medium = re.search(r"\b(web ?comics?|webtoons?|web ?novels?|web serials?|online (?:comic|novel))\b", opening[:500], re.I)
+    if not medium and online_first:
+        medium = re.search(r"\b(light novels?|novels?|manga)\b", opening[:500], re.I)
     if not medium or re.match(r"^(?:.{0,90} is an? (?:.{0,55} )?(?:film|television series|video game)\b)", opening, re.I):
         return None
     revision = page["revisions"][0]
@@ -133,6 +158,8 @@ def metadata(page, category_labels):
         return None
     medium = medium[0].lower()
     work_format = "Webtoon" if "webtoon" in medium else "Webroman" if re.search(r"novel|serial", medium) else "Webcomic"
+    if medium == "manga":
+        work_format = "Manga web"
     genre_field = re.search(r"\|\s*genres?\s*=\s*([^\n]+)", fields, re.I)
     tags = wiki_text(genre_field[1]) if genre_field else ""
     choices = [item for item in category_labels if item[0]]
@@ -168,7 +195,7 @@ def main():
     evidence = json.loads((PUBLIC / "gipsy-audience.json").read_text(encoding="utf-8"))
     known = baseline + evidence.get("catalog", []) + evidence.get("watchlist", [])
     titles = {identity(work["title"]) for work in known}
-    inventory = {}
+    inventory, online = {}, set()
     for category, label in CATEGORIES.items():
         cursor = {}
         while True:
@@ -176,6 +203,8 @@ def main():
                                 cmtype="page", cmlimit=500, **cursor)
             for page in payload["query"]["categorymembers"]:
                 inventory.setdefault(page["pageid"], []).append(label)
+                if category in ONLINE_FIRST:
+                    online.add(page["pageid"])
             if "continue" not in payload:
                 break
             cursor = {"cmcontinue": payload["continue"]["cmcontinue"]}
@@ -189,7 +218,7 @@ def main():
         for page in pages:
             if "revisions" not in page:
                 continue
-            work = metadata(page, inventory[page["pageid"]])
+            work = metadata(page, inventory[page["pageid"]], page["pageid"] in online)
             if not work or identity(work["title"]) in titles:
                 continue
             titles.add(identity(work["title"]))

@@ -573,6 +573,8 @@ export function initializeGipsy({onCatalog=()=>{}}={}) {
           points:pointsOf({points:[...(earlier?.points||[]),...row.points]},asOf)};
       }
       const history={...archive,series};
+      // Seules les fiches complètes (synopsis sourcé et genre identifié) sont visibles.
+      catalog=catalog.filter(work=>work.synopsis?.trim()&&work.genre!=='Autres récits');
       return {asOf,catalog,evidence,history,works:mergeFictionEvidence(catalog,evidence)
         .map(work=>({...work,series:series[work.article]||null}))};
     }).catch(error=>{publicCatalog=null;throw error;});
